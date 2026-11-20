@@ -94,8 +94,8 @@ export async function createUnit(companyId: string, input: UnitInput) {
   return client.unit.create({ data: { companyId, name: data.name, sortOrder } });
 }
 
-// Rename a unit. Items store the unit name as text, so every item using the
-// old name is updated in the same transaction.
+// Rename a unit. Items point to it by ID; the denormalised display name is
+// rewritten in the same transaction so lists never show the old label.
 export async function renameUnit(
   companyId: string,
   id: string,
@@ -119,7 +119,7 @@ export async function renameUnit(
   await client.$transaction([
     client.unit.updateMany({ where: { id }, data: { name: data.name } }),
     client.item.updateMany({
-      where: { unit: unit.name },
+      where: { unitId: unit.id },
       data: { unit: data.name },
     }),
   ]);

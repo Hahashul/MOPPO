@@ -138,10 +138,11 @@ model Unit {
   id        String   @id @default(cuid())
   companyId String
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String // short name stored on items, e.g. "pcs"
+  name      String // short name shown on items, e.g. "pcs"
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+  items     Item[]
 
   @@unique([companyId, name])
   @@index([companyId, isActive])
@@ -177,7 +178,9 @@ model Item {
   kind         ItemKind        @relation(fields: [kindId], references: [id], onDelete: Restrict)
   sku          String
   name         String
-  unit         String          @default("pcs")
+  unitId       String
+  unit         String          @default("pcs") // denormalised display name for lists
+  unitRelation Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
   category     String?
   hsn          String?
   taxRate      Decimal         @default(0) @db.Decimal(5, 2)
@@ -193,6 +196,7 @@ model Item {
 
   @@unique([companyId, sku])
   @@index([companyId, kindId])
+  @@index([companyId, unitId])
 }
 
 model Warehouse {
