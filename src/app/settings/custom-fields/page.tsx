@@ -5,6 +5,7 @@ import {
   CustomFieldsManager,
   type FieldRow,
 } from "@/frontend/features/custom-fields/CustomFieldsManager";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 
 export default async function CustomFieldsPage() {
   const session = await getSession();
@@ -27,13 +28,10 @@ export default async function CustomFieldsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Custom fields</h1>
-        <p className="text-sm text-muted-foreground">
-          Add your own boxes to contact and item forms. Hiding a field keeps
-          its saved data safe.
-        </p>
-      </div>
+      <PageHeader
+        title="Custom fields"
+        caption="Add your own boxes to contact and item forms. Hiding a field keeps its saved data safe."
+      />
       <CustomFieldsManager fields={fields} />
     </div>
   );
