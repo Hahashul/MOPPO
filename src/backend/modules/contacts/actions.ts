@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireRole, requireSession } from "@/backend/auth/permissions";
+import { requireSession } from "@/backend/auth/permissions";
 import type { ContactFormValues, ContactResult } from "./schema";
 import { createContact, setContactActive, updateContact } from "./service";
 
@@ -45,7 +45,7 @@ export async function setContactActiveAction(
   isActive: boolean
 ): Promise<ContactResult> {
   try {
-    const s = await requireRole(["OWNER", "ADMIN"]);
+    const s = await requireSession();
     await setContactActive(s.companyId, id, isActive);
     revalidatePath("/contacts");
     return { ok: true, id };

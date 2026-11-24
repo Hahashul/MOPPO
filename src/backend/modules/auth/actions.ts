@@ -8,7 +8,13 @@ import { loginSchema, signupSchema } from "./schema";
 
 export type FormState = { error?: string } | undefined;
 
+// One message for every failed sign-in or signup, so neither reveals whether an
+// email is registered.
+const GENERIC_AUTH_ERROR = "Wrong email or password.";
+
 // Used so a wrong email takes as long as a wrong password (prevents email guessing).
+// A fixed hash is safe here: its cost factor (12) is identical to bcrypt.hash(password, 12),
+// so the comparison takes the same time as a real account.
 const DUMMY_HASH =
   "$2a$12$C6UzMDM.H6dfI/f/IKcEeO5H1S2bY7iHqJ0nQ1mK0m0k0m0k0m0k0";
 
@@ -22,7 +28,7 @@ export async function signupAction(
   const { name, email, password, companyName } = parsed.data;
 
   const exists = await prisma.user.findUnique({ where: { email } });
-  if (exists) return { error: "An account with this email already exists." };
+  if (exists) return { error: GENERIC_AUTH_ERROR };
 
   const passwordHash = await bcrypt.hash(password, 12);
 
@@ -58,7 +64,7 @@ export async function loginAction(
 
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok || !user.isActive || user.memberships.length === 0) {
-    return { error: "Wrong email or password." };
+    return { error: GENERIC_AUTH_ERROR };
   }
 
   await createSession(user.id, user.memberships[0].companyId, user.authVersion);

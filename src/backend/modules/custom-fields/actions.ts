@@ -1,5 +1,6 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/backend/auth/permissions";
 import { entitySchema } from "./schema";
@@ -15,12 +16,32 @@ export type FieldResult = { ok: true } | { error: string };
 
 const PATH = "/settings/custom-fields";
 
+function isDatabaseError(e: unknown) {
+  return (
+    e instanceof Prisma.PrismaClientKnownRequestError ||
+    e instanceof Prisma.PrismaClientValidationError ||
+    e instanceof Prisma.PrismaClientUnknownRequestError ||
+    e instanceof Prisma.PrismaClientInitializationError ||
+    e instanceof Prisma.PrismaClientRustPanicError
+  );
+}
+
+// Zod issues and our own service messages go to the user as they are; database
+// errors are logged in full server-side and replaced with a message that shows
+// no query, column or constraint details.
 function message(e: unknown) {
   if (e && typeof e === "object" && "issues" in e) {
     const issues = (e as { issues: { message: string }[] }).issues;
     return issues[0]?.message ?? "Invalid input.";
   }
-  return e instanceof Error ? e.message : "Something went wrong.";
+  if (isDatabaseError(e)) {
+    console.error("custom-fields action failed:", e);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return "A field with this name already exists.";
+    }
+    return "Something went wrong. Please try again.";
+  }
+  return e instanceof Error ? e.message : "Something went wrong. Please try again.";
 }
 
 export async function createFieldAction(

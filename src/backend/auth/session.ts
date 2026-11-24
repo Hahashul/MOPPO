@@ -3,7 +3,14 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { prisma } from "../database/db";
 
-const key = new TextEncoder().encode(process.env.AUTH_SECRET);
+const secret = process.env.AUTH_SECRET;
+if (!secret || secret.length < 32) {
+  throw new Error(
+    "AUTH_SECRET is missing or shorter than 32 characters. Set it in .env (for example: openssl rand -base64 32)."
+  );
+}
+
+const key = new TextEncoder().encode(secret);
 const COOKIE = "moppo_session";
 const WEEK = 60 * 60 * 24 * 7;
 
