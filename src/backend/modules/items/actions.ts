@@ -34,11 +34,12 @@ function fail(e: unknown): ItemResult {
 }
 
 export async function createItemAction(
-  values: ItemFormValues
+  values: ItemFormValues,
+  custom: Record<string, unknown>
 ): Promise<ItemResult> {
   try {
     const s = await requireSession();
-    const res = await createItem(s.companyId, values, s.userId);
+    const res = await createItem(s.companyId, values, custom, s.userId);
     if ("ok" in res) revalidatePath(PATH);
     return res;
   } catch (e) {
@@ -48,11 +49,12 @@ export async function createItemAction(
 
 export async function updateItemAction(
   id: string,
-  values: ItemFormValues
+  values: ItemFormValues,
+  custom: Record<string, unknown>
 ): Promise<ItemResult> {
   try {
     const s = await requireSession();
-    const res = await updateItem(s.companyId, id, values, s.userId);
+    const res = await updateItem(s.companyId, id, values, custom, s.userId);
     if ("ok" in res) revalidatePath(PATH);
     return res;
   } catch (e) {

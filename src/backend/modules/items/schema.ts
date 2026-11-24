@@ -44,7 +44,7 @@ export const itemSchema = z.object({
   costPrice: z.coerce
     .number({ message: "Enter a valid cost price" })
     .min(0, "Cost price cannot be negative")
-    .max(100000000000, "Cost price is too large")
+    .max(9999999999.9999, "Cost price is too large")
     .default(0),
   reorderLevel: z.coerce
     .number({ message: "Enter a valid reorder level" })

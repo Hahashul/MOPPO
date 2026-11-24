@@ -1,6 +1,7 @@
-import { Prisma, type Item } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { writeAudit } from "@/backend/modules/audit/service";
+import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
 
 export const PAGE_SIZE = 25;
@@ -31,12 +32,33 @@ export async function listItems(companyId: string, f: ItemFilters) {
   const page = Math.max(1, Math.floor(f.page ?? 1));
   const client = db(companyId);
 
+  // The list shows the type name, never the custom field values.
   const [items, total] = await Promise.all([
     client.item.findMany({
       where,
       orderBy: { name: "asc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
+      select: {
+        id: true,
+        companyId: true,
+        kindId: true,
+        sku: true,
+        name: true,
+        unitId: true,
+        unit: true,
+        category: true,
+        hsn: true,
+        taxRate: true,
+        salePrice: true,
+        costPrice: true,
+        reorderLevel: true,
+        trackBatch: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+        kind: { select: { id: true, name: true } },
+      },
     }),
     client.item.count({ where }),
   ]);
@@ -50,7 +72,9 @@ export async function listItems(companyId: string, f: ItemFilters) {
 }
 
 export async function getItem(companyId: string, id: string) {
-  return db(companyId).item.findFirst({ where: { id } });
+  const item = await db(companyId).item.findFirst({ where: { id } });
+  if (!item) return null;
+  return { ...item, customValues: item.customFields };
 }
 
 type Parsed = ReturnType<typeof itemSchema.parse>;
@@ -72,7 +96,22 @@ function toData(p: Parsed, unitName: string) {
 }
 
 // Audit rows keep plain strings, so the log stays readable and stable.
-function snapshot(item: Item) {
+type SnapshotRow = {
+  id: string;
+  name: string;
+  sku: string;
+  hsn: string | null;
+  kindId: string;
+  unitId: string;
+  unit: string;
+  taxRate: Prisma.Decimal;
+  salePrice: Prisma.Decimal;
+  costPrice: Prisma.Decimal;
+  reorderLevel: Prisma.Decimal;
+  isActive: boolean;
+};
+
+function snapshot(item: SnapshotRow) {
   return {
     id: item.id,
     name: item.name,
@@ -89,28 +128,62 @@ function snapshot(item: Item) {
   };
 }
 
+// Key order must not decide whether an update changed anything.
+function sortedJson(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedJson);
+  if (v && typeof v === "object") {
+    const obj = v as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(obj)
+        .sort()
+        .map((k) => [k, sortedJson(obj[k])])
+    );
+  }
+  return v;
+}
+
+function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(sortedJson(a)) === JSON.stringify(sortedJson(b));
+}
+
 type ParsedRefs =
-  | { ok: true; kind: { id: string; name: string }; unit: { id: string; name: string } }
+  | {
+      ok: true;
+      kind: { id: string; name: string };
+      unit: { id: string; name: string };
+    }
   | { ok: false; error: string };
 
+/**
+ * Both references must exist in this company. Hidden (archived) types and units
+ * are refused, except the one an item already points at, so an old item can
+ * still be saved after its type or unit was hidden.
+ */
 async function checkRefs(
   companyId: string,
   kindId: string,
-  unitId: string
+  unitId: string,
+  keep: { kindId?: string; unitId?: string } = {}
 ): Promise<ParsedRefs> {
   const client = db(companyId);
   const [kind, unit] = await Promise.all([
     client.itemKind.findFirst({
       where: { id: kindId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, isActive: true },
     }),
     client.unit.findFirst({
       where: { id: unitId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, isActive: true },
     }),
   ]);
   if (!kind) return { ok: false, error: "Choose a valid item type." };
+  if (!kind.isActive && kind.id !== keep.kindId) {
+    return { ok: false, error: "Choose a valid item type." };
+  }
   if (!unit) return { ok: false, error: "Choose a valid unit." };
+  if (!unit.isActive && unit.id !== keep.unitId) {
+    return { ok: false, error: "Choose a valid unit." };
+  }
   return { ok: true, kind, unit };
 }
 
@@ -124,6 +197,7 @@ function dbError(e: unknown): ItemResult {
 export async function createItem(
   companyId: string,
   input: ItemFormValues,
+  custom: Record<string, unknown>,
   userId: string
 ): Promise<ItemResult> {
   const parsed = itemSchema.safeParse(input);
@@ -139,13 +213,25 @@ export async function createItem(
       where: { name: { equals: p.name, mode: "insensitive" } },
       select: { id: true },
     }),
-    client.item.findFirst({ where: { sku: p.sku }, select: { id: true } }),
+    // @@unique is case-sensitive at the database level; this check is the real
+    // guard, and P2002 below covers a race between two creates.
+    client.item.findFirst({
+      where: { sku: { equals: p.sku, mode: "insensitive" } },
+      select: { id: true },
+    }),
   ]);
   if (!refs.ok) return { errors: [refs.error] };
   if (nameTaken) return { errors: ["An item with this name already exists."] };
   if (skuTaken) return { errors: ["An item with this SKU already exists."] };
 
-  const data = toData(p, refs.unit.name);
+  // Validated just before the write, as contacts does; reads field definitions.
+  const cv = await validateCustomValues(companyId, "ITEM", custom);
+  if (!cv.ok) return { errors: cv.errors };
+
+  const data = {
+    ...toData(p, refs.unit.name),
+    customFields: cv.values as Prisma.InputJsonObject,
+  };
 
   try {
     const created = await client.$transaction(async (tx) => {
@@ -170,6 +256,7 @@ export async function updateItem(
   companyId: string,
   id: string,
   input: ItemFormValues,
+  custom: Record<string, unknown>,
   userId: string
 ): Promise<ItemResult> {
   const parsed = itemSchema.safeParse(input);
@@ -183,7 +270,10 @@ export async function updateItem(
   if (!existing) return { errors: ["Item not found."] };
 
   const [refs, nameTaken, skuTaken] = await Promise.all([
-    checkRefs(companyId, p.kindId, p.unitId),
+    checkRefs(companyId, p.kindId, p.unitId, {
+      kindId: existing.kindId,
+      unitId: existing.unitId,
+    }),
     client.item.findFirst({
       where: {
         name: { equals: p.name, mode: "insensitive" },
@@ -192,7 +282,7 @@ export async function updateItem(
       select: { id: true },
     }),
     client.item.findFirst({
-      where: { sku: p.sku, NOT: { id } },
+      where: { sku: { equals: p.sku, mode: "insensitive" }, NOT: { id } },
       select: { id: true },
     }),
   ]);
@@ -200,7 +290,19 @@ export async function updateItem(
   if (nameTaken) return { errors: ["An item with this name already exists."] };
   if (skuTaken) return { errors: ["An item with this SKU already exists."] };
 
-  const data = toData(p, refs.unit.name);
+  // Values of hidden fields are kept as they are.
+  const cv = await validateCustomValues(
+    companyId,
+    "ITEM",
+    custom,
+    (existing.customFields ?? {}) as Record<string, unknown>
+  );
+  if (!cv.ok) return { errors: cv.errors };
+
+  const data = {
+    ...toData(p, refs.unit.name),
+    customFields: cv.values as Prisma.InputJsonObject,
+  };
 
   // Nothing changed: report success and write no audit row.
   const unchanged =
@@ -213,7 +315,8 @@ export async function updateItem(
     existing.taxRate.equals(data.taxRate) &&
     existing.salePrice.equals(data.salePrice) &&
     existing.costPrice.equals(data.costPrice) &&
-    existing.reorderLevel.equals(data.reorderLevel);
+    existing.reorderLevel.equals(data.reorderLevel) &&
+    sameJson(existing.customFields, cv.values);
   if (unchanged) return { ok: true, id };
 
   try {
