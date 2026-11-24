@@ -9,7 +9,7 @@ export default async function LoginPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-semibold">Welcome back</h1>
+        <h1 className="text-2xl font-semibold text-foreground">Welcome back</h1>
         <p className="text-sm text-muted-foreground">Sign in to Moppo.</p>
       </div>
       <LoginForm />
