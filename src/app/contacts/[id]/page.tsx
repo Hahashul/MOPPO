@@ -3,6 +3,7 @@ import { getSession } from "@/backend/auth/session";
 import { getContact } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { ContactForm } from "@/frontend/features/contacts/ContactForm";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 import type {
   CustomFieldDef,
   CustomValues,
@@ -52,12 +53,10 @@ export default async function EditContactPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{contact.name}</h1>
-        {!contact.isActive && (
-          <p className="text-sm text-muted-foreground">This contact is archived.</p>
-        )}
-      </div>
+      <PageHeader
+        title={contact.name}
+        caption={!contact.isActive ? "This contact is archived." : undefined}
+      />
       <ContactForm
         mode="edit"
         contactId={contact.id}

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { ContactForm } from "@/frontend/features/contacts/ContactForm";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/CustomFieldInputs";
 
 export default async function NewContactPage() {
@@ -19,7 +20,7 @@ export default async function NewContactPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Add contact</h1>
+      <PageHeader title="Add contact" />
       <ContactForm
         mode="create"
         initial={{
