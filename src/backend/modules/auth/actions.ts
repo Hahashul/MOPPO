@@ -27,10 +27,14 @@ export async function signupAction(
 
   const { name, email, password, companyName } = parsed.data;
 
-  const exists = await prisma.user.findUnique({ where: { email } });
+  // The password hash is computed on both paths (existing email or not), so the
+  // response time does not reveal whether the email is already registered.
+  // It runs alongside the lookup, so a real signup is not slowed down.
+  const [exists, passwordHash] = await Promise.all([
+    prisma.user.findUnique({ where: { email } }),
+    bcrypt.hash(password, 12),
+  ]);
   if (exists) return { error: GENERIC_AUTH_ERROR };
-
-  const passwordHash = await bcrypt.hash(password, 12);
 
   const { user, company } = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { name, email, passwordHash } });
