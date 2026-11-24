@@ -3,10 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/frontend/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select";
 
 type Props = { q: string; type: string; status: string };
-
-const selectClass = "h-9 rounded-md border bg-transparent px-3 text-sm";
 
 export function ContactsFilters({ q, type, status }: Props) {
   const router = useRouter();
@@ -21,8 +26,7 @@ export function ContactsFilters({ q, type, status }: Props) {
     if (nq) params.set("q", nq);
     if (nt) params.set("type", nt);
     if (ns && ns !== "active") params.set("status", ns);
-    const s = params.toString();
-    router.replace(s ? `/contacts?${s}` : "/contacts");
+    router.replace(params.toString() ? `/contacts?${params.toString()}` : "/contacts");
   }
 
   // Search as you type, after a short pause.
@@ -44,23 +48,25 @@ export function ContactsFilters({ q, type, status }: Props) {
         placeholder="Search name, phone, email or code"
         className="w-full sm:w-72"
       />
-      <select
-        value={type}
-        onChange={(e) => go({ type: e.target.value })}
-        className={selectClass}
-      >
-        <option value="">All contacts</option>
-        <option value="customer">Customers</option>
-        <option value="supplier">Suppliers</option>
-      </select>
-      <select
-        value={status}
-        onChange={(e) => go({ status: e.target.value })}
-        className={selectClass}
-      >
-        <option value="active">Active</option>
-        <option value="archived">Archived</option>
-      </select>
+      <Select value={type || "all"} onValueChange={(v) => go({ type: v === "all" ? "" : (v ?? "") })}>
+        <SelectTrigger className="w-full sm:w-72" size="default">
+          <SelectValue placeholder="All contacts" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All contacts</SelectItem>
+          <SelectItem value="customer">Customers</SelectItem>
+          <SelectItem value="supplier">Suppliers</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select value={status} onValueChange={(v) => go({ status: v ?? "active" })}>
+        <SelectTrigger className="w-full sm:w-72" size="default">
+          <SelectValue placeholder="Active" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="active">Active</SelectItem>
+          <SelectItem value="archived">Archived</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   );
 }

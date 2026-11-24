@@ -4,7 +4,10 @@ import { getSession } from "@/backend/auth/session";
 import { listContacts } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { ContactsFilters } from "@/frontend/features/contacts/ContactsFilters";
-import { CONTACT_TYPE_LABELS } from "@/frontend/features/contacts/labels";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
+import { DataTable, type DataTableColumn } from "@/frontend/components/ui/moppo/data-table";
+import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
+import { Button } from "@/frontend/components/ui/button";
 
 type SearchParams = Promise<{
   q?: string;
@@ -19,6 +22,15 @@ function formatValue(v: unknown) {
   if (v === false) return "No";
   return String(v);
 }
+
+type ContactRow = {
+  id: string;
+  name: string;
+  type: string;
+  phone: string | null;
+  code: string | null;
+  creditLimit: string;
+} & Record<string, unknown>;
 
 export default async function ContactsPage({
   searchParams,
@@ -43,7 +55,30 @@ export default async function ContactsPage({
     listFields(session.companyId, "CONTACT"),
   ]);
 
-  const columns = fields.filter((f) => f.showInList);
+  const shownFields = fields.filter((f) => f.showInList);
+
+  const columns: DataTableColumn[] = [
+    { key: "name", header: "Name" },
+    { key: "type", header: "Type" },
+    { key: "phone", header: "Phone" },
+    ...shownFields.map((c) => ({ key: c.key, header: c.label })),
+    { key: "creditLimit", header: "Credit limit", align: "right" },
+  ];
+
+  const rows: ContactRow[] = result.contacts.map((c) => {
+    const custom = (c.customFields ?? {}) as Record<string, unknown>;
+    return {
+      id: c.id,
+      name: c.name,
+      type: c.type,
+      phone: c.phone,
+      code: c.code,
+      creditLimit:
+        c.type === "SUPPLIER" ? "–" : `₹${Number(c.creditLimit).toLocaleString("en-IN")}`,
+      ...Object.fromEntries(shownFields.map((f) => [f.key, formatValue(custom[f.key])])),
+      href: `/contacts/${c.id}`,
+    };
+  });
 
   function pageHref(page: number) {
     const params = new URLSearchParams();
@@ -56,80 +91,35 @@ export default async function ContactsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Contacts</h1>
-          <p className="text-sm text-muted-foreground">
-            {result.total} {status === "archived" ? "archived" : "active"}{" "}
-            {result.total === 1 ? "contact" : "contacts"}
-          </p>
-        </div>
-        <Link
-          href="/contacts/new"
-          className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
-        >
-          + Add contact
-        </Link>
-      </div>
+      <PageHeader
+        title="Contacts"
+        caption={`${result.total} ${status === "archived" ? "archived" : "active"} ${
+          result.total === 1 ? "contact" : "contacts"
+        }`}
+        action={
+          <Button render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
+            + Add contact
+          </Button>
+        }
+      />
 
       <ContactsFilters q={q} type={type} status={status} />
 
       {result.contacts.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {q || type || status === "archived"
-            ? "No contacts match your search."
-            : "No contacts yet. Add your first customer or supplier."}
-        </div>
+        <EmptyState
+          title={
+            q || type || status === "archived"
+              ? "No contacts match your search."
+              : "No contacts yet. Add your first customer or supplier."
+          }
+          action={
+            <Button render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
+              + Add contact
+            </Button>
+          }
+        />
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-sm">
-            <thead className="border-b bg-muted/40 text-left text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Type</th>
-                <th className="px-4 py-3 font-medium">Phone</th>
-                {columns.map((c) => (
-                  <th key={c.id} className="px-4 py-3 font-medium">
-                    {c.label}
-                  </th>
-                ))}
-                <th className="px-4 py-3 text-right font-medium">Credit limit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.contacts.map((c) => {
-                const custom = (c.customFields ?? {}) as Record<string, unknown>;
-                return (
-                  <tr key={c.id} className="border-b last:border-0 hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/contacts/${c.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                      {c.code && (
-                        <div className="text-xs text-muted-foreground">{c.code}</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">{CONTACT_TYPE_LABELS[c.type]}</td>
-                    <td className="px-4 py-3">{c.phone ?? "–"}</td>
-                    {columns.map((col) => (
-                      <td key={col.id} className="px-4 py-3">
-                        {formatValue(custom[col.key])}
-                      </td>
-                    ))}
-                    <td className="px-4 py-3 text-right">
-                      {c.type === "SUPPLIER"
-                        ? "–"
-                        : Number(c.creditLimit).toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable columns={columns} data={rows} rowKey={(r) => r.id} />
       )}
 
       {result.pageCount > 1 && (
@@ -139,20 +129,14 @@ export default async function ContactsPage({
           </span>
           <div className="flex gap-2">
             {result.page > 1 && (
-              <Link
-                href={pageHref(result.page - 1)}
-                className="rounded-md border px-3 py-1.5 hover:bg-muted"
-              >
+              <Button variant="ghost" render={<Link href={pageHref(result.page - 1)} />}>
                 Previous
-              </Link>
+              </Button>
             )}
             {result.page < result.pageCount && (
-              <Link
-                href={pageHref(result.page + 1)}
-                className="rounded-md border px-3 py-1.5 hover:bg-muted"
-              >
+              <Button variant="ghost" render={<Link href={pageHref(result.page + 1)} />}>
                 Next
-              </Link>
+              </Button>
             )}
           </div>
         </div>
