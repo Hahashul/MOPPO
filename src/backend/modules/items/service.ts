@@ -1,0 +1,271 @@
+import { Prisma, type Item } from "@prisma/client";
+import { db } from "@/backend/database/db";
+import { writeAudit } from "@/backend/modules/audit/service";
+import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
+
+export const PAGE_SIZE = 25;
+
+export type ItemFilters = {
+  q?: string;
+  kindId?: string;
+  status?: string; // "active" | "archived"
+  page?: number;
+};
+
+export async function listItems(companyId: string, f: ItemFilters) {
+  const where: Prisma.ItemWhereInput = {
+    isActive: f.status !== "archived",
+  };
+
+  const q = f.q?.trim();
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { sku: { contains: q, mode: "insensitive" } },
+      { hsn: { contains: q, mode: "insensitive" } },
+    ];
+  }
+
+  if (f.kindId) where.kindId = f.kindId;
+
+  const page = Math.max(1, Math.floor(f.page ?? 1));
+  const client = db(companyId);
+
+  const [items, total] = await Promise.all([
+    client.item.findMany({
+      where,
+      orderBy: { name: "asc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    client.item.count({ where }),
+  ]);
+
+  return {
+    items,
+    total,
+    page,
+    pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+  };
+}
+
+export async function getItem(companyId: string, id: string) {
+  return db(companyId).item.findFirst({ where: { id } });
+}
+
+type Parsed = ReturnType<typeof itemSchema.parse>;
+
+// Money and quantities are stored at the column's scale, never as floats.
+function toData(p: Parsed, unitName: string) {
+  return {
+    name: p.name,
+    sku: p.sku,
+    hsn: p.hsn || null,
+    kindId: p.kindId,
+    unitId: p.unitId,
+    unit: unitName,
+    taxRate: new Prisma.Decimal(p.taxRate).toDecimalPlaces(2),
+    salePrice: new Prisma.Decimal(p.salePrice).toDecimalPlaces(2),
+    costPrice: new Prisma.Decimal(p.costPrice).toDecimalPlaces(4),
+    reorderLevel: new Prisma.Decimal(p.reorderLevel).toDecimalPlaces(3),
+  };
+}
+
+// Audit rows keep plain strings, so the log stays readable and stable.
+function snapshot(item: Item) {
+  return {
+    id: item.id,
+    name: item.name,
+    sku: item.sku,
+    hsn: item.hsn,
+    kindId: item.kindId,
+    unitId: item.unitId,
+    unit: item.unit,
+    taxRate: item.taxRate.toString(),
+    salePrice: item.salePrice.toString(),
+    costPrice: item.costPrice.toString(),
+    reorderLevel: item.reorderLevel.toString(),
+    isActive: item.isActive,
+  };
+}
+
+type ParsedRefs =
+  | { ok: true; kind: { id: string; name: string }; unit: { id: string; name: string } }
+  | { ok: false; error: string };
+
+async function checkRefs(
+  companyId: string,
+  kindId: string,
+  unitId: string
+): Promise<ParsedRefs> {
+  const client = db(companyId);
+  const [kind, unit] = await Promise.all([
+    client.itemKind.findFirst({
+      where: { id: kindId },
+      select: { id: true, name: true },
+    }),
+    client.unit.findFirst({
+      where: { id: unitId },
+      select: { id: true, name: true },
+    }),
+  ]);
+  if (!kind) return { ok: false, error: "Choose a valid item type." };
+  if (!unit) return { ok: false, error: "Choose a valid unit." };
+  return { ok: true, kind, unit };
+}
+
+function dbError(e: unknown): ItemResult {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    return { errors: ["An item with this SKU already exists."] };
+  }
+  throw e;
+}
+
+export async function createItem(
+  companyId: string,
+  input: ItemFormValues,
+  userId: string
+): Promise<ItemResult> {
+  const parsed = itemSchema.safeParse(input);
+  if (!parsed.success) {
+    return { errors: parsed.error.issues.map((i) => i.message) };
+  }
+  const p = parsed.data;
+
+  const client = db(companyId);
+  const [refs, nameTaken, skuTaken] = await Promise.all([
+    checkRefs(companyId, p.kindId, p.unitId),
+    client.item.findFirst({
+      where: { name: { equals: p.name, mode: "insensitive" } },
+      select: { id: true },
+    }),
+    client.item.findFirst({ where: { sku: p.sku }, select: { id: true } }),
+  ]);
+  if (!refs.ok) return { errors: [refs.error] };
+  if (nameTaken) return { errors: ["An item with this name already exists."] };
+  if (skuTaken) return { errors: ["An item with this SKU already exists."] };
+
+  const data = toData(p, refs.unit.name);
+
+  try {
+    const created = await client.$transaction(async (tx) => {
+      const item = await tx.item.create({ data: { companyId, ...data } });
+      await writeAudit(tx, {
+        companyId,
+        userId,
+        entity: "Item",
+        entityId: item.id,
+        action: "CREATE",
+        newValue: snapshot(item),
+      });
+      return item;
+    });
+    return { ok: true, id: created.id };
+  } catch (e) {
+    return dbError(e);
+  }
+}
+
+export async function updateItem(
+  companyId: string,
+  id: string,
+  input: ItemFormValues,
+  userId: string
+): Promise<ItemResult> {
+  const parsed = itemSchema.safeParse(input);
+  if (!parsed.success) {
+    return { errors: parsed.error.issues.map((i) => i.message) };
+  }
+  const p = parsed.data;
+
+  const client = db(companyId);
+  const existing = await client.item.findFirst({ where: { id } });
+  if (!existing) return { errors: ["Item not found."] };
+
+  const [refs, nameTaken, skuTaken] = await Promise.all([
+    checkRefs(companyId, p.kindId, p.unitId),
+    client.item.findFirst({
+      where: {
+        name: { equals: p.name, mode: "insensitive" },
+        NOT: { id },
+      },
+      select: { id: true },
+    }),
+    client.item.findFirst({
+      where: { sku: p.sku, NOT: { id } },
+      select: { id: true },
+    }),
+  ]);
+  if (!refs.ok) return { errors: [refs.error] };
+  if (nameTaken) return { errors: ["An item with this name already exists."] };
+  if (skuTaken) return { errors: ["An item with this SKU already exists."] };
+
+  const data = toData(p, refs.unit.name);
+
+  // Nothing changed: report success and write no audit row.
+  const unchanged =
+    existing.name === data.name &&
+    existing.sku === data.sku &&
+    existing.hsn === data.hsn &&
+    existing.kindId === data.kindId &&
+    existing.unitId === data.unitId &&
+    existing.unit === data.unit &&
+    existing.taxRate.equals(data.taxRate) &&
+    existing.salePrice.equals(data.salePrice) &&
+    existing.costPrice.equals(data.costPrice) &&
+    existing.reorderLevel.equals(data.reorderLevel);
+  if (unchanged) return { ok: true, id };
+
+  try {
+    await client.$transaction(async (tx) => {
+      const res = await tx.item.updateMany({
+        where: { id, companyId },
+        data,
+      });
+      if (res.count === 0) throw new Error("Item not found.");
+      await writeAudit(tx, {
+        companyId,
+        userId,
+        entity: "Item",
+        entityId: id,
+        action: "UPDATE",
+        oldValue: snapshot(existing),
+        newValue: snapshot({ ...existing, ...data }),
+      });
+    });
+    return { ok: true, id };
+  } catch (e) {
+    return dbError(e);
+  }
+}
+
+// Items are archived, never deleted, so old stock and invoices stay intact.
+export async function setItemActive(
+  companyId: string,
+  id: string,
+  isActive: boolean,
+  userId: string
+): Promise<ItemResult> {
+  const client = db(companyId);
+  const existing = await client.item.findFirst({ where: { id } });
+  if (!existing) return { errors: ["Item not found."] };
+  if (existing.isActive === isActive) return { ok: true, id };
+
+  await client.$transaction(async (tx) => {
+    const res = await tx.item.updateMany({
+      where: { id, companyId },
+      data: { isActive },
+    });
+    if (res.count === 0) throw new Error("Item not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Item",
+      entityId: id,
+      action: isActive ? "ACTIVATE" : "ARCHIVE",
+      oldValue: snapshot(existing),
+      newValue: snapshot({ ...existing, isActive }),
+    });
+  });
+  return { ok: true, id };
+}
