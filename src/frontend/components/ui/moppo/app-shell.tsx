@@ -31,6 +31,18 @@ import {
   Button,
 } from "@/frontend/components/ui/button";
 import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/frontend/components/ui/breadcrumb";
+import {
+  Avatar,
+  AvatarFallback,
+} from "@/frontend/components/ui/avatar";
+import {
   LayoutDashboardIcon,
   UsersIcon,
   PackageIcon,
@@ -182,7 +194,17 @@ export function AppSidebar() {
   );
 }
 
-export function TopBar({ user, pageTitle }: { user: { name: string; email: string }; pageTitle?: string }) {
+interface BreadcrumbItemType {
+  label: string;
+  href?: string;
+}
+
+interface TopBarProps {
+  user: { name: string; email: string };
+  breadcrumbItems?: BreadcrumbItemType[];
+}
+
+export function TopBar({ user, breadcrumbItems = [] }: TopBarProps) {
   const logout = () => {
     const form = document.getElementById("logout-form") as HTMLFormElement;
     form?.submit();
@@ -190,16 +212,34 @@ export function TopBar({ user, pageTitle }: { user: { name: string; email: strin
 
   return (
     <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40">
-      <div className="flex-1">
-        <h1 className="text-xl font-semibold text-foreground">{pageTitle ?? "Dashboard"}</h1>
+      <div className="flex-1 min-w-0">
+        <Breadcrumb className="truncate">
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/dashboard">Dashboard</BreadcrumbLink>
+            </BreadcrumbItem>
+            {breadcrumbItems.map((item) => (
+              <BreadcrumbItem key={item.label}>
+                <BreadcrumbSeparator />
+                {item.href ? (
+                  <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
+                ) : (
+                  <BreadcrumbPage>{item.label}</BreadcrumbPage>
+                )}
+              </BreadcrumbItem>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
       </div>
       <div className="flex items-center gap-4">
         <DropdownMenu>
           <DropdownMenuTrigger>
             <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-full">
-              <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
-                <UserIcon className="size-5 text-primary" />
-              </div>
+              <Avatar className="h-9 w-9">
+                <AvatarFallback className="bg-primary/10 text-primary">
+                  <UserIcon className="size-5" />
+                </AvatarFallback>
+              </Avatar>
               <ChevronDownIcon className="size-4 ml-1 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -226,16 +266,16 @@ export function TopBar({ user, pageTitle }: { user: { name: string; email: strin
   );
 }
 
-export function AppShell({ children, user, pageTitle }: {
+export function AppShell({ children, user, breadcrumbItems }: {
   children: React.ReactNode;
   user: { name: string; email: string };
-  pageTitle?: string;
+  breadcrumbItems?: BreadcrumbItemType[];
 }) {
   return (
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        <TopBar user={user} pageTitle={pageTitle} />
+        <TopBar user={user} breadcrumbItems={breadcrumbItems} />
         <main className="flex-1 max-w-[1280px] mx-auto w-full px-6 py-6">
           {children}
         </main>

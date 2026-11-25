@@ -1,6 +1,4 @@
-import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { logoutAction } from "@/backend/modules/auth/actions";
 
 export default function DashboardPage() {
   return (
@@ -37,11 +35,6 @@ export default function DashboardPage() {
             <p className="text-sm text-muted-foreground">Items need attention</p>
           </CardContent>
         </Card>
-      </div>
-      <div className="flex justify-end">
-        <form action={logoutAction}>
-          <Button variant="outline">Sign out</Button>
-        </form>
       </div>
     </div>
   );
