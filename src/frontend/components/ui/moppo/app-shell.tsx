@@ -58,6 +58,7 @@ import {
   UserIcon,
   ChevronDownIcon,
 } from "lucide-react";
+import { logoutAction } from "@/backend/modules/auth/actions";
 
 const navigation = [
   {
@@ -205,18 +206,13 @@ interface TopBarProps {
 }
 
 export function TopBar({ user, breadcrumbItems = [] }: TopBarProps) {
-  const logout = () => {
-    const form = document.getElementById("logout-form") as HTMLFormElement;
-    form?.submit();
-  };
-
   return (
     <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex-1 min-w-0">
         <Breadcrumb className="truncate">
           <BreadcrumbList>
             <BreadcrumbItem>
-              <BreadcrumbLink href="/dashboard">Dashboard</BreadcrumbLink>
+              <BreadcrumbLink href="/dashboard">Home</BreadcrumbLink>
             </BreadcrumbItem>
             {breadcrumbItems.map((item) => (
               <BreadcrumbItem key={item.label}>
@@ -255,12 +251,15 @@ export function TopBar({ user, breadcrumbItems = [] }: TopBarProps) {
               <Link href="/settings/account" className="flex w-full">Settings</Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={logout}>
-              Sign out
+            <DropdownMenuItem className="text-destructive focus:text-destructive">
+              <form action={logoutAction}>
+                <Button type="submit" variant="ghost" className="w-full justify-start p-0 h-auto text-destructive focus:text-destructive">
+                  Sign out
+                </Button>
+              </form>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <form id="logout-form" action="/api/auth/logout" method="post" hidden />
       </div>
     </header>
   );
