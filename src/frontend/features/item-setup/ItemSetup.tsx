@@ -233,7 +233,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
             <DataTable
               columns={kindColumns}
               data={kinds}
-              rowKey={(k) => k.id}
+              rowKey="id"
               emptyState={
                 <EmptyState title="No item types yet. Add your first item type." />
               }
@@ -252,7 +252,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
             <DataTable
               columns={unitColumns}
               data={units}
-              rowKey={(u) => u.id}
+              rowKey="id"
               emptyState={<EmptyState title="No units yet. Add your first unit." />}
             />
           )}

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
 import { SignupForm } from "@/frontend/features/auth/SignupForm";
@@ -16,12 +15,6 @@ export default async function SignupPage() {
         </p>
       </div>
       <SignupForm />
-      <p className="text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link href="/login" className="font-medium text-foreground underline">
-          Sign in
-        </Link>
-      </p>
     </main>
   );
 }

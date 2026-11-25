@@ -25,7 +25,7 @@ export interface DataTableColumn<T = Record<string, unknown>> {
 interface DataTableProps<T = Record<string, unknown>> {
   columns: DataTableColumn<T>[]
   data: T[]
-  rowKey: (row: T) => string
+  rowKey: string
   emptyState?: ReactNode
   isLoading?: boolean
 }
@@ -99,7 +99,7 @@ function DataTable<T>({
       <TableBody>
         {data.map((row) => (
           <motion.tr
-            key={rowKey(row)}
+            key={String((row as Record<string, unknown>)[rowKey])}
             whileHover={{ backgroundColor: "var(--muted)" }}
             transition={{ duration: 0.12, ease: "easeOut" }}
           >

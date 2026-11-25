@@ -119,7 +119,7 @@ export default async function ContactsPage({
           }
         />
       ) : (
-        <DataTable columns={columns} data={rows} rowKey={(r) => r.id} />
+        <DataTable columns={columns} data={rows} rowKey="id" />
       )}
 
       {result.pageCount > 1 && (
