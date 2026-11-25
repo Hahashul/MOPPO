@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import {
   Sidebar,
@@ -200,12 +201,47 @@ interface BreadcrumbItemType {
   href?: string;
 }
 
-interface TopBarProps {
-  user: { name: string; email: string };
-  breadcrumbItems?: BreadcrumbItemType[];
+function computeBreadcrumbs(pathname: string): BreadcrumbItemType[] {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length === 0) return [];
+  
+  const items: BreadcrumbItemType[] = [];
+  let currentPath = "";
+  
+  for (const segment of segments) {
+    currentPath += `/${segment}`;
+    let label = segment.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
+    
+    // Special cases
+    if (segment === "custom-fields") label = "Custom fields";
+    else if (segment === "item-setup") label = "Item types & units";
+    else if (segment === "dashboard") label = "Dashboard";
+    else if (segment === "contacts") label = "Contacts";
+    else if (segment === "new") label = "Add contact";
+    else if (segment === "settings") label = "Settings";
+    else if (segment === "custom-fields") label = "Custom fields";
+    else if (segment === "item-setup") label = "Item types & units";
+    else if (segment === "company") label = "Company";
+    else if (segment === "customer-groups") label = "Customer groups & pricing";
+    else if (segment === "team") label = "Team & roles";
+    else if (segment === "tax") label = "Tax";
+    else if (segment === "profile") label = "Profile";
+    else if (segment === "account") label = "Account";
+    
+    items.push({ label, href: currentPath });
+  }
+  
+  return items;
 }
 
-export function TopBar({ user, breadcrumbItems = [] }: TopBarProps) {
+interface TopBarProps {
+  user: { name: string; email: string };
+}
+
+export function TopBar({ user }: TopBarProps) {
+  const pathname = usePathname();
+  const breadcrumbItems = computeBreadcrumbs(pathname);
+  
   return (
     <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex-1 min-w-0">
@@ -265,16 +301,15 @@ export function TopBar({ user, breadcrumbItems = [] }: TopBarProps) {
   );
 }
 
-export function AppShell({ children, user, breadcrumbItems }: {
+export function AppShell({ children, user }: {
   children: React.ReactNode;
   user: { name: string; email: string };
-  breadcrumbItems?: BreadcrumbItemType[];
 }) {
   return (
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        <TopBar user={user} breadcrumbItems={breadcrumbItems} />
+        <TopBar user={user} />
         <main className="flex-1 max-w-[1280px] mx-auto w-full px-6 py-6">
           {children}
         </main>
