@@ -27,7 +27,7 @@ export default async function CustomFieldsPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[900px]">
       <PageHeader
         title="Custom fields"
         caption="Add your own boxes to contact and item forms. Hiding a field keeps its saved data safe."

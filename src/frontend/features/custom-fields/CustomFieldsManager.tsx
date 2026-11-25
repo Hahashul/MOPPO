@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Button } from "@/frontend/components/ui/button";
-import { Card, CardContent } from "@/frontend/components/ui/card";
+import { CardContent } from "@/frontend/components/ui/card";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
@@ -32,6 +33,8 @@ import {
   CollapsibleTrigger,
 } from "@/frontend/components/ui/collapsible";
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
+import { Badge } from "@/frontend/components/ui/badge";
+import { motion } from "motion/react";
 import {
   createFieldAction,
   reorderFieldsAction,
@@ -85,6 +88,17 @@ function parseOptions(text: string) {
   return Array.from(seen);
 }
 
+function typeBadge(type: FieldType) {
+  switch (type) {
+    case "SELECT":
+      return <Badge variant="secondary">{TYPE_LABELS[type]}</Badge>;
+    case "BOOLEAN":
+      return <Badge variant="outline">{TYPE_LABELS[type]}</Badge>;
+    default:
+      return <Badge variant="default">{TYPE_LABELS[type]}</Badge>;
+  }
+}
+
 function FieldForm({
   initial,
   pending,
@@ -119,7 +133,7 @@ function FieldForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-xl border bg-muted/30 p-4">
+    <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="field-label">Field name</Label>
@@ -130,6 +144,7 @@ function FieldForm({
             placeholder="e.g. Territory"
             autoFocus
             required
+            className="h-9"
           />
         </div>
         <div className="space-y-2">
@@ -173,29 +188,29 @@ function FieldForm({
       )}
 
       <div className="flex flex-wrap gap-6 text-sm">
-        <label className="flex items-center gap-2">
+        <Label className="flex items-center gap-2 cursor-pointer">
           <Checkbox
             checked={isRequired}
             onCheckedChange={(c) => setIsRequired(c === true)}
           />
           Required
-        </label>
-        <label className="flex items-center gap-2">
+        </Label>
+        <Label className="flex items-center gap-2 cursor-pointer">
           <Checkbox
             checked={showInList}
             onCheckedChange={(c) => setShowInList(c === true)}
           />
           Show as a column in lists
-        </label>
+        </Label>
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving..." : editing ? "Save changes" : "Add field"}
+        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+          {pending ? "Saving…" : editing ? "Save changes" : "Add field"}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -205,10 +220,9 @@ function FieldForm({
 
 type Props = { fields: FieldRow[] };
 
-export function CustomFieldsManager({ fields }: Props) {
-  // Local copy so clicks feel instant. It re-syncs whenever the server sends new data.
-  const [list, setList] = useState<FieldRow[]>(fields);
-  useEffect(() => setList(fields), [fields]);
+export function CustomFieldsManager({ fields: initialFields }: Props) {
+  // Local copy so clicks feel instant. It re-syncs via key when server data changes.
+  const [list, setList] = useState<FieldRow[]>(initialFields);
 
   const [tab, setTab] = useState<Entity>("CONTACT");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -216,6 +230,8 @@ export function CustomFieldsManager({ fields }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Sync local list when server data changes (using key on parent or direct assignment)
+  // We keep local list for optimistic updates; parent can force reset via key if needed.
   const mine = list.filter((f) => f.entity === tab);
   const active = mine.filter((f) => f.isActive);
   const hidden = mine.filter((f) => !f.isActive);
@@ -226,8 +242,10 @@ export function CustomFieldsManager({ fields }: Props) {
       const res = await fn();
       if ("error" in res) {
         setError(res.error);
+        toast.error(res.error);
       } else {
         setError(null);
+        toast.success(editing ? "Field updated." : "Field added.");
         done?.();
       }
     });
@@ -243,13 +261,15 @@ export function CustomFieldsManager({ fields }: Props) {
     save()
       .then((res) => {
         if ("error" in res) {
-          setList(fields);
+          setList(initialFields);
           setError(res.error);
+          toast.error(res.error);
         }
       })
       .catch(() => {
-        setList(fields);
+        setList(initialFields);
         setError("Could not save. Check your connection and try again.");
+        toast.error("Could not save. Check your connection and try again.");
       });
   }
 
@@ -333,163 +353,202 @@ export function CustomFieldsManager({ fields }: Props) {
           <TabsTrigger value="CONTACT">Contacts</TabsTrigger>
           <TabsTrigger value="ITEM">Items</TabsTrigger>
         </TabsList>
-        <TabsContent value="CONTACT">
+        <TabsContent value="CONTACT" className="space-y-5">
           {error && !dialogOpen && (
-            <p className="text-sm text-destructive">{error}</p>
+            <p className="text-xs text-destructive">{error}</p>
           )}
 
           {active.length === 0 ? (
-            <EmptyState title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`} />
+            <EmptyState
+              title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`}
+              action={
+                <Button onClick={openNew} className="w-full sm:w-auto">
+                  + Add field
+                </Button>
+              }
+            />
           ) : (
-            <div className="space-y-3">
-              {active.map((f, i) =>
-                editing && editing.id === f.id ? (
-                  <FieldForm
-                    key={f.id}
-                    initial={f}
-                    pending={pending}
-                    error={error}
-                    onCancel={closeDialog}
-                    onSave={(v) => update(f.id, v)}
-                  />
-                ) : (
-                  <Card key={f.id}>
-                    <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                      <div>
-                        <p className="font-medium">{f.label}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {TYPE_LABELS[f.type]}
-                          {f.type === "SELECT" && ` · ${f.options.length} choices`}
-                          {f.isRequired && " · Required"}
-                          {f.showInList && " · In list"}
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={i === 0}
-                          onClick={() => move(i, -1)}
-                          aria-label="Move up"
-                        >
-                          Move up
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={i === active.length - 1}
-                          onClick={() => move(i, 1)}
-                          aria-label="Move down"
-                        >
-                          Move down
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
-                          Edit
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
-                          Hide
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                )
-              )}
-            </div>
-          )}
+            <>
+              <div className="space-y-3">
+                {active.map((f, i) =>
+                  editing && editing.id === f.id ? (
+                    <FieldForm
+                      key={f.id}
+                      initial={f}
+                      pending={pending}
+                      error={error}
+                      onCancel={closeDialog}
+                      onSave={(v) => update(f.id, v)}
+                    />
+                  ) : (
+                    <motion.div
+                      key={f.id}
+                      layout
+                      className="rounded-xl border bg-card shadow-elevation-1"
+                    >
+                      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex flex-col gap-1">
+                            <p className="font-medium">{f.label}</p>
+                            <div className="flex items-center gap-2">
+                              {typeBadge(f.type)}
+                              {f.isRequired && (
+                                <Badge variant="destructive">Required</Badge>
+                              )}
+                              {f.showInList && (
+                                <Badge variant="secondary">In list</Badge>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={i === 0}
+                            onClick={() => move(i, -1)}
+                            aria-label="Move up"
+                          >
+                            Move up
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={i === active.length - 1}
+                            onClick={() => move(i, 1)}
+                            aria-label="Move down"
+                          >
+                            Move down
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
+                            Edit
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
+                            Hide
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </motion.div>
+                  )
+                )}
+              </div>
 
-          <Button variant="outline" onClick={openNew}>
-            + Add field
-          </Button>
+              <Button variant="outline" onClick={openNew} className="w-full sm:w-auto">
+                + Add field
+              </Button>
+            </>
+          )}
         </TabsContent>
-        <TabsContent value="ITEM">
+        <TabsContent value="ITEM" className="space-y-5">
           {error && !dialogOpen && (
-            <p className="text-sm text-destructive">{error}</p>
+            <p className="text-xs text-destructive">{error}</p>
           )}
 
           {active.length === 0 ? (
-            <EmptyState title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`} />
+            <EmptyState
+              title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`}
+              action={
+                <Button onClick={openNew} className="w-full sm:w-auto">
+                  + Add field
+                </Button>
+              }
+            />
           ) : (
-            <div className="space-y-3">
-              {active.map((f, i) =>
-                editing && editing.id === f.id ? (
-                  <FieldForm
-                    key={f.id}
-                    initial={f}
-                    pending={pending}
-                    error={error}
-                    onCancel={closeDialog}
-                    onSave={(v) => update(f.id, v)}
-                  />
-                ) : (
-                  <Card key={f.id}>
-                    <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                      <div>
-                        <p className="font-medium">{f.label}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {TYPE_LABELS[f.type]}
-                          {f.type === "SELECT" && ` · ${f.options.length} choices`}
-                          {f.isRequired && " · Required"}
-                          {f.showInList && " · In list"}
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={i === 0}
-                          onClick={() => move(i, -1)}
-                          aria-label="Move up"
-                        >
-                          Move up
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={i === active.length - 1}
-                          onClick={() => move(i, 1)}
-                          aria-label="Move down"
-                        >
-                          Move down
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
-                          Edit
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
-                          Hide
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                )
-              )}
-            </div>
-          )}
+            <>
+              <div className="space-y-3">
+                {active.map((f, i) =>
+                  editing && editing.id === f.id ? (
+                    <FieldForm
+                      key={f.id}
+                      initial={f}
+                      pending={pending}
+                      error={error}
+                      onCancel={closeDialog}
+                      onSave={(v) => update(f.id, v)}
+                    />
+                  ) : (
+                    <motion.div
+                      key={f.id}
+                      layout
+                      className="rounded-xl border bg-card shadow-elevation-1"
+                    >
+                      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex flex-col gap-1">
+                            <p className="font-medium">{f.label}</p>
+                            <div className="flex items-center gap-2">
+                              {typeBadge(f.type)}
+                              {f.isRequired && (
+                                <Badge variant="destructive">Required</Badge>
+                              )}
+                              {f.showInList && (
+                                <Badge variant="secondary">In list</Badge>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={i === 0}
+                            onClick={() => move(i, -1)}
+                            aria-label="Move up"
+                          >
+                            Move up
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={i === active.length - 1}
+                            onClick={() => move(i, 1)}
+                            aria-label="Move down"
+                          >
+                            Move down
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
+                            Edit
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
+                            Hide
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </motion.div>
+                  )
+                )}
+              </div>
 
-          <Button variant="outline" onClick={openNew}>
-            + Add field
-          </Button>
+              <Button variant="outline" onClick={openNew} className="w-full sm:w-auto">
+                + Add field
+              </Button>
+            </>
+          )}
         </TabsContent>
       </Tabs>
 
       {hidden.length > 0 && (
         <Collapsible>
-          <CollapsibleTrigger className="cursor-pointer text-sm font-medium">
+          <CollapsibleTrigger className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
             Hidden fields ({hidden.length})
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="mt-3 space-y-2">
               {hidden.map((f) => (
-                <div
+                <motion.div
                   key={f.id}
-                  className="flex items-center justify-between gap-3 text-sm"
+                  layout
+                  className="flex items-center justify-between gap-3 text-sm p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
                 >
-                  <span className="text-muted-foreground">
-                    {f.label} · {TYPE_LABELS[f.type]}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">
+                      {f.label} · {TYPE_LABELS[f.type]}
+                    </span>
+                  </div>
                   <Button size="sm" variant="outline" onClick={() => setActive(f.id, true)}>
                     Show
                   </Button>
-                </div>
+                </motion.div>
               ))}
             </div>
           </CollapsibleContent>
@@ -497,7 +556,7 @@ export function CustomFieldsManager({ fields }: Props) {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(o) => { if (!o) closeDialog(); }}>
-        <DialogContent>
+        <DialogContent className="shadow-elevation-2 max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit field" : "Add field"}</DialogTitle>
           </DialogHeader>
