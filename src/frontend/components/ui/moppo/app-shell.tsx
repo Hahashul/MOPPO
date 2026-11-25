@@ -5,6 +5,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import {
   Sidebar,
+  SidebarProvider,
   SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
@@ -113,7 +114,7 @@ export function AppSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <>
+    <SidebarProvider>
       <Sidebar className="h-screen border-r border-sidebar-border bg-sidebar">
         <SidebarContent className="flex flex-col h-full">
           <div className="flex h-14 items-center px-4 border-b border-sidebar-border">
@@ -176,7 +177,7 @@ export function AppSidebar() {
           </div>
         </SheetContent>
       </Sheet>
-    </>
+    </SidebarProvider>
   );
 }
 
