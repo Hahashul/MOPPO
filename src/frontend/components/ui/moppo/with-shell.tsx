@@ -4,14 +4,15 @@ import { AppShell } from "@/frontend/components/ui/moppo/app-shell";
 
 interface ShellProps {
   children: React.ReactNode;
+  pageTitle?: string;
 }
 
-export default async function WithShell({ children }: ShellProps) {
+export default async function WithShell({ children, pageTitle }: ShellProps) {
   const session = await getSession();
   if (!session) redirect("/login");
 
   return (
-    <AppShell user={{ name: session.user.name, email: session.user.email }}>
+    <AppShell user={{ name: session.user.name, email: session.user.email }} pageTitle={pageTitle}>
       {children}
     </AppShell>
   );

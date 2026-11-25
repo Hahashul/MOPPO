@@ -6,6 +6,7 @@ import { cn } from "cn";
 import {
   Sidebar,
   SidebarProvider,
+  SidebarInset,
   SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
@@ -114,7 +115,7 @@ export function AppSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <SidebarProvider>
+    <>
       <Sidebar className="h-screen border-r border-sidebar-border bg-sidebar">
         <SidebarContent className="flex flex-col h-full">
           <div className="flex h-14 items-center px-4 border-b border-sidebar-border">
@@ -177,20 +178,20 @@ export function AppSidebar() {
           </div>
         </SheetContent>
       </Sheet>
-    </SidebarProvider>
+    </>
   );
 }
 
-export function TopBar({ user }: { user: { name: string; email: string } }) {
+export function TopBar({ user, pageTitle }: { user: { name: string; email: string }; pageTitle?: string }) {
   const logout = () => {
     const form = document.getElementById("logout-form") as HTMLFormElement;
     form?.submit();
   };
 
   return (
-    <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40 lg:ml-64">
+    <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex-1">
-        <h1 className="text-xl font-semibold text-foreground">Page Title</h1>
+        <h1 className="text-xl font-semibold text-foreground">{pageTitle ?? "Dashboard"}</h1>
       </div>
       <div className="flex items-center gap-4">
         <DropdownMenu>
@@ -225,19 +226,20 @@ export function TopBar({ user }: { user: { name: string; email: string } }) {
   );
 }
 
-export function AppShell({ children, user }: {
+export function AppShell({ children, user, pageTitle }: {
   children: React.ReactNode;
   user: { name: string; email: string };
+  pageTitle?: string;
 }) {
   return (
-    <div className="min-h-screen bg-background flex">
+    <SidebarProvider>
       <AppSidebar />
-      <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
-        <TopBar user={user} />
+      <SidebarInset>
+        <TopBar user={user} pageTitle={pageTitle} />
         <main className="flex-1 max-w-[1280px] mx-auto w-full px-6 py-6">
           {children}
         </main>
-      </div>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
