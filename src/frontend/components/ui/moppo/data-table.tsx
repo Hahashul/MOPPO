@@ -28,10 +28,12 @@ interface DataTableProps<T = Record<string, unknown>> {
   rowKey: string
   emptyState?: ReactNode
   isLoading?: boolean
+  cellRenderers?: Record<string, (row: T) => ReactNode>
 }
 
-function cellValue<T>(column: DataTableColumn<T>, row: T): ReactNode {
+function cellValue<T>(column: DataTableColumn<T>, row: T, cellRenderers?: Record<string, (row: T) => ReactNode>): ReactNode {
   if (column.cell) return column.cell(row)
+  if (cellRenderers?.[column.key]) return cellRenderers[column.key](row)
   const value = (row as Record<string, unknown>)[column.key]
   const content =
     value === undefined || value === null || value === ""
@@ -53,6 +55,7 @@ function DataTable<T>({
   rowKey,
   emptyState,
   isLoading = false,
+  cellRenderers,
 }: DataTableProps<T>) {
   if (isLoading) {
     return (
@@ -106,7 +109,7 @@ function DataTable<T>({
             {columns.map((column) => (
               <TableCell key={column.key}>
                 <div className={column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : undefined}>
-                  {cellValue(column, row)}
+                  {cellValue(column, row, cellRenderers)}
                 </div>
               </TableCell>
             ))}

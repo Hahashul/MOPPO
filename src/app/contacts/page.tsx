@@ -8,6 +8,7 @@ import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 import { DataTable, type DataTableColumn } from "@/frontend/components/ui/moppo/data-table";
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
 import { Button } from "@/frontend/components/ui/button";
+import { Badge } from "@/frontend/components/ui/badge";
 
 type SearchParams = Promise<{
   q?: string;
@@ -21,6 +22,19 @@ function formatValue(v: unknown) {
   if (v === true) return "Yes";
   if (v === false) return "No";
   return String(v);
+}
+
+function typeBadge(type: string) {
+  switch (type) {
+    case "CUSTOMER":
+      return <Badge variant="default">Customer</Badge>;
+    case "SUPPLIER":
+      return <Badge variant="secondary">Supplier</Badge>;
+    case "BOTH":
+      return <Badge variant="outline">Customer & supplier</Badge>;
+    default:
+      return <Badge variant="secondary">{type}</Badge>;
+  }
 }
 
 type ContactRow = {
@@ -119,7 +133,14 @@ export default async function ContactsPage({
           }
         />
       ) : (
-        <DataTable columns={columns} data={rows} rowKey="id" />
+        <DataTable
+          columns={columns}
+          data={rows}
+          rowKey="id"
+          cellRenderers={{
+            type: (row) => typeBadge(row.type),
+          }}
+        />
       )}
 
       {result.pageCount > 1 && (
