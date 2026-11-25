@@ -5,7 +5,6 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   createContactAction,
-  setContactActiveAction,
   updateContactAction,
 } from "@/backend/modules/contacts/actions";
 import type { ContactFormValues } from "@/backend/modules/contacts/schema";
@@ -26,8 +25,6 @@ import { CONTACT_TYPE_LABELS } from "./labels";
 type Props = {
   mode: "create" | "edit";
   contactId?: string;
-  isActive?: boolean;
-  canArchive?: boolean;
   initial: ContactFormValues;
   initialCustom: CustomValues;
   customFields: CustomFieldDef[];
@@ -36,8 +33,6 @@ type Props = {
 export function ContactForm({
   mode,
   contactId,
-  isActive = true,
-  canArchive = false,
   initial,
   initialCustom,
   customFields,
@@ -72,24 +67,11 @@ export function ContactForm({
     });
   }
 
-  function toggleArchive() {
-    startTransition(async () => {
-      const res = await setContactActiveAction(contactId!, !isActive);
-      if ("errors" in res) {
-        setErrors(res.errors);
-        if (res.errors.length > 0) toast.error(res.errors[0]);
-      } else {
-        toast.success(isActive ? "Contact archived." : "Contact restored.");
-        router.push("/contacts");
-      }
-    });
-  }
-
   return (
     <form onSubmit={submit} className="space-y-6">
-      <Card>
+      <Card className="shadow-elevation-1">
         <CardHeader>
-          <CardTitle>Basic details</CardTitle>
+          <CardTitle className="text-xl">Basic details</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -182,9 +164,9 @@ export function ContactForm({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="shadow-elevation-1">
         <CardHeader>
-          <CardTitle>Address</CardTitle>
+          <CardTitle className="text-xl">Address</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -212,9 +194,9 @@ export function ContactForm({
       </Card>
 
       {customFields.length > 0 && (
-        <Card>
+        <Card className="shadow-elevation-1">
           <CardHeader>
-            <CardTitle>Extra details</CardTitle>
+            <CardTitle className="text-xl">Extra details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <CustomFieldInputs
@@ -234,7 +216,7 @@ export function ContactForm({
         </ul>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sticky bottom-0 bg-background/95 backdrop-blur-sm pb-4 mt-6 border-t border-border">
         <div className="flex gap-2">
           <Button type="submit" disabled={pending}>
             {pending ? "Saving…" : mode === "create" ? "Add contact" : "Save changes"}
@@ -248,11 +230,6 @@ export function ContactForm({
             Cancel
           </Button>
         </div>
-        {mode === "edit" && canArchive && (
-          <Button type="button" variant="destructive" disabled={pending} onClick={toggleArchive}>
-            {isActive ? "Archive contact" : "Restore contact"}
-          </Button>
-        )}
       </div>
     </form>
   );
