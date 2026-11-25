@@ -47,6 +47,14 @@ type Props = {
   units: UnitRow[];
 };
 
+function flagBadge(value: boolean) {
+  return <Badge variant={value ? "default" : "secondary"}>{value ? "Yes" : "No"}</Badge>;
+}
+
+function activeBadge(value: boolean) {
+  return <Badge variant={value ? "default" : "secondary"}>{value ? "Active" : "Archived"}</Badge>;
+}
+
 export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
   const [kinds, setKinds] = useState<KindRow[]>(kindsProp);
   const [units, setUnits] = useState<UnitRow[]>(unitsProp);
@@ -160,27 +168,27 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
     {
       key: "tracksStock",
       header: "Tracks stock",
-      cell: (k) => <Badge variant={k.tracksStock ? "default" : "secondary"}>{k.tracksStock ? "Yes" : "No"}</Badge>,
+      cell: (k) => flagBadge(k.tracksStock),
     },
     {
       key: "canBuy",
       header: "Can buy",
-      cell: (k) => <Badge variant={k.canBuy ? "default" : "secondary"}>{k.canBuy ? "Yes" : "No"}</Badge>,
+      cell: (k) => flagBadge(k.canBuy),
     },
     {
       key: "canSell",
       header: "Can sell",
-      cell: (k) => <Badge variant={k.canSell ? "default" : "secondary"}>{k.canSell ? "Yes" : "No"}</Badge>,
+      cell: (k) => flagBadge(k.canSell),
     },
     {
       key: "canBeInBom",
       header: "In recipe",
-      cell: (k) => <Badge variant={k.canBeInBom ? "default" : "secondary"}>{k.canBeInBom ? "Yes" : "No"}</Badge>,
+      cell: (k) => flagBadge(k.canBeInBom),
     },
     {
       key: "isActive",
       header: "Active",
-      cell: (k) => <Badge variant={k.isActive ? "default" : "secondary"}>{k.isActive ? "Yes" : "No"}</Badge>,
+      cell: (k) => activeBadge(k.isActive),
     },
     {
       key: "actions",
@@ -191,7 +199,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
             Edit
           </Button>
           <Button size="sm" variant="outline" onClick={() => toggleKind(k.id, !k.isActive)}>
-            {k.isActive ? "Hide" : "Show"}
+            {k.isActive ? "Archive" : "Restore"}
           </Button>
         </div>
       ),
@@ -200,7 +208,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
 
   const unitColumns: DataTableColumn<UnitRow>[] = [
     { key: "name", header: "Unit" },
-    { key: "isActive", header: "Active", cell: (u) => <Badge variant={u.isActive ? "default" : "secondary"}>{u.isActive ? "Yes" : "No"}</Badge> },
+    { key: "isActive", header: "Active", cell: (u) => activeBadge(u.isActive) },
     {
       key: "actions",
       header: "Actions",
@@ -210,7 +218,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
             Edit
           </Button>
           <Button size="sm" variant="outline" onClick={() => toggleUnit(u.id, !u.isActive)}>
-            {u.isActive ? "Hide" : "Show"}
+            {u.isActive ? "Archive" : "Restore"}
           </Button>
         </div>
       ),
@@ -218,52 +226,80 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-w-[1000px]">
       <Tabs value={tab} onValueChange={(v) => setTab(v as "KIND" | "UNIT")}>
         <TabsList>
           <TabsTrigger value="KIND">Item types</TabsTrigger>
           <TabsTrigger value="UNIT">Units</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="KIND">
-          {error && <p className="text-sm text-destructive">{error}</p>}
+        <TabsContent value="KIND" className="space-y-5">
+          {error && <p className="text-xs text-destructive">{error}</p>}
           {kinds.length === 0 ? (
-            <EmptyState title="No item types yet. Add your first item type." />
-          ) : (
-            <DataTable
-              columns={kindColumns}
-              data={kinds}
-              rowKey="id"
-              emptyState={
-                <EmptyState title="No item types yet. Add your first item type." />
+            <EmptyState
+              title="No item types yet. Add your first item type."
+              action={
+                <Button onClick={openCreateKind} className="w-full sm:w-auto">
+                  + Add type
+                </Button>
               }
             />
+          ) : (
+            <>
+              <DataTable
+                columns={kindColumns}
+                data={kinds}
+                rowKey="id"
+                emptyState={
+                  <EmptyState
+                    title="No item types yet. Add your first item type."
+                    action={
+                      <Button onClick={openCreateKind} className="w-full sm:w-auto">
+                        + Add type
+                      </Button>
+                    }
+                  />
+                }
+              />
+            </>
           )}
-          <Button className="mt-3" variant="outline" onClick={openCreateKind}>
-            + Add type
-          </Button>
         </TabsContent>
 
-        <TabsContent value="UNIT">
-          {error && <p className="text-sm text-destructive">{error}</p>}
+        <TabsContent value="UNIT" className="space-y-5">
+          {error && <p className="text-xs text-destructive">{error}</p>}
           {units.length === 0 ? (
-            <EmptyState title="No units yet. Add your first unit." />
-          ) : (
-            <DataTable
-              columns={unitColumns}
-              data={units}
-              rowKey="id"
-              emptyState={<EmptyState title="No units yet. Add your first unit." />}
+            <EmptyState
+              title="No units yet. Add your first unit."
+              action={
+                <Button onClick={() => { setUnitDialog({ open: true, unit: null }); setName(""); setError(null); }} className="w-full sm:w-auto">
+                  + Add unit
+                </Button>
+              }
             />
+          ) : (
+            <>
+              <DataTable
+                columns={unitColumns}
+                data={units}
+                rowKey="id"
+                emptyState={
+                  <EmptyState
+                    title="No units yet. Add your first unit."
+                    action={
+                      <Button onClick={() => { setUnitDialog({ open: true, unit: null }); setName(""); setError(null); }} className="w-full sm:w-auto">
+                        + Add unit
+                      </Button>
+                    }
+                  />
+                }
+              />
+            </>
           )}
-          <Button className="mt-3" variant="outline" onClick={() => { setUnitDialog({ open: true, unit: null }); setName(""); setError(null); }}>
-            + Add unit
-          </Button>
         </TabsContent>
       </Tabs>
 
       <Dialog open={kindDialog.open} onOpenChange={(o) => { if (!o) closeKindDialog(); }}>
-        <DialogContent>
+        <DialogContent className="shadow-elevation-2 max-w-md">
           <DialogHeader>
             <DialogTitle>{kindDialog.kind ? "Edit item type" : "Add item type"}</DialogTitle>
           </DialogHeader>
@@ -283,6 +319,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
                 maxLength={60}
                 autoFocus
                 required
+                className="h-9"
               />
             </div>
             <div className="space-y-3">
@@ -303,12 +340,12 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
                 </div>
               ))}
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="text-xs text-destructive">{error}</p>}
             <div className="flex gap-2">
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" disabled={pending} className="w-full sm:w-auto">
                 {pending ? "Saving…" : kindDialog.kind ? "Save changes" : "Add type"}
               </Button>
-              <Button type="button" variant="outline" onClick={closeKindDialog}>
+              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={closeKindDialog}>
                 Cancel
               </Button>
             </div>
@@ -317,7 +354,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
       </Dialog>
 
       <Dialog open={unitDialog.open} onOpenChange={(o) => { if (!o) setUnitDialog({ open: false, unit: null }); }}>
-        <DialogContent>
+        <DialogContent className="shadow-elevation-2 max-w-md">
           <DialogHeader>
             <DialogTitle>{unitDialog.unit ? "Edit unit" : "Add unit"}</DialogTitle>
           </DialogHeader>
@@ -337,14 +374,15 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
                 maxLength={20}
                 autoFocus
                 required
+                className="h-9"
               />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="text-xs text-destructive">{error}</p>}
             <div className="flex gap-2">
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" disabled={pending} className="w-full sm:w-auto">
                 {pending ? "Saving…" : unitDialog.unit ? "Save changes" : "Add unit"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => { setUnitDialog({ open: false, unit: null }); setName(""); }}>
+              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => { setUnitDialog({ open: false, unit: null }); setName(""); }}>
                 Cancel
               </Button>
             </div>

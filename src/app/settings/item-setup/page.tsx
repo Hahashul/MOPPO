@@ -29,7 +29,7 @@ export default async function ItemSetupPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[1000px]">
       <PageHeader
         title="Item types and units"
         caption="Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them — pieces, boxes, metres. Renaming a unit updates every item that uses it."
