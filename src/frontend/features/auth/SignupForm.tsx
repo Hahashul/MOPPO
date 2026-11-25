@@ -7,6 +7,7 @@ import { signupAction } from "@/backend/modules/auth/actions";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import { Separator } from "@/frontend/components/ui/separator";
 
 export function SignupForm() {
   const [state, action, pending] = useActionState(signupAction, undefined);
@@ -36,16 +37,23 @@ export function SignupForm() {
         <Label htmlFor="companyName">Company name</Label>
         <Input id="companyName" name="companyName" required className="h-9" />
       </div>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error && <p className="text-xs text-destructive">{error}</p>}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Creating…" : "Create account"}
       </Button>
-      <p className="text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary underline">
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <Separator />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-card px-2 text-muted-foreground">or</span>
+        </div>
+      </div>
+      <Link href="/login">
+        <Button type="button" variant="outline" className="w-full">
           Sign in
-        </Link>
-      </p>
+        </Button>
+      </Link>
     </form>
   );
 }
