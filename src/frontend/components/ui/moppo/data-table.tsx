@@ -61,9 +61,9 @@ function DataTable<T>({
     return (
       <Table>
         <TableHeader>
-          <TableRow>
+          <TableRow className="bg-muted/50">
             {columns.map((column) => (
-              <TableHead key={column.key}>
+              <TableHead key={column.key} className="px-4 py-3 text-xs font-medium uppercase text-muted-foreground">
                 <Skeleton className="h-4 w-20" />
               </TableHead>
             ))}
@@ -89,9 +89,9 @@ function DataTable<T>({
   return (
     <Table>
       <TableHeader>
-        <TableRow>
+        <TableRow className="bg-muted/50">
           {columns.map((column) => (
-            <TableHead key={column.key}>
+            <TableHead key={column.key} className="px-4 py-3 text-xs font-medium uppercase text-muted-foreground">
               <div className={column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : undefined}>
                 {column.header}
               </div>
@@ -107,7 +107,7 @@ function DataTable<T>({
             transition={{ duration: 0.12, ease: "easeOut" }}
           >
             {columns.map((column) => (
-              <TableCell key={column.key}>
+              <TableCell key={column.key} className="px-4 py-3">
                 <div className={column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : undefined}>
                   {cellValue(column, row, cellRenderers)}
                 </div>
