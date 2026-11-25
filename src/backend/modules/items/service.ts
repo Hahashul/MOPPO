@@ -109,7 +109,12 @@ type SnapshotRow = {
   costPrice: Prisma.Decimal;
   reorderLevel: Prisma.Decimal;
   isActive: boolean;
+  customFields?: unknown;
 };
+
+function asJson(v: unknown): Prisma.InputJsonValue {
+  return (v ?? {}) as Prisma.InputJsonValue;
+}
 
 function snapshot(item: SnapshotRow) {
   return {
@@ -125,6 +130,7 @@ function snapshot(item: SnapshotRow) {
     costPrice: item.costPrice.toString(),
     reorderLevel: item.reorderLevel.toString(),
     isActive: item.isActive,
+    customFields: asJson(item.customFields),
   };
 }
 
