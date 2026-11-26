@@ -67,7 +67,7 @@ const navigation = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
       { href: "/contacts", label: "Contacts", icon: UsersIcon },
-      { href: "/items", label: "Items", icon: PackageIcon },
+      { href: "/items", label: "Items", icon: PackageIcon, disabled: true },
       { href: "/stock", label: "Stock", icon: WarehouseIcon, disabled: true },
       { href: "/purchases", label: "Purchases", icon: ShoppingCartIcon, disabled: true },
       { href: "/production", label: "Production", icon: FactoryIcon, disabled: true },
@@ -162,9 +162,7 @@ export function AppSidebar() {
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetTrigger>
-          <Button variant="ghost" size="icon" className="lg:hidden">
-            <MenuIcon className="size-5" />
-          </Button>
+          <MenuIcon className="size-5 lg:hidden" />
         </SheetTrigger>
         <SheetContent side="right" className="w-72 max-w-[288px] p-0">
           <div className="flex h-14 items-center px-4 border-b border-sidebar-border">
