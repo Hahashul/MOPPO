@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import * as Slot from "@radix-ui/react-slot";
 import { cn } from "cn";
 
 const Form = React.forwardRef<HTMLFormElement, React.ComponentPropsWithoutRef<"form">>(
