@@ -109,17 +109,19 @@ function NavItem({ href, label, icon: Icon, disabled = false }: {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        render={<Link href={href} style={{ textDecoration: "none", color: "inherit" }} />}
+        render={
+          <Link href={href} style={{ textDecoration: "none", color: "inherit" }}>
+            <Icon className="size-4 mr-3" />
+            {label}
+          </Link>
+        }
         className={cn(
           "data-[state=active]:bg-primary/10 data-[state=active]:text-primary",
           "data-[state=active]:border-l-3 data-[state=active]:border-primary",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           "w-full justify-start"
         )}
-      >
-        <Icon className="size-4 mr-3" />
-        {label}
-      </SidebarMenuButton>
+      />
     </SidebarMenuItem>
   );
 }
