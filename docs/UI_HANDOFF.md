@@ -1,0 +1,669 @@
+# Moppo — UI Hand-off v1
+
+Complete UI/UX specs for the Moppo frontend. Frontend builds each screen from this document without asking design questions. Source of truth (binding, do not change): `docs/DESIGN.md`, `docs/PROJECT_BRIEF.md`, `docs/ARCHITECTURE.md`.
+
+## Stack and rules
+
+- Next.js 16 App Router, React 19, Tailwind v4, shadcn/ui ^4.23.0 on `@base-ui/react` ^1.9.0, `lucide-react` ^1.75.0, `sonner` ^2.0.8, `zod` ^4.6.7.
+- Every control must name a real shadcn/ui component with its variant and size (Button, Input, Textarea, Select, Checkbox, Switch, Label, Form, Table, Card, Dialog, Sheet, DropdownMenu, Tabs, Badge, Separator, Sonner/Toast, Command, Alert, Skeleton, Breadcrumb, Sidebar). No custom control where a shadcn one exists. Where shadcn has none (e.g. a sortable data grid), say what you extend.
+- Tokens only: no hex/rgb/hsl, no `text-red-500`, no arbitrary spacing. Values from `docs/DESIGN.md` only.
+- Five checkable coder rules (restated in §6).
+- This document contains specs and file paths only. No code changes, no package installs by the Designer. Frontend installs missing shadcn components and `motion`.
+
+## 1. Installed shadcn/ui components
+
+File `src/frontend/components/ui/`:
+
+| File | Exports | Variants / sizes | Notes |
+|---|---|---|---|
+| `button.tsx` | `Button`, `buttonVariants` | Variants: `default`, `outline`, `ghost`, `secondary`, `destructive`, `link`. Sizes: `xs`, `sm`, `default`, `lg`, `icon`, `icon-xs`, `icon-sm`, `icon-lg`. Default: `variant="default"`, `size="default"`. | Default variant = `bg-primary text-primary-foreground`; hover `bg-primary/80`. |
+| `card.tsx` | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`, `CardAction` | Size `default`/`sm`. | `rounded-xl`, ring border; use for form sections and empty states. |
+| `input.tsx` | `Input` | No size prop; hardcoded `h-8` (32 px). | Border `border-input`, focus ring `ring-ring`. Forms should use `h-9` (36 px) via `className` or `MoppoInput` — see OPEN-5. |
+| `label.tsx` | `Label` | — | `text-sm leading-none font-medium`. One per field; required fields add `*` in `destructive`. |
+| `sonner.tsx` | `Toaster` | — | Wraps sonner with lucide icons; theme from `next-themes`. **Not mounted anywhere** — see OPEN-2. |
+
+Also installed but not yet used: `next-themes` (dark mode), `cn` + `class-variance-authority` (variants), `lucide-react` (icons).
+
+## 2. Missing shadcn/ui components — Frontend installs these
+
+The Designer does not install packages. Final install list is at the end of this document (§9).
+
+| Component | Parts needed | Where used |
+|---|---|---|
+| `Select` | `Select`, `SelectTrigger`, `SelectContent`, `SelectItem` | Contacts type/status filters; Contacts form Type field; custom-field TYPE select; item-setup? |
+| `Combobox` | `Combobox`, ... | (reserved; not yet assigned to a screen) |
+| `Checkbox` | `Checkbox`, ... | Custom-field BOOLEAN inputs; Required / Show-as-column toggles in FieldForm |
+| `Switch` | `Switch`, ... | Item-setup flags: Tracks stock / Can buy / Can sell / In recipe (BOM) |
+| `Textarea` | `Textarea` | Custom-field Dropdown choices (one per line) |
+| `Table` | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`, `TableCaption` | Contacts list, item types list, units list |
+| `Badge` | `Badge` (variants `default`, `secondary`, `outline`) | Contact type badges; item-setup flag badges; low-stock (forward ref, Items module) |
+| `Dialog` | `Dialog`, `DialogTrigger`, `DialogContent`, `DialogTitle`, `DialogDescription` | Add/edit field dialog; add/edit item type dialog; add/edit unit dialog; ConfirmDialog wrapper |
+| `Sheet` | `Sheet`, `SheetTrigger`, `SheetContent`, `SheetHeader`, `SheetFooter` | (reserved for mobile sidebar per DESIGN §6) |
+| `Drawer` | `Drawer`, ... | (reserved; Sheet preferred per DESIGN §6) |
+| `DropdownMenu` | `DropdownMenu`, ... | Row action menus (deferred; inline buttons used today) |
+| `Tabs` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Custom fields Contacts/Items tabs |
+| `Command` | `Command`, ... | Command palette Ctrl+K (V2 nice-to-have; deferred) |
+| `Tooltip` | `Tooltip`, ... | Icon-button labels |
+| `Skeleton` | `Skeleton` | Loading states on lists and forms |
+| `Separator` | `Separator` | Visual dividers in forms |
+| `Form` | `Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormMessage` | Uniform field + error wrapper (basis for `FormField` house wrapper) |
+| `Alert` | `Alert`, `AlertTitle`, `AlertDescription` | Error/info banners (deferred; field-level errors used today) |
+| `Pagination` | `Pagination`, ... | Contacts list Previous/Next (built from `Button` ghost until `Pagination` added — OPEN-18) |
+| `Breadcrumb` | `Breadcrumb`, ... | (reserved) |
+| `Sidebar` | `Sidebar`, `SidebarTrigger`, `SidebarContent`, ... | App shell (DESIGN §6; not built yet — OPEN-21) |
+| `ScrollArea` | `ScrollArea` | Table containers on mobile |
+| `Collapsible` | `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` | Hidden-fields section in custom fields (replaces native `<details>` — OPEN-13) |
+
+Also missing from `package.json`: `motion` (Framer Motion, import from `motion/react`) — required for all motion per DESIGN §4.
+
+## 3. DESIGN.md token → shadcn usage map
+
+| Token | Light | Dark | Use in shadcn composition |
+|---|---|---|---|
+| `background` | `oklch(1 0 0)` | `oklch(0.145 0 0)` | Pages, cards, popovers |
+| `foreground` (ink) | `oklch(0.21 0 0)` | `oklch(0.985 0 0)` | Headings, body text |
+| `primary` (accent, indigo-blue) | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | `Button` default variant, active nav, selected `Badge` only |
+| `primary-foreground` | `oklch(0.985 0 0)` | `oklch(0.21 0 0)` | Text on primary |
+| `secondary` | `oklch(0.965 0 0)` | `oklch(0.26 0 0)` | Subtle fills, off-state badges |
+| `muted` | `oklch(0.965 0 0)` | `oklch(0.26 0 0)` | Table row hover, empty-state fills |
+| `muted-foreground` | `oklch(0.55 0 0)` | `oklch(0.70 0 0)` | Captions, helper text, codes |
+| `border` | black 12% | white 12% | Table borders, input borders, dividers |
+| `input` | black 14% | white 14% | Input border, focus ring |
+| `destructive` | `oklch(0.55 0.22 25)` | `oklch(0.68 0.20 25)` | `Button` destructive, Archive button, required asterisk `*`, field errors |
+| `success` | `oklch(0.62 0.15 150)` | `oklch(0.55 0.16 150)` | Success toasts |
+| `warning` | `oklch(0.72 0.18 70)` | `oklch(0.68 0.16 70)` | Low-stock badges (forward ref, Items module T05) |
+
+The accent is for primary buttons, active navigation and selected badges only. Ink stays near-black for text.
+
+Type scale (only these — rule 2): `text-xs` 12/16 400 (captions, badges); `text-sm` 14/20 400/500 (body, labels, inputs); `text-base` 16/24 400 (reading text); `text-lg` 18/28 500 (section intros); `text-xl` 20/28 600 (h2); `text-2xl` 24/32 600 (h1 page titles); `text-3xl` 30/36 600 (onboarding headlines). Font: Geist Sans; Geist Mono for money and stock figures.
+
+Spacing (rule 1): only 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80 px. Page gaps 24; section padding 20; page padding 16 mobile / 24 desktop.
+
+Radius: `sm` 6 / `md` 8 / `lg` 12 / `xl` 16. Borders instead of shadows; three elevations for overlays only (values not given — OPEN-17).
+
+**CSS mismatch (OPEN-1):** `src/app/globals.css` does not implement DESIGN.md (`--foreground` is `0.145 0 0` not `0.21 0 0`; `--primary` is near-black not indigo-blue; `--radius` base is 10 px). Align CSS to DESIGN.md before building.
+
+## 4. House wrappers to create once
+
+Path: `src/frontend/components/ui/moppo/` (kebab-case files, PascalCase exports). Prefix `Moppo`. No bespoke duplicates of shadcn components.
+
+### MoppoPage
+Page shell: centered content column, page padding `px-4` mobile / `px-24` desktop? DESIGN §6 shell says content `px-8 py-8`; until the shell is built, pages are standalone columns. `MoppoPage` wraps `PageHeader` + main area. Layout component, no shadcn primitive.
+
+### PageHeader
+Row: left `h1` (`text-2xl` font-semibold `text-foreground`) + caption (`text-sm` `text-muted-foreground`); right action area. Desktop: action buttons inline; mobile: caption full width, primary action as full-width `Button` default (`w-full`) stacked below. Uses shadcn `Button` only.
+
+### DataTable
+shadcn `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell`/`TableCaption`, compact (`px-4 py-3`, `text-sm`), row hover `bg-muted` via motion (120 ms ease-out; reduced motion: none). Sortable columns are not shadcn — extend with clickable header + `ArrowUpDown` icon (OPEN-19). Wraps `EmptyState` / `Skeleton` for its own states.
+
+### EmptyState
+`Card` size `sm`, `border border-dashed`, rounded-xl, `text-center`, `text-sm` `text-muted-foreground`; optional leading `Button` default. Padding exception pending grid decision (OPEN-5 covers 36 px; apply same exception logic here).
+
+### FormField
+`Label` + control slot (`Input`/`Select`/`Textarea`/`Checkbox`/`Switch`) + error text `text-xs` `text-destructive` directly under the field (12 px); required asterisk `*` in `destructive`. One wrapper for every form field so labels and errors are uniform.
+
+### ConfirmDialog
+shadcn `Dialog`: title, description, `Button` destructive ("Archive contact") + `Button` outline ("Cancel").
+
+## 5. Variant / size matrix
+
+| Component | Variants | Sizes | Token use | When to use |
+|---|---|---|---|---|
+| `Button` | `default`, `outline`, `ghost`, `secondary`, `destructive`, `link` | `xs`, `sm`, `default`, `lg`, `icon-*` | `default` → `bg-primary`; `outline` → `border-border bg-background`; `destructive` → `bg-destructive/10 text-destructive` | Primary action = `default`; secondary = `outline`; delete/archive = `destructive`; navigation = `link` or `ghost` |
+| `Input` | — | repo: `h-8` (32 px); forms `h-9` (36 px) | `border-input`, `ring-ring` | All text/email/number/date inputs |
+| `Label` | — | `text-sm` `font-medium` | `foreground` | Every field; `*` in `destructive` if required |
+| `Card` | — | `default`, `sm` | `border`, `bg-card`, `ring-foreground/10` | Form sections, empty states, field rows |
+| `Toaster` | — | — | `popover` tokens | Success/error toasts, one mounted instance |
+
+## 6. Five checkable coder rules (from DESIGN §8)
+
+1. Spacing grid: every margin/padding/gap/size ∈ {4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80} px. Review: grep Tailwind classes for anything else. Exception candidate: 36 px input height (not enumerated; kept for forms per DESIGN §7 — OPEN-5).
+2. One type scale: only the six text sizes and weights {400, 500, 600} from §3. Review: no other `text-*` classes or `font-*` weights.
+3. Tokens only: no hex/rgb/hsl, no `text-red-500`, no inline colours. Review: grep for hardcoded colours. Existing violations: `text-red-500` in `LoginForm`, `SignupForm`, `ContactForm`, `CustomFieldsManager`, `CustomFieldInputs`; inline `bg-primary px-4` add button in contacts list — clean up when those screens are re-specified.
+4. States everywhere: every screen has empty and error states; every form has field-level errors (`text-xs` `text-destructive` under the field) and a success toast (`sonner`, one mounted `Toaster`).
+5. 375 px checkpoint: open every screen at 375 px; no horizontal scroll except data tables; single-column forms; 44 px touch targets.
+
+## 10. v2 Visual Direction — App Shell, Colour, Density, Interaction, Screen Diffs
+
+**REVISION (BLUE-LED DIRECTION):** Owner review rejected the WARM SAND palette. Section 10.2 (Colour) and 10.5 (Auth screens) below are revised to a BLUE-LED tonal system. All warm-sand values are superseded — do not build to them. This revision note supersedes the warm-sand OPEN entries (OPEN-31 resolved by this revision, OPEN-35 updated).
+
+Owner verdict: the rebuilt UI feels generic, pages do not use screen width, and need colour and interaction. Functionality stays; the look must be pilot-ready. This section supersedes layout/colour/density/interaction guidance for every screen (existing and future). Frontend applies v2 to all screens immediately.
+
+### 10.1 Layout — Real App Shell
+
+**Desktop (≥1024 px):** persistent left sidebar (256 px, fixed) + top bar (56 px) + content area (flex-1). Sidebar uses `Sidebar` (shadcn) with collapsible groups: Work (Dashboard, Contacts, Items, Stock, Purchases, Production, Sales, Payments, Reports), Settings (Company, Custom fields, Item types and units, Customer groups and pricing, Team and roles, Tax — last four gated until built). Active nav item: `bg-primary/10` + left border `3px solid primary` (indigo-blue), icon and label in `text-primary`. Inactive: `text-muted-foreground`, hover `bg-muted`. Company name top-left in sidebar header (`text-lg` font-semibold).
+
+**Top bar (56 px, fixed):** left — breadcrumb (`Breadcrumb` with `BreadcrumbList`/`BreadcrumbItem`/`BreadcrumbLink`/`BreadcrumbSeparator`/`BreadcrumbPage`) showing the current section path (e.g. "Settings / Item types"); center — empty (reserved for future global search/Command palette); right — user avatar `DropdownMenu` (`DropdownMenuTrigger` with avatar + name, `DropdownMenuContent` with `DropdownMenuItem` "Profile", `DropdownMenuItem` "Settings", `DropdownMenuSeparator`, `DropdownMenuItem` variant `destructive` "Sign out"). **No page title in the top bar** — the page title lives only in the content area as the h1.
+
+**Content area:** max-width **1280 px** centered, horizontal padding 24 px, vertical padding 24 px. The first element is always a `PageHeader` (see §4) containing the **sole page h1** (`text-2xl` font-semibold `text-foreground`) + optional caption (`text-sm` `text-muted-foreground`) + optional trailing actions. No duplicate heading in the top bar. Page background is `background` (not a separate wrapper). Sidebar background: `sidebar` token (light `oklch(0.98 0.008 250)`, dark `oklch(0.18 0.008 250)` — BLUE-LED). Border between sidebar and content: `border-r border-border`.
+
+**Per-screen-type h1 rule:**
+- **List pages** (Contacts, Items, Stock, etc.): `PageHeader` h1 = plural noun ("Contacts", "Items") + caption with active count ("{n} active contacts").
+- **Form pages** (new/edit): `PageHeader` h1 = action + noun ("Add contact", "Edit item") or entity name on edit; caption only if archived ("This contact is archived.").
+- **Settings pages** (Custom fields, Item types, etc.): `PageHeader` h1 = section name ("Custom fields", "Item types and units"); caption = one-line purpose summary.
+
+**Mobile (<1024 px):** top bar (56 px) with hamburger (`SidebarTrigger`), breadcrumb (truncated to current page), user avatar `DropdownMenu` (same items as desktop). Hamburger opens right `Sheet` (shadcn `Sheet`) containing the same nav groups. Content full-width with 16 px horizontal padding. `Sheet` backdrop `bg-black/30`, panel width 288 px max.
+
+**Breakpoint:** 1024 px (Tailwind `lg:`). Desktop sidebar always visible; mobile uses `Sheet`.
+
+**Shadcn components used:** `Sidebar`, `SidebarTrigger`, `SidebarContent`, `SidebarGroup`, `SidebarGroupLabel`, `SidebarMenu`, `SidebarMenuItem`, `SidebarMenuButton`, `SidebarSeparator`, `Sheet`, `SheetTrigger`, `SheetContent`, `SheetHeader`, `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuItem`, `DropdownMenuSeparator`, `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`, `BreadcrumbPage`, `Avatar`, `AvatarImage`, `AvatarFallback`.
+
+### 10.2 Colour — BLUE-LED Tonal System (maps to DESIGN.md tokens + CSS variables)
+
+Owner decision: BLUE-LED direction. The page uses a blue tonal system — not a saturated blue page, but a family of distinguishable blue tints that give the app a cohesive "blue" feel while keeping tables/forms readable. The indigo-blue accent (`--primary`) stays unchanged. This **replaces** the warm-sand base (it does not layer on top); warm-sand values are fully superseded. Every colour has a dark-mode value in the same table (`.dark` block in `globals.css`), though only light ships now — no toggle. Update `src/app/globals.css` `:root` and `.dark` to match exactly — this resolves OPEN-1 and supersedes OPEN-31.
+
+| Token (CSS var) | Light (blue-led) | Dark (defined, unused) | Purpose |
+|---|---|---|---|
+| `--background` | `oklch(0.965 0.018 250)` | `oklch(0.16 0.015 250)` | Page background — **very light blue tint**, calm and spacious |
+| `--foreground` | `oklch(0.18 0.01 255)` | `oklch(0.98 0.005 255)` | Primary text (ink) — deep blue-black for readability |
+| `--card` | `oklch(1 0 0)` | `oklch(0.17 0.01 255)` | Card/surface — **pure white** (light) / deep blue-grey (dark) for maximum contrast |
+| `--card-foreground` | `oklch(0.18 0.01 255)` | `oklch(0.98 0.005 255)` | Text on cards |
+| `--popover` | `oklch(1 0 0)` | `oklch(0.17 0.01 255)` | Popover/dialog/sheet background |
+| `--popover-foreground` | `oklch(0.18 0.01 255)` | `oklch(0.98 0.005 255)` | Text on popovers |
+| `--primary` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | **Indigo-blue accent** (owner-approved, unchanged) — primary buttons, active nav, selected badges only |
+| `--primary-foreground` | `oklch(0.985 0 0)` | `oklch(0.21 0 0)` | Text on primary |
+| `--secondary` | `oklch(0.94 0.022 250)` | `oklch(0.22 0.015 250)` | Subtle fills, hover on secondary buttons — **light blue tint** |
+| `--secondary-foreground` | `oklch(0.25 0.04 255)` | `oklch(0.90 0.02 255)` | Text on secondary — readable blue-grey |
+| `--muted` | `oklch(0.92 0.025 250)` | `oklch(0.20 0.018 250)` | Table row hover, disabled fills, empty states — **deeper blue tint** |
+| `--muted-foreground` | `oklch(0.45 0.025 255)` | `oklch(0.72 0.02 255)` | Captions, helper text, placeholder — **blue-grey**, not warm |
+| `--accent` | `oklch(0.94 0.022 250)` | `oklch(0.22 0.015 250)` | Accent hover (same as secondary) |
+| `--accent-foreground` | `oklch(0.25 0.04 255)` | `oklch(0.90 0.02 255)` | Text on accent |
+| `--border` | `oklch(0.88 0.018 250)` | `oklch(0.28 0.012 250)` | **Blue-grey** — borders, dividers, input borders |
+| `--input` | `oklch(0.85 0.02 250)` | `oklch(0.30 0.015 250)` | Input border, focus ring |
+| `--ring` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | Focus ring (matches primary) |
+| `--destructive` | `oklch(0.55 0.22 25)` | `oklch(0.68 0.20 25)` | Danger actions, errors (unchanged) |
+| `--destructive-foreground` | `oklch(0.985 0 0)` | `oklch(0.21 0 0)` | Text on destructive |
+| `--success` | `oklch(0.62 0.15 150)` | `oklch(0.55 0.16 150)` | Success toasts, positive badges (unchanged) |
+| `--warning` | `oklch(0.72 0.18 70)` | `oklch(0.68 0.16 70)` | Low-stock badges, warnings (unchanged) |
+| `--sidebar` | `oklch(0.98 0.008 250)` | `oklch(0.18 0.008 250)` | **Sidebar background — LIGHT blue-tinted**, distinct from card |
+| `--sidebar-foreground` | `oklch(0.20 0.015 255)` | `oklch(0.97 0.005 255)` | Sidebar text |
+| `--sidebar-primary` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | Active nav accent |
+| `--sidebar-primary-foreground` | `oklch(0.985 0 0)` | `oklch(0.21 0 0)` | Active nav text |
+| `--sidebar-accent` | `oklch(0.93 0.02 250)` | `oklch(0.21 0.015 250)` | Sidebar hover |
+| `--sidebar-accent-foreground` | `oklch(0.25 0.04 255)` | `oklch(0.90 0.02 255)` | Sidebar hover text |
+| `--sidebar-border` | `oklch(0.88 0.018 250)` | `oklch(0.28 0.012 250)` | Sidebar right border |
+| `--sidebar-ring` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | Sidebar focus ring |
+
+**Blue tint scale (for reference — 4 distinguishable steps):**
+1. `--background` `oklch(0.965 0.018 250)` — page base
+2. `--sidebar` `oklch(0.98 0.008 250)` — sidebar (slightly lighter/whiter)
+3. `--secondary` `oklch(0.94 0.022 250)` — fills, hover
+3. `--muted` `oklch(0.92 0.025 250)` — row hover, disabled (deepest tint)
+
+**Radius:** `--radius` = 10 px (base). `--radius-sm` = 6 px, `--radius-md` = 8 px, `--radius-lg` = 12 px, `--radius-xl` = 16 px. Matches DESIGN §3.
+
+**Shadows (three elevations for overlays only — resolves OPEN-17):**
+- Elevation 1 (dropdowns, tooltips): `0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08)`
+- Elevation 2 (dialogs, sheets): `0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`
+- Elevation 3 (modal dialogs): `0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)`
+Applied via `shadow-[elevation]` utilities or `data-[state=open]:shadow-elevation-*` in component variants. No shadows on cards or page elements — borders only.
+
+**Sidebar treatment:** LIGHT blue-tinted sidebar (`--sidebar`). Active item: indigo fill `bg-primary/10` + left border `3px solid primary` + icon/label `text-primary`. Inactive: `text-sidebar-foreground`, hover `bg-sidebar-accent`. Clear section grouping via `SidebarGroupLabel` in `text-xs uppercase font-medium text-sidebar-foreground/70`.
+
+**Semantic colour usage (colour for meaning):**
+- Status badges: Active → `Badge` variant `default` (`bg-primary/10 text-primary`); Archived → `Badge` variant `secondary` (`bg-secondary text-secondary-foreground`); Draft/Pending → `Badge` variant `outline` (`border-border`).
+- Low stock: `Badge` variant `destructive` (`bg-destructive/10 text-destructive`) when on hand ≤ reorder level.
+- Item type chips: `Badge` variant `secondary` with type icon.
+- Success toast: `success` background, `success-foreground` text.
+- Warning toast: `warning` background, `warning-foreground` text.
+- Error toast: `destructive` background, `destructive-foreground` text.
+
+### 10.3 Density & Hierarchy — Numbers Only
+
+| Element | Size / Spacing | Token |
+|---|---|---|
+| Page title (h1) | `text-2xl` 24/32, weight 600 | `text-foreground` |
+| Section title (h2) | `text-xl` 20/28, weight 600 | `text-foreground` |
+| Section intro / description | `text-lg` 18/28, weight 500 | `text-muted-foreground` |
+| Field label | `text-sm` 14/20, weight 500 | `text-foreground` |
+| Input / Select / Textarea | `h-9` (36 px), `px-3`, `text-sm` | `border-input`, `ring-ring` |
+| Button default | `h-9` (36 px), `px-4`, `text-sm` weight 500 | `bg-primary` |
+| Button outline/ghost/secondary | `h-9`, `px-4`, `text-sm` | per variant |
+| Button sm | `h-8` (32 px), `px-3`, `text-xs` | per variant |
+| Card padding (default) | `p-5` (20 px) | `bg-card`, `border-border`, `rounded-xl` |
+| Card padding (sm) | `p-4` (16 px) | |
+| Table cell padding | `px-4 py-3` | `text-sm` |
+| Table header | `px-4 py-3`, `text-xs` uppercase, `font-medium`, `text-muted-foreground`, `bg-muted/50` |
+| Row hover | `bg-muted` via 120 ms ease-out | `muted` |
+| Page gap (between sections) | 24 px (`gap-6` or `space-y-6`) | |
+| Section internal gap | 16 px (`gap-4` or `space-y-4`) | |
+| Content max-width | **1280 px** | `max-w-[1280px] mx-auto` |
+| Sidebar width | 256 px (collapsed: 64 px — future) | |
+| Top bar height | 56 px | `h-14` |
+| Mobile horizontal padding | 16 px (`px-4`) | |
+| Desktop horizontal padding | 24 px (`px-6`) | |
+
+### 10.4 Interaction — Motion, Hover, Focus, States
+
+**Motion (motion package, respects `prefers-reduced-motion`):**
+
+| Element | Trigger | Animation | Duration / Easing | Reduced Motion |
+|---|---|---|---|---|
+| Page entry | route change | opacity 0→1, y 8→0 | 160 ms `cubic-bezier(0.16,1,0.3,1)` | opacity only |
+| Sidebar item hover | pointer | bg `muted` | 120 ms ease-out | none |
+| Sidebar active item | route match | left border 3px primary | instant | instant |
+| Row hover (tables) | pointer | bg `muted` | 120 ms ease-out | none |
+| Row selection (if any) | click | bg `primary/10` + left border | 120 ms ease-out | instant |
+| Dialog open | trigger | overlay 0→0.5; panel scale 0.97→1 + fade | 180 ms ease-out | instant |
+| Sheet open | trigger | slide x 100%→0 + fade | 200 ms ease-out | instant |
+| Dropdown/Select open | click | scale-y 0.95→1 + fade | 150 ms ease-out | instant |
+| Toast appear | mount | y 12→0 + fade | 220 ms ease-out | instant |
+| Toast dismiss | swipe/timeout | y 0→12 + fade | 180 ms ease-out | instant |
+| Button press | mousedown | scale 1→0.98 | 80 ms ease-out | instant |
+| Badge add | mount | scale 0.95→1 | 120 ms ease-out | instant |
+| List reorder | drag/move | x/y spring | stiffness 300, damping 30, mass 1 | instant |
+| Skeleton pulse | mount | opacity 0.4→1 | 1200 ms ease-in-out infinite | none |
+
+**Hover / Focus states:**
+- All interactive elements: `focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2` (ring-offset = `background`).
+- `Button`: hover per variant (default `bg-primary/90`, outline `bg-muted`, ghost `bg-muted`, secondary `bg-secondary/80`, destructive `bg-destructive/90`); active `scale-[0.98]`.
+- `SidebarMenuButton`: hover `bg-sidebar-accent text-sidebar-accent-foreground`; active `bg-sidebar-primary/10 text-sidebar-primary` + left border.
+- `TableRow`: hover `bg-muted`; selected `bg-primary/10` + `border-l-3 border-primary`.
+- `Input`/`Select`/`Textarea`: hover `border-input/80`; focus `border-ring ring-2 ring-ring/20`.
+- `Badge`: no hover.
+
+**Button variants in use:**
+- Primary action (save, create, add): `variant="default" size="default"`
+- Secondary action (cancel, back): `variant="outline" size="default"`
+- Destructive (archive, delete): `variant="destructive" size="default"`
+- Navigation / low emphasis: `variant="ghost" size="default"` or `size="sm"`
+- Icon-only: `variant="ghost" size="icon"`
+
+**Inline form validation:**
+- Error: field `Input` gets `aria-invalid`, border `border-destructive`, ring `ring-destructive/20`; error text `text-xs text-destructive` directly under field (12 px gap).
+- Success (async unique checks): field gets `border-success` ring `ring-success/20`; success text `text-xs text-success` (optional).
+- Required asterisk: `text-destructive` inline with label.
+
+**Loading skeletons:**
+- List pages: `Skeleton` rows matching `DataTable` columns (height `h-10` for table rows, `h-8` for cells).
+- Forms: `Skeleton` `h-9 w-full` for inputs, `h-9 w-48` for selects.
+- Empty states while loading: `Skeleton` `h-20 w-full` for card.
+
+**Empty states:**
+- Always: `Card` size `sm`, `border-dashed`, `p-8`, centered, `text-sm text-muted-foreground`.
+- With action: leading `Button` default ("Add contact", "Add item", "Add field").
+- Copy: specific, not generic — "No contacts yet. Add your first customer or supplier." / "No items match your search."
+
+**Toasts (sonner):**
+- Success: green icon, `bg-success text-success-foreground`, 3000 ms.
+- Error: red icon, `bg-destructive text-destructive-foreground`, 5000 ms, action "Dismiss".
+- Warning: amber icon, `bg-warning text-warning-foreground`, 4000 ms.
+- Loading: spinner icon, `bg-muted text-muted-foreground`, indefinite.
+
+### 10.5 Re-spec of Four Screens — Exact Changes (BLUE-LED REVISION)
+
+#### 10.5.1 /login — Sign in (replaces §7.1)
+
+**Layout — two-panel symmetrical composition (desktop ≥1024 px):**
+- Viewport split: left **branded panel** 48% width (min 420px, max 560px), right **card panel** 52%.
+- Left panel: solid `--primary` background (`bg-primary`), vertical center content. Contains: logo/icon `Building2` size 10 (`text-primary-foreground`), headline "Welcome back" (`text-3xl` weight 600 `text-primary-foreground`), sub-headline "Sign in to your Moppo workspace" (`text-lg` `text-primary-foreground/85`), and a small illustrated accent (optional `Badge` "v1.0" `variant="outline"` `text-primary-foreground` `border-primary-foreground/20`).
+- Right panel: centered card, max-w `420px`, `p-8` (32px), `bg-card` `border-border` `rounded-xl` elevation 1. Card sits vertically centered in panel with 48px top/bottom breathing room.
+- Gap between panels: 0 (edge-to-edge). Page background not visible on desktop — panels fill viewport.
+- Mobile (<1024 px): single centred card max-w `400px`, `p-6`, `bg-card` on `bg-background` (blue tint visible), 40px vertical padding top/bottom.
+
+**Component checklist (shadcn primitives only):**
+`Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormMessage`, `Input`, `Label`, `Button` (variants: `default`, `secondary`), `Separator`, `Badge`, `Alert` (for form-level errors), `Tooltip` (for password hint if needed).
+
+**Components (right card panel):**
+- `Card` → `CardHeader`: `CardTitle` "Welcome back" (`text-2xl` weight 600), `CardDescription` "Enter your credentials to continue" (`text-sm` `text-muted-foreground`).
+- `Form` with `FormField` ×2:
+  - `FormLabel` "Email", `Input` `type="email"` `autoComplete="email"` required, placeholder "you@company.com".
+  - `FormLabel` "Password", `Input` `type="password"` `autoComplete="current-password"` required, placeholder "••••••••".
+- `Button` variant `default` size `default` `w-full` "Sign in" (loading → `Loader2` icon + "Signing in…", disabled).
+- `Separator` horizontal with centered "or" (`text-xs` `text-muted-foreground`).
+- `Button` variant `secondary` size `default` `w-full` "Create account" → `/signup` (uses `Button` as `asChild` with `next/link`). **Secondary button treatment:** `bg-secondary` `text-secondary-foreground` `border-border` `hover:bg-secondary/80` `active:bg-secondary` `focus-visible:ring-2 focus-visible:ring-ring` — visibly a button on the card surface, not invisible.
+- `Alert` variant `destructive` (conditionally) for form-level errors: "Invalid credentials. Please try again."
+
+**States:** field-level errors via `FormMessage` (`text-xs` `text-destructive`); form-level `Alert` on submit error; toast on network error; success → redirect to `/dashboard` (or onboarding per OPEN-6).
+
+**Tokens:** left panel `bg-primary` `text-primary-foreground`; right card `bg-card` `border-border` `text-card-foreground`; inputs `border-input` `focus:border-ring` `focus:ring-ring/20`; primary button `bg-primary` `text-primary-foreground`; secondary button `bg-secondary` `text-secondary-foreground` `border-border`; divider `border-border`; error text `text-destructive`.
+
+**Diff from previous:** two-panel split uses viewport (not floating card), left branded panel in primary blue, right card wider (420px) with balanced padding, secondary button uses `variant="secondary"` (visible surface), `Alert` for form errors, more shadcn primitives (`FormField`, `FormMessage`, `Badge`).
+
+#### 10.5.2 /signup — Create account (replaces §7.2)
+
+**Layout:** same two-panel composition as /login. Left panel: `Building2` icon size 10, headline "Welcome to Moppo" (`text-3xl`), sub-headline "Set up your business in a few minutes" (`text-lg` `text-primary-foreground/85`). Right panel: centred card max-w `420px`, `p-8`.
+
+**Component checklist:** same as /login plus `Checkbox` (for terms), `Textarea` (not used here but reserved).
+
+**Components (right card panel):**
+- `Card` → `CardHeader`: `CardTitle` "Create your account" (`text-2xl` weight 600), `CardDescription` "Enter your details to get started" (`text-sm` `text-muted-foreground`).
+- `Form` with `FormField` ×4:
+  - `FormLabel` "Your name", `Input` required `autoFocus` `autoComplete="name"`.
+  - `FormLabel` "Email", `Input` `type="email"` `autoComplete="email"` required.
+  - `FormLabel` "Password", `Input` `type="password"` `autoComplete="new-password"` required `minLength={8}`.
+  - `FormLabel` "Company name", `Input` required `autoComplete="organization"`.
+- `FormField` with `Checkbox` (terms): "I agree to the Terms of Service and Privacy Policy" — `Checkbox` + `Label` inline, required.
+- `Button` variant `default` size `default` `w-full` "Create account" (loading → `Loader2` + "Creating…").
+- `Separator` horizontal with "or".
+- `Button` variant `secondary` size `default` `w-full` "Sign in" → `/login`.
+
+**States:** field-level Zod errors via `FormMessage`; `Checkbox` validation error inline; form-level `Alert` on submit error; toast on network error; success → redirect per OPEN-6.
+
+**Tokens:** identical to /login. Checkbox uses `border-input` `focus:ring-ring` `data-[state=checked]:bg-primary` `data-[state=checked]:text-primary-foreground`.
+
+**Diff from previous:** two-panel split, wider card (420px), terms checkbox with `Checkbox` primitive, secondary button `variant="secondary"`, `FormMessage` for inline errors, `Alert` for form errors.
+
+#### 10.5.3 /contacts — Contacts list (replaces §7.4)
+
+**Layout:** full app shell (sidebar + top bar). Content area max-w 1280px, `px-6 py-6`.
+
+**Components:**
+- `PageHeader` (replaces old header): left `h1` "Contacts" + caption "{n} active contacts"; right `Button` default "+ Add contact" (`size="default"`). Mobile: caption full width, button stacked `w-full`.
+- Filters row: `Input` search (`w-full sm:w-72`, placeholder "Search name, phone, email, code"), `Select` type (All / Customers / Suppliers), `Select` status (Active / Archived). Gap 2.
+- `DataTable` (shadcn `Table`): columns Name (link, SKU/code under in `text-xs text-muted-foreground`), Type (`Badge` variant `default` for Customer, `secondary` for Supplier, `outline` for Both), Phone, custom columns, Credit limit (`font-mono text-right`, `₹` en-IN). Row hover `bg-muted` 120 ms. At 375 px: show Name, Type badge, Phone only — rest horizontal scroll.
+- `EmptyState` card with "+ Add contact" button.
+- Pagination: `Button` ghost Previous/Next + "Page X of Y".
+
+**States:** `Skeleton` rows while loading; toast on error; empty states as above.
+
+**Tokens:** page `bg-background`; table `border-border`; header `bg-muted/50`; row hover `bg-muted`; badges per type; credit limit `font-mono`; pagination `text-muted-foreground`.
+
+**Diff from §7.4:** full-width in shell (not narrow column), max-w 1280px, `PageHeader` component, `Badge` for type (not plain text), tinted page background, elevated cards for empty state, proper row hover motion, pagination buttons as `Button` ghost.
+
+#### 10.5.4 /contacts/new & /contacts/[id] — Contact form (replaces §7.5)
+
+**Layout:** full app shell, content max-w 800px (forms narrower than lists), `px-6 py-6`.
+
+**Components:**
+- `PageHeader`: h1 "Add contact" / contact name; right: edit mode only `Button` variant `destructive` "Archive contact" (or "Restore") gated `canArchive`.
+- Form sections as `Card` default `p-5` with `CardTitle` ("Basic details", "Address", "Extra details"), gap 6 between cards.
+- Each field: `FormField` → `Label` + control (`Input`/`Select`/`Textarea`/`Checkbox`). Required asterisk `text-destructive`.
+- Type: `Select` (Customer / Supplier / Both).
+- Custom fields block: `CustomFieldInputs` (same as before).
+- Buttons row (sticky bottom on mobile): `Button` default "Add contact" / "Save changes" (loading → "Saving…"), `Button` outline "Cancel" → `/items` (wait — `/contacts`), edit only: `Button` destructive "Archive contact" / "Restore contact" (gated).
+
+**States:** field-level errors under field (12 px, `text-xs text-destructive`); submit loading disables all buttons; success toast "Contact added." / "Contact saved." / "Contact archived."; redirect to `/contacts`.
+
+**Tokens:** page `bg-background`; cards `bg-card border-border`; inputs `h-9 border-input`; section titles `text-xl`; labels `text-sm font-medium`; button primary `bg-primary`.
+
+**Diff from §7.5:** form in shell with max-w 800px (not full narrow column), `PageHeader` with destructive archive button on right, `Card` sections with elevation 1, `FormField` wrapper for uniform errors, proper focus rings, sticky button row on mobile.
+
+### 10.6 One-Line Diff for Remaining Specs
+
+- **Custom fields (§7.6):** move into app shell; content max-w 900px; `Tabs` for Contacts/Items; `Dialog` for add/edit field; `Collapsible` for hidden fields; `Badge` for type/required/in-list chips; tinted page, card elevation 1.
+- **Item types/units (§7.7):** app shell; content max-w 1000px; `Tabs` for Types/Units; `DataTable` with flag `Badge` (Yes `default`, No `secondary`); `Dialog` for add/edit with `Switch` toggles; `Select` for unit rename; tinted page, card elevation 1.
+- **Items (§7.8):** app shell; list max-w 1280px, form max-w 800px; low-stock `Badge` variant `destructive`; GST rate `Input` with slab chips (0/5/12/18/28) as `Badge` suggestions; on-hand read-only `font-mono text-muted-foreground` with helper text; archive/restore `Button` destructive/outline gated.
+
+### 10.7 New OPEN Items (v2) — UPDATED FOR BLUE-LED REVISION
+
+| ID | Question | Recommended default | Owner-only? |
+|---|---|---|---|
+| OPEN-28 | Content max-width: 1280 px for lists, 800 px for forms, 900 px for custom fields, 1000 px for item-setup? | Yes — as stated above | No |
+| OPEN-29 | Sidebar collapsed state (64 px icons-only) — build now or defer? | Defer — full 256 px only for V1 | No |
+| OPEN-30 | Auth pages (login/signup) — two-panel split on desktop, centred card on mobile? | **Supersedes** previous OPEN-30: two-panel split (left branded 48% / right card 52%) on desktop ≥1024px; centred card max-w 400px on mobile. Confirmed. | No |
+| OPEN-31 | Page background: BLUE-LED `oklch(0.965 0.018 250)` light / `oklch(0.16 0.015 250)` dark? | **Supersedes** warm-sand OPEN-31: BLUE-LED tonal system, indigo-blue accent unchanged. Resolved by owner. | **Yes** — was owner-only, now resolved |
+| OPEN-32 | Card elevation 1 shadow on all cards (forms, empty states, dialogs)? | Yes — per three-elevation system | No |
+| OPEN-33 | Status badge variants: Active `default`, Archived `secondary`, Draft `outline` — confirmed? | Yes | No |
+| OPEN-34 | GST rate slab chips as `Badge` suggestions — click fills input? | Yes — clickable chips, not enforced | No |
+| OPEN-35 | Dark-mode palette fully defined in globals.css but unused (no toggle ships in V1) — keep? | Keep — defined for future dark-mode toggle; no runtime cost | No |
+| OPEN-36 | Secondary button on auth cards: `variant="secondary"` with `bg-secondary` `text-secondary-foreground` `border-border` — confirmed? | Yes — visibly a button, not invisible | No |
+| OPEN-37 | Auth card max-width 420px (desktop) / 400px (mobile) with p-8 / p-6 padding — confirmed? | Yes — proportions as specified | No |
+| OPEN-38 | Left branded panel on auth pages: solid `bg-primary` with logo, headline, sub-headline — confirmed? | Yes — uses viewport, symmetrical composition | No |
+
+## 7. Screen specs
+
+Common: every page is a server component doing `getSession()` → `redirect("/login")`; data entry routes are `requireSession()` (contacts, custom fields); item-setup routes are `requireRole(["OWNER","ADMIN"])`. No sidebar shell exists yet — DESIGN §6 app shell (fixed 256 px sidebar, Work/Settings groups, mobile 44 px top bar + right `Sheet`) is agreed but not built; these specs assume standalone pages. Shell integration: OPEN-21.
+
+Existing pattern: `useActionState` with server actions; result shape `{ ok: true, id? }` / `{ errors: string[] }`.
+
+### 7.1 /login — Sign in
+
+**Path:** `src/app/login/page.tsx` (server), `src/frontend/features/auth/LoginForm.tsx` (client)
+
+**Layout & grid:** `min-h-screen`, centered column `max-w-sm`, `gap-6`, `p-6`; single column at 375 px; 44 px touch targets (rule 5).
+
+**Components:** `Label` + `Input` (email, `type="email"`, required); `Label` + `Input` (password, `type="password"`, required); `Button` variant `default` size `default` `w-full` ("Sign in", disabled + "Signing in…" while pending); `next/link` to `/signup` ("Create an account") — `next/link` is not shadcn; style as `text-primary` underline hover.
+
+**States:** loading → `pending`: submit disabled, label "Signing in…"; error → `state.error` from action: field-level text under the field, `text-xs` `text-destructive`, plus error toast once Toaster mounted (OPEN-7); empty: n/a; no-permission: session exists → `redirect("/dashboard")` (already in page).
+
+**Focus order:** Email input → Password input → Sign in → Create an account link.
+
+**Copy:** h1 "Welcome back"; caption "Sign in to Moppo."; labels "Email", "Password"; button "Sign in"; footer "New to Moppo? Create an account".
+
+**Tokens:** h1 `text-2xl` font-semibold `text-foreground`; caption `text-sm` `text-muted-foreground`; labels `text-sm` font-medium; inputs `border-input`; errors `text-xs` `text-destructive`; button `bg-primary` (default variant).
+
+### 7.2 /signup — Create account
+
+**Path:** `src/app/signup/page.tsx` (server), `src/frontend/features/auth/SignupForm.tsx` (client)
+
+**Layout & grid:** same as `/login`.
+
+**Components:** `Label` + `Input` (Your name, required, autoFocus); `Label` + `Input` (Email, email); `Label` + `Input` (Password, password, `minLength={8}`, required); `Label` + `Input` (Company name, required); `Button` default `w-full` ("Create account" / "Creating…"); `next/link` to `/login` ("Sign in").
+
+**States:** loading → `pending`: disabled, label "Creating…"; error → Zod issues from action → field-level `text-xs` `text-destructive` list; empty: n/a; no-permission: session → `/dashboard`.
+
+**Focus order:** Name → Email → Password → Company name → Create account → Sign in link.
+
+**Copy:** h1 "Welcome to Moppo"; caption "Set up your business in a minute."; labels "Your name", "Email", "Password", "Company name"; button "Create account"; footer "Already have an account? Sign in".
+
+**Tokens:** as `/login`.
+
+**OPEN-6:** after successful signup — go straight to `/dashboard`, or start the 5-screen onboarding interview when the company has no setup? Not decided by owner; do not build onboarding screens yet.
+
+### 7.3 /logout — Sign out
+
+**Trigger:** `Button` variant `outline` on the dashboard header ("Sign out"), posts to `logoutAction`, then `redirect("/login")`. No confirmation today.
+
+**OPEN-20:** wrap in `ConfirmDialog` ("Sign out of Moppo?")? Keep direct per existing behaviour; flagged.
+
+**Tokens:** `Button` outline (`border-border`, `bg-background`, hover `bg-muted`).
+
+### 7.4 /contacts — Contacts list
+
+**Path:** `src/app/contacts/page.tsx` (server), `src/frontend/features/contacts/ContactsFilters.tsx` (client)
+
+**Layout & grid (per DESIGN §7):**
+- `PageHeader`: h1 "Contacts"; caption "{n} active contacts" / "{n} archived contacts"; `Button` default "+ Add contact" — inline right on desktop; full width (`w-full`) stacked below on mobile.
+- Filters row (flex wrap, gap 2): `Input` search (`w-full sm:w-72`, placeholder "Search name, phone, email or code", debounce 300 ms), `Select` type ("All contacts" / "Customers" / "Suppliers"), `Select` status ("Active" / "Archived"). shadcn `Select` — missing (OPEN-4).
+- `DataTable` in `overflow-x-auto` container: columns Name (link to `/contacts/[id]`, code underneath `text-xs` `text-muted-foreground`), Type (badge: "Customer" / "Supplier" / "Customer & supplier"), Phone ("–" if empty), custom columns from `showInList` fields, Credit limit (right aligned, `font-mono`, `₹` en-IN formatting; "–" for supplier). Row hover `bg-muted` via 120 ms ease-out motion; reduced motion: none. Horizontal scroll; code column hidden below 640 px (OPEN-8: which columns collapse at 375 px).
+- `EmptyState`: no records → "No contacts yet. Add your first customer or supplier." with "+ Add contact" button; filtered none → "No contacts match your search."
+- Pagination: "Previous" / "Next" (`Button` ghost) + "Page X of Y" (`text-sm` `text-muted-foreground`). shadcn `Pagination` missing → build from `Button` (OPEN-18).
+- Loading: `Skeleton` rows — `Skeleton` missing (OPEN-4).
+- Error: toast via sonner (`MoppoToast.error`) — OPEN-2, OPEN-7.
+- no-permission: none (all signed-in roles can view contacts; STAFF included — data entry).
+
+**Focus order:** "+ Add contact" → Search → Type → Status → table name links → Previous/Next.
+
+**Copy:** button "+ Add contact"; filter options exactly "All contacts", "Customers", "Suppliers", "Active", "Archived"; placeholders as above.
+
+**Tokens:** h1 `text-2xl` font-semibold; caption/table body `text-sm`; table headings `font-medium`; badges `text-xs`; credit limit `font-mono` `text-right`; borders `border-border`; hover `bg-muted`.
+
+**OPEN-9:** existing code formats credit limit without `₹` (`toLocaleString("en-IN")`); DESIGN §7 says "in ₹ en-IN" — decide symbol on or off. Recommended default: `₹` en-IN (per DESIGN §7).
+
+### 7.5 /contacts/new — Add contact (create) and /contacts/[id] — Edit contact
+
+**Path:** `src/app/contacts/new/page.tsx`, `src/app/contacts/[id]/page.tsx` (servers), shared `src/frontend/features/contacts/ContactForm.tsx` (client)
+
+**Layout & grid:** `space-y-6`; h1 "Add contact" / contact name; if archived, caption "This contact is archived." `text-sm` `text-muted-foreground`.
+
+**Components:** form sections as `Card` (size `default`) with `CardTitle` `font-medium` ("Basic details", "Address", "Extra details"). Each field via `FormField`: `Type` (`Select`, default `CUSTOMER`, options Customer / Supplier / Customer & supplier); `Name` (`Input` required autoFocus); `Phone` (`Input`); `Email` (`Input` email); `GSTIN / Tax ID` (`Input`); `Code (optional)` (`Input`, placeholder "e.g. DLR-001"); `Customer group (optional)` — only when type ≠ Supplier (`Input`, placeholder "e.g. Dealer"); `Credit limit` — only when type ≠ Supplier (`Input` type number min 0); Address: `Street address`, `City`, `State`, `Pincode`. `Extra details` only when custom fields exist: `CustomFieldInputs` — `SELECT` → shadcn `Select`; `BOOLEAN` → shadcn `Checkbox`; `DATE` → `Input` type date; `NUMBER` → `Input` type number step any; `TEXT` → `Input` text; required asterisk in `destructive`.
+
+**Buttons row:** `Button` default ("Add contact" / "Save changes", pending → "Saving…", disabled); `Button` variant `outline` ("Cancel" → `/contacts`); edit mode only: `Button` variant `destructive` ("Archive contact" / "Restore contact"); shown only when `canArchive` (role ≠ STAFF). STAFF → button not rendered (no-permission = hidden).
+
+**States:** loading → submit disabled "Saving…"; field-level errors `text-xs` `text-destructive` under each field; success → `redirect("/contacts")` + success toast "Contact added." / "Contact saved." (OPEN-7); archive → toast "Contact archived." / "Contact restored." (OPEN-7).
+
+**Focus order:** Type → Name → Phone → Email → GSTIN → Code → [Customer group] → [Credit limit] → Street address → City → State → Pincode → custom fields → Save → Cancel → [Archive].
+
+**Copy:** labels exactly "Type", "Name", "Phone", "Email", "GSTIN / Tax ID", "Code (optional)", "Customer group (optional)", "Credit limit", "Street address", "City", "State", "Pincode", "Extra details"; placeholders "e.g. DLR-001", "e.g. Dealer"; buttons "Add contact", "Save changes", "Cancel", "Archive contact", "Restore contact".
+
+**Tokens:** h1 `text-2xl` font-semibold; section titles `font-medium`; labels `text-sm` font-medium; inputs `h-9` (36 px, DESIGN §7 contacts form) `border-input`; errors `text-xs` `text-destructive`; credit limit `font-mono` `text-right`.
+
+**OPEN-10:** contact type badge colour — `secondary` outline vs `default` filled? Not specified. Recommended default: `secondary` outline.
+**OPEN-11:** STAFF user opens `/contacts/[id]` directly — archive button hidden; acceptable, or return no-permission state? Recommended default: allow view, hide archive (matches existing code).
+
+### 7.6 /settings/custom-fields — Custom fields manager
+
+**Path:** `src/app/settings/custom-fields/page.tsx` (server), `src/frontend/features/custom-fields/CustomFieldsManager.tsx` (client). STAFF → `redirect("/dashboard")` at page level (no-permission).
+
+**Layout & grid:** h1 "Custom fields"; caption "Add your own boxes to contact and item forms. Hiding a field keeps its saved data safe."
+
+**Components:** shadcn `Tabs` (`Contacts` / `Items`) — missing (OPEN-4). Per tab: active field rows (`Card` rows: label `font-medium`, type line `text-xs` `text-muted-foreground` e.g. "Text · Required · In list"), action group `Button` size `sm` variant `outline` ("Move up" / "Move down" — replace ↑ ↓ arrows with text labels, `aria-label`), "Edit", "Hide". Hidden fields: collapsible section "Hidden fields (n)" (native `<details>` today; shadcn `Collapsible` exists in v4 — OPEN-13) with "Show" button `size="sm"` `variant="outline"`.
+
+"Add field" `Button` variant `outline` opens `FieldForm` inside shadcn `Dialog` (missing): `Field name` (`Input` required autoFocus); `Type` (`Select`: Text / Number / Date / Dropdown / Yes / No — disabled when editing, hint "The type cannot be changed after creation."); `Dropdown choices (one per line)` (`Textarea`, only for Dropdown); `Required` (`Checkbox`); `Show as a column in lists` (`Checkbox`); `Button` default "Add field" / "Save changes", `Button` outline "Cancel".
+
+**States:** empty → "No custom fields for contacts yet." / "…for items yet." (`EmptyState`); loading → `pending` "Saving…" on form buttons; optimistic moves (up/down/hide/show) update instantly and revert on failure with toast "Could not save. Check your connection and try again."; error → field-level + toast (OPEN-7).
+
+**Focus order:** Tabs → field row actions → "Add field" → dialog fields in order → Save → Cancel.
+
+**Copy:** "Field name", "Type", "Dropdown choices (one per line)", "Required", "Show as a column in lists", "Add field", "Save changes", "Cancel", "Edit", "Hide", "Show", "Move up", "Move down".
+
+**Tokens:** h1 `text-2xl` font-semibold; captions `text-sm` `text-muted-foreground`; field labels `font-medium`; type lines `text-xs` `text-muted-foreground`.
+
+**OPEN-12:** list reorder animation — DESIGN motion table: x/y spring, stiffness 300, damping 30, mass 1; needs `motion` (OPEN-3).
+
+### 7.7 /settings/item-setup — Item types and units (new screen; backend exists, no screen yet)
+
+**Path:** `src/app/settings/item-setup/page.tsx` (new, server), `src/frontend/features/item-setup/` (new client feature). `requireRole(["OWNER","ADMIN"])` — STAFF → `/dashboard` (no-permission state at page level).
+
+**Layout & grid:** h1 "Item types and units"; caption "Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them — pieces, boxes, metres. Renaming a unit updates every item that uses it." Tabs `Item types` / `Units` (shadcn `Tabs`, missing).
+
+**Item types tab:** `DataTable`: columns Type | Tracks stock | Can buy | Can sell | In recipe | Active | Actions. Flags as `Badge` (shadcn `Badge` missing): "Yes" filled `variant="default"`? or text "On"/"Off" in `muted-foreground` — OPEN-15 (badge styling not specified). Actions: `Button` size `sm` variant `outline` "Edit", "Hide" / "Show" (`setKindActiveAction`).
+
+Add/Edit type dialog (shadcn `Dialog`): `Name` (`Input` required, max 60); four `Switch` toggles (missing): "Tracks stock", "Can be bought", "Can be sold", "Can be in a recipe (BOM)"; `Button` default "Add type" / "Save changes", `Button` outline "Cancel". Duplicate → error "An item type with this name already exists." (field-level/toast, OPEN-7). Empty → "No item types yet. Add your first item type." Loading → `Skeleton`.
+
+**OPEN-14:** pre-seed default types/units (e.g. raw material, finished good, service, piece, box)? Do not invent — owner decision. `sortOrder` column display? OPEN-15.
+
+**Units tab:** `DataTable`: Unit | Active | Actions. Add dialog: `Name` (`Input` required, max 20) → `createUnitAction` ("This unit already exists." on duplicate). Rename dialog (pre-filled) → `renameUnitAction` — rewrites denormalised unit name on all items (backend transaction); toast "Unit renamed." (OPEN-7). Hide/Show → `setUnitActiveAction`. Empty → "No units yet. Add your first unit."
+
+**Shared:** toast on every successful write; errors as field-level text `text-xs` `text-destructive` plus toast.
+
+**Focus order:** tabs → add button → dialog: Name → toggles/fields → Save → Cancel → table actions.
+
+**Tokens:** as contacts specs; toggles `Switch` — missing (OPEN-4); no hardcoded colours.
+
+### 7.8 Items — /items list, /items/new, /items/[id] (T05; backend landed)
+
+Backend contract: `listItems(companyId, {q, kindId, status, page})` returns items with the item type (kind) name per row, 25 per page. Item fields: name, sku, kindId, unitId + denormalised unit name, hsn, taxRate (percent), salePrice, costPrice, reorderLevel, isActive, custom field values for entity ITEM. On hand is read-only: `SUM(quantity)` from stock movements — not stored on the item and not editable from this form until the stock ledger (T06) exists; even then it stays a read-only sum.
+
+**Path:** `src/app/items/page.tsx` (server), `src/app/items/new/page.tsx`, `src/app/items/[id]/page.tsx` (servers), shared client feature `src/frontend/features/items/ItemForm.tsx` + list component. `requireSession()` — all signed-in roles can view; archive/restore gated like contacts (role ≠ STAFF).
+
+#### 7.8.1 /items — Items list
+
+**Layout & grid (per DESIGN §7 / items spec):**
+- `PageHeader`: h1 "Items"; caption "{n} active items" / "{n} archived items"; `Button` default "+ Add item" — inline right on desktop; full width (`w-full`) stacked below on mobile.
+- Filters row (flex wrap, gap 2): `Input` search (`w-full sm:w-72`, placeholder "Search name, SKU, HSN", debounce 300 ms), `Select` kind (item types from item-setup, "All types"), `Select` status ("Active" / "Archived"). shadcn `Select` — missing (OPEN-4).
+- `DataTable` in `overflow-x-auto` container: columns Name (link to `/items/[id]`, SKU underneath `text-xs` `text-muted-foreground`), Type (kind name, `Badge`), Unit (denormalised unit name, `text-sm` `text-muted-foreground`), Selling price (`font-mono` `text-right`, `₹` en-IN), Cost price (`font-mono` `text-right`, `₹` en-IN), On hand (`font-mono` `text-right`, read-only, "–" if no movements), Low stock (`Badge` variant `warning` when on hand ≤ reorder level; resolves OPEN-16). Row hover `bg-muted` via 120 ms ease-out motion; reduced motion: none. Horizontal scroll; at 375 px show Name, On hand, Selling price only — rest hidden below 640 px (OPEN-26).
+- `EmptyState`: no records → "No items yet. Add your first item." with "+ Add item" button; filtered none → "No items match your search."
+- Pagination: "Previous" / "Next" (`Button` ghost) + "Page X of Y" (`text-sm` `text-muted-foreground`). shadcn `Pagination` missing → build from `Button` ghost (OPEN-18).
+- Loading: `Skeleton` rows — missing (OPEN-4).
+- Error: toast via sonner (`MoppoToast.error`) — OPEN-2, OPEN-7.
+- Archived items: visible via status filter but not editable into active from the form — reactivation is a separate Restore action (button), never a form save side effect.
+- no-permission: none for viewing (all signed-in roles).
+
+**Focus order:** "+ Add item" → Search → Type → Status → table name links → Previous/Next.
+
+**Copy:** button "+ Add item"; filter options exactly "All types", "Active", "Archived"; placeholders as above; table headings Name / Type / Unit / Selling price / Cost price / On hand / Low stock.
+
+**Tokens:** h1 `text-2xl` font-semibold; body/table `text-sm`; headings `font-medium`; prices `font-mono` `text-right`; badge `text-xs`; borders `border-border`; hover `bg-muted`.
+
+**OPEN-22:** HSN — 4-8 digit hint only, not enforced (per instruction); input `type="text"` with placeholder hint "e.g. 8539" — no length validation. Coder-decidable.
+**OPEN-23:** GST rate — percent number input with Indian slab suggestions (0, 5, 12, 18, 28) as selectable chips/datalist, not enforced — any percent accepted. Coder-decidable.
+**OPEN-24:** Item archive/restore — explicit `Button` variant `destructive` "Archive item" / `Button` variant `outline` "Restore item" in edit mode, gated `canArchive` (role ≠ STAFF), like contacts. Requires backend `setItemActive`-style action for items — if missing, backend team adds it. Coder-decidable default.
+**OPEN-25:** On-hand copy: "Updated by stock movements — view in Stock ledger." Confirm wording; stays read-only even after T06 stock ledger lands (on hand is always a sum, never edited here). Coder-decidable.
+**OPEN-26:** Items list columns below 640 px / 375 px — keep Name, On hand, Selling price at 375 px; hide Type, Unit, Cost price, low stock below 640 px. Coder-decidable.
+
+#### 7.8.2 /items/new — Add item form
+
+**Layout & grid:** `space-y-6`; h1 "Add item".
+
+**Components:** form sections as `Card` (size `default`) with `CardTitle` `font-medium` ("Basic", "Pricing and tax", "Stock"). Each field via `FormField`:
+- `Name` (`Input` required autoFocus)
+- `Type` (`Select`, required — item types from item-setup; empty state "No item types yet. Set up item types first." links to `/settings/item-setup`)
+- `SKU` (`Input` required, placeholder "e.g. LED-BULB-12W", unique per company — duplicate error from action)
+- `Unit` (`Select`, required — units from item-setup; empty state "No units yet. Set up units first." links to `/settings/item-setup`)
+- `HSN` (`Input` text, placeholder hint 4-8 digits, OPEN-22)
+- `GST rate (%)` (`Input` type number step any, slab suggestions 0/5/12/18/28 as chips or datalist, OPEN-23)
+- `Selling price` (`Input` type number step any, `font-mono`, `₹` en-IN hint)
+- `Cost price` (`Input` type number step any, `font-mono`)
+- `Reorder level` (`Input` type number min 0, default 0)
+- Custom fields block for entity ITEM — rendered from `CustomFieldDefinition` via the same `CustomFieldInputs` component the contacts form uses (`SELECT` → shadcn `Select`, `BOOLEAN` → `Checkbox`, `DATE` → `Input` date, `NUMBER` → `Input` number, `TEXT` → `Input` text; required asterisk in `destructive`).
+
+**Buttons row:** `Button` default "Add item" (pending → "Saving…", disabled); `Button` variant `outline` "Cancel" → `/items`.
+
+**States:** loading → submit disabled "Saving…"; field-level errors `text-xs` `text-destructive` under each field; duplicate SKU → error "That SKU is already used by another item."; success → `redirect("/items")` + success toast "Item added." (OPEN-7).
+- Empty: n/a (create form); no item types/units → inline message in the Type/Unit `Select` area linking to item-setup.
+- Error: toast + field-level text.
+- no-permission: n/a.
+
+**Focus order:** Name → Type → SKU → Unit → HSN → GST rate → Selling price → Cost price → Reorder level → custom fields → Add item → Cancel.
+
+**Copy:** labels exactly "Name", "Type", "SKU", "Unit", "HSN", "GST rate (%)", "Selling price", "Cost price", "Reorder level"; placeholders "e.g. LED-BULB-12W", "e.g. 8539"; buttons "Add item", "Cancel".
+
+**Tokens:** h1 `text-2xl` font-semibold; section titles `font-medium`; labels `text-sm` font-medium; inputs `h-9` (36 px, OPEN-5 exception) `border-input`; prices `font-mono`; errors `text-xs` `text-destructive`.
+
+#### 7.8.3 /items/[id] — Edit item form
+
+**Layout & grid:** `space-y-6`; h1 item name; if archived, caption "This item is archived." `text-sm` `text-muted-foreground`.
+
+**Components:** same three `Card` sections and `FormField` fields as /items/new, pre-filled. `SKU` remains editable but duplicate check excludes self. `Unit` rename note: changing the unit here does not rewrite other items — unit rename happens in item-setup (transaction rewrites denormalised name everywhere). On hand shown as read-only `font-mono` text-right with note "Updated by stock movements — view in Stock ledger." (never an input).
+
+**Buttons row:** `Button` default "Save changes" (pending → "Saving…", disabled); `Button` variant `outline` "Cancel" → `/items`; `Button` variant `destructive` "Archive item" (or "Restore item" when archived), shown only when `canArchive` (role ≠ STAFF).
+
+**States:** loading → disabled "Saving…"; field-level errors `text-xs` `text-destructive`; success → `redirect("/items")` + toast "Item saved." / "Item archived." / "Item restored." (OPEN-7); archive/restore → toast as above.
+- no-permission: STAFF views form without Archive/Restore button (OPEN-24 default).
+
+**Focus order:** Name → Type → SKU → Unit → HSN → GST rate → Selling price → Cost price → Reorder level → On hand (read-only, skip) → custom fields → Save changes → Cancel → [Archive/Restore].
+
+**Copy:** labels as /items/new; buttons "Save changes", "Cancel", "Archive item", "Restore item"; archived caption "This item is archived."
+
+**Tokens:** as /items/new; on hand `font-mono` `text-right` `text-muted-foreground`.
+
+**OPEN-27:** edit form for archived item — all fields editable but save does not reactivate; only the Restore button reactivates. Confirm this is intended (no owner answer needed — coder-decidable, matches "not editable into active without an action").
+
+## 8. OPEN register
+
+| ID | Question | Recommended default | Owner-only? |
+|---|---|---|---|
+| OPEN-1 | `globals.css` tokens differ from DESIGN.md (foreground, primary indigo-blue, radius base). Align CSS before build? | Align `globals.css` to DESIGN.md (foreground `0.21 0 0`, primary indigo-blue `0.62 0.19 262` / dark `0.70 0.17 262`, radius per DESIGN §3) | No |
+| OPEN-2 | sonner `Toaster` not mounted in `layout.tsx`. Mount once? | Yes, one `Toaster` in root layout so toasts appear app-wide | No |
+| OPEN-3 | `motion` package not installed; required for all motion per DESIGN §4. Install? | Yes — Frontend installs (Designer does not install packages) | No |
+| OPEN-4 | Many shadcn components missing (full list §2). Install all before building affected screens? | Yes, install the full §2 list | No |
+| OPEN-5 | 36 px input height vs enumerated 4 px grid (36 not in grid). Keep 36 as explicit exception or change to 32/40? | Keep 36 px for form inputs (DESIGN §7 contacts form states 36 px); document as exception | No |
+| OPEN-6 | Post-signup destination: `/dashboard` vs onboarding interview first when company unset? | Start the 5-screen interview (`/onboarding/1`) per owner addendum; dashboard when setup complete | **Yes** — changes first-run experience the owner controls |
+| OPEN-7 | Toast copy and mechanism: who fires toasts after server actions? | Feature component fires via sonner after successful action; copy: "Contact added.", "Contact saved.", "Contact archived.", "Contact restored.", "Unit renamed.", "Item type saved." | No |
+| OPEN-8 | Contacts list: which columns collapse below 640 px / 375 px? | Hide code column below 640 px; at 375 px show Name, Type, Phone only; custom columns and credit limit hidden below 640 px | No |
+| OPEN-9 | Credit limit formatted with `₹` en-IN or plain `en-IN`? | `₹` en-IN (per DESIGN §7) | No |
+| OPEN-10 | Contact type badge colour: `secondary` outline vs `default` filled? | `secondary` outline | No |
+| OPEN-11 | STAFF opens `/contacts/[id]` directly: hidden archive button OK, or no-permission state? | Allow view, hide archive button (matches existing `canArchive` gating) | No |
+| OPEN-12 | Custom-field reorder motion (spring, stiffness 300, damping 30)? | Yes, per DESIGN motion table; needs `motion` (OPEN-3) | No |
+| OPEN-13 | Hidden-fields section: native `<details>` or shadcn `Collapsible`? | Use shadcn `Collapsible` (OPEN-4) | No |
+| OPEN-14 | Item-setup presets: default types/units (e.g. raw material, finished good, service, piece, box)? | No presets; start empty; onboarding interview creates records per owner addendum | **Yes** — creates real setup data the owner controls |
+| OPEN-15 | Item-setup flag badge styling ("Yes"/"On" filled vs text) and `sortOrder` column display? | Flags as `Badge` "Yes" default variant / "No" muted text; `sortOrder` not shown in UI (internal ordering) | No |
+| OPEN-16 | Low-stock warning badge colour — forward ref to Items module (T05, not built)? | Resolved in Items spec: `Badge` variant `warning` when on hand ≤ reorder level. | No |
+| OPEN-17 | Elevation values — DESIGN §3 says "three elevations for overlays only" with no numbers. Borders-only or defined shadows? | Borders only; no shadows until values agreed | No |
+| OPEN-18 | Pagination: shadcn `Pagination` missing. Previous/Next from `Button` ghost for now? | Yes — `Button` ghost Previous/Next + "Page X of Y"; replace with `Pagination` when added | No |
+| OPEN-19 | Sortable table: no data grid in shadcn. Extend `Table` headers with click sort + icon? | Defer sorting; clickable header + `ArrowUpDown` icon when needed | No |
+| OPEN-20 | Logout confirmation dialog ("Sign out of Moppo?")? | Keep direct sign-out per current behaviour; no dialog | No |
+| OPEN-21 | App shell (sidebar, mobile Sheet) per DESIGN §6 agreed but not built. Integrate these screens into shell when built? | Yes — wrap these page specs inside `MoppoPage`/shell when sidebar exists | No |
+| OPEN-22 | HSN — 4-8 digit hint only, not enforced; input `type="text"` with placeholder hint? | Yes — hint text "e.g. 8539", no length validation | No |
+| OPEN-23 | GST rate — percent number input with Indian slab suggestions (0, 5, 12, 18, 28) as chips/datalist, not enforced? | Yes — any percent accepted; slabs are suggestions only | No |
+| OPEN-24 | Item archive/restore — explicit buttons gated `canArchive` (role ≠ STAFF); needs backend `setItemActive`-style action for items? | Yes, same pattern as contacts; backend team adds the action if missing | No |
+| OPEN-25 | On-hand copy "Updated by stock movements — view in Stock ledger." stays read-only even after T06 lands? | Yes — on hand is always a read-only sum, never edited here | No |
+| OPEN-26 | Items list columns below 640 px / 375 px — keep Name, On hand, Selling price at 375 px; hide Type, Unit, Cost price, low stock below 640 px? | Yes | No |
+| OPEN-27 | Edit form for archived item: fields editable but save does not reactivate; only the Restore button reactivates? | Yes — matches "not editable into active without an action" | No |
+| OPEN-28 | Content max-width: 1280 px for lists, 800 px for forms, 900 px for custom fields, 1000 px for item-setup? | Yes — as stated in §10.2 | No |
+| OPEN-29 | Sidebar collapsed state (64 px icons-only) — build now or defer? | Defer — full 256 px only for V1 | No |
+| OPEN-30 | Auth pages (login/signup) — two-panel split on desktop, centred card on mobile? | **Supersedes** previous OPEN-30: two-panel split (left branded 48% / right card 52%) on desktop ≥1024px; centred card max-w 400px on mobile. Confirmed. | No |
+| OPEN-31 | Page background: BLUE-LED `oklch(0.965 0.018 250)` light / `oklch(0.16 0.015 250)` dark? | **Supersedes** warm-sand OPEN-31: BLUE-LED tonal system, indigo-blue accent unchanged. Resolved by owner. | **Yes** — was owner-only, now resolved |
+| OPEN-32 | Card elevation 1 shadow on all cards (forms, empty states, dialogs)? | Yes — per three-elevation system | No |
+| OPEN-33 | Status badge variants: Active `default`, Archived `secondary`, Draft `outline` — confirmed? | Yes | No |
+| OPEN-34 | GST rate slab chips as `Badge` suggestions — click fills input? | Yes — clickable chips, not enforced | No |
+| OPEN-35 | Dark-mode palette fully defined in globals.css but unused (no toggle ships in V1) — keep? | Keep — defined for future dark-mode toggle; no runtime cost | No |
+| OPEN-36 | Secondary button on auth cards: `variant="secondary"` with `bg-secondary` `text-secondary-foreground` `border-border` — confirmed? | Yes — visibly a button, not invisible | No |
+| OPEN-37 | Auth card max-width 420px (desktop) / 400px (mobile) with p-8 / p-6 padding — confirmed? | Yes — proportions as specified | No |
+| OPEN-38 | Left branded panel on auth pages: solid `bg-primary` with logo, headline, sub-headline — confirmed? | Yes — uses viewport, symmetrical composition | No |
+
+Count: 38 OPEN items. Owner-only: OPEN-6, OPEN-14 (2 items — OPEN-31 resolved). All others coder-decidable with the recommended defaults above.
+
+## 9. Final install list for Frontend
+
+**shadcn/ui components to add** (use `npx shadcn add` or equivalent; components live in `src/frontend/components/ui/`):
+
+`Select`, `Checkbox`, `Switch`, `Textarea`, `Table`, `Badge`, `Dialog`, `Tabs`, `Skeleton`, `Collapsible`, `Form`, `Alert`, `Pagination`, `Sidebar`, `Sheet`, `DropdownMenu`, `Command`, `Tooltip`, `Separator`, `Breadcrumb`, `ScrollArea`, `Drawer`, `Combobox`.
+
+Parts within multi-part components (add with the component): Table (`TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`, `TableCaption`), Dialog (`DialogTrigger`, `DialogContent`, `DialogTitle`, `DialogDescription`), Tabs (`TabsList`, `TabsTrigger`, `TabsContent`), Form (`FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormMessage`), Alert (`AlertTitle`, `AlertDescription`), Collapsible (`CollapsibleTrigger`, `CollapsibleContent`), Sheet (`SheetTrigger`, `SheetContent`, `SheetHeader`, `SheetFooter`), Sidebar (`SidebarTrigger`, `SidebarContent`), DropdownMenu (trigger/content/item/checkbox/item/radio item/group/label/portal/sub/trigger/content), Command (dialog/input/list/empty/shortcut), Tooltip (provider/trigger/content), Separator, ScrollArea.
+
+**npm package to add:** `motion` (Framer Motion; import from `motion/react`).
+
+**Already installed, do not add:** `Button`, `Card`, `Input`, `Label`, `sonner` (Toaster wrapper), `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `next-themes`, `zod`.
