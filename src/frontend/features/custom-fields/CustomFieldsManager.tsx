@@ -35,6 +35,8 @@ import {
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
 import { Badge } from "@/frontend/components/ui/badge";
 import { motion } from "motion/react";
+import { EyeOff, GripVertical, Pencil } from "lucide-react";
+import { cn } from "cn";
 import {
   createFieldAction,
   reorderFieldsAction,
@@ -229,6 +231,9 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
   const [editing, setEditing] = useState<FieldRow | null>(null); // field being edited, null = new
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [announce, setAnnounce] = useState("");
 
   // Sync local list when server data changes (using key on parent or direct assignment)
   // We keep local list for optimistic updates; parent can force reset via key if needed.
@@ -280,11 +285,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
     setError(null);
   }
 
-  function move(index: number, dir: -1 | 1) {
-    const ids = active.map((f) => f.id);
-    const target = index + dir;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
+  function persistOrder(ids: string[]) {
     optimistic(
       (prev) => {
         const others = prev.filter((f) => !(f.entity === tab && f.isActive));
@@ -292,6 +293,128 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
         return [...reordered, ...others];
       },
       () => reorderFieldsAction(tab, ids)
+    );
+  }
+
+  // Insert the dragged row at `toIndex` (before the row currently at that index).
+  function reorderTo(fromIndex: number, toIndex: number) {
+    if (fromIndex === toIndex) return;
+    const ids = active.map((f) => f.id);
+    const [moved] = ids.splice(fromIndex, 1);
+    const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
+    ids.splice(insertAt, 0, moved);
+    persistOrder(ids);
+    const field = active.find((f) => f.id === moved);
+    setAnnounce(
+      `Field ${field?.label ?? ""} moved to position ${insertAt + 1} of ${ids.length}`
+    );
+  }
+
+  function handleDragStart(e: React.DragEvent, id: string) {
+    e.dataTransfer.setData("text/plain", id);
+    e.dataTransfer.effectAllowed = "move";
+    setDragId(id);
+  }
+
+  function handleDragOver(e: React.DragEvent, index: number) {
+    if (!dragId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setOverIndex(index);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    if (dragId !== null && overIndex !== null) {
+      const from = active.findIndex((f) => f.id === dragId);
+      if (from >= 0) reorderTo(from, overIndex);
+    }
+    setDragId(null);
+    setOverIndex(null);
+  }
+
+  function handleDragEnd() {
+    setDragId(null);
+    setOverIndex(null);
+  }
+
+  function handleRowKeyDown(e: React.KeyboardEvent, index: number) {
+    if (!e.altKey) return;
+    if (e.key === "ArrowUp" && index > 0) {
+      e.preventDefault();
+      reorderTo(index, index - 1);
+    } else if (e.key === "ArrowDown" && index < active.length - 1) {
+      e.preventDefault();
+      reorderTo(index, index + 1);
+    }
+  }
+
+  function renderFieldRow(f: FieldRow, i: number) {
+    const lifted = dragId === f.id;
+    return (
+      <motion.div
+        key={f.id}
+        layout
+        onDragOver={(e) => handleDragOver(e, i)}
+        onDrop={handleDrop}
+        onKeyDown={(e) => handleRowKeyDown(e, i)}
+        className={cn(
+          "group relative rounded-xl border bg-card shadow-elevation-1",
+          lifted && "z-50 scale-[1.01] opacity-90 border-primary/20 shadow-elevation-2"
+        )}
+      >
+        {dragId !== null && overIndex === i && dragId !== f.id && (
+          <div className="pointer-events-none absolute -top-px inset-x-0 h-px bg-primary">
+            <span className="absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full bg-primary" />
+          </div>
+        )}
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 pl-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              draggable
+              aria-label="Drag to reorder"
+              onDragStart={(e) => handleDragStart(e, f.id)}
+              onDragEnd={handleDragEnd}
+              className="flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:cursor-grabbing group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+            >
+              <GripVertical className="size-4" />
+            </button>
+            <div className="flex flex-col gap-1">
+              <p className="font-medium">{f.label}</p>
+              <div className="flex items-center gap-2">
+                {typeBadge(f.type)}
+                {f.isRequired && (
+                  <Badge variant="destructive">Required</Badge>
+                )}
+                {f.showInList && (
+                  <Badge variant="secondary">In list</Badge>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-1 translate-x-2 opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100 [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => openEdit(f)}
+              aria-label="Edit field"
+              title="Edit field"
+            >
+              <Pencil className="size-4" />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => setActive(f.id, false)}
+              aria-label="Hide field"
+              title="Hide field"
+            >
+              <EyeOff className="size-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </motion.div>
     );
   }
 
@@ -381,54 +504,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                       onSave={(v) => update(f.id, v)}
                     />
                   ) : (
-                    <motion.div
-                      key={f.id}
-                      layout
-                      className="rounded-xl border bg-card shadow-elevation-1"
-                    >
-                      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex flex-col gap-1">
-                            <p className="font-medium">{f.label}</p>
-                            <div className="flex items-center gap-2">
-                              {typeBadge(f.type)}
-                              {f.isRequired && (
-                                <Badge variant="destructive">Required</Badge>
-                              )}
-                              {f.showInList && (
-                                <Badge variant="secondary">In list</Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={i === 0}
-                            onClick={() => move(i, -1)}
-                            aria-label="Move up"
-                          >
-                            Move up
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={i === active.length - 1}
-                            onClick={() => move(i, 1)}
-                            aria-label="Move down"
-                          >
-                            Move down
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
-                            Edit
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
-                            Hide
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </motion.div>
+                    renderFieldRow(f, i)
                   )
                 )}
               </div>
@@ -467,54 +543,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                       onSave={(v) => update(f.id, v)}
                     />
                   ) : (
-                    <motion.div
-                      key={f.id}
-                      layout
-                      className="rounded-xl border bg-card shadow-elevation-1"
-                    >
-                      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex flex-col gap-1">
-                            <p className="font-medium">{f.label}</p>
-                            <div className="flex items-center gap-2">
-                              {typeBadge(f.type)}
-                              {f.isRequired && (
-                                <Badge variant="destructive">Required</Badge>
-                              )}
-                              {f.showInList && (
-                                <Badge variant="secondary">In list</Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={i === 0}
-                            onClick={() => move(i, -1)}
-                            aria-label="Move up"
-                          >
-                            Move up
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={i === active.length - 1}
-                            onClick={() => move(i, 1)}
-                            aria-label="Move down"
-                          >
-                            Move down
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => openEdit(f)}>
-                            Edit
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setActive(f.id, false)}>
-                            Hide
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </motion.div>
+                    renderFieldRow(f, i)
                   )
                 )}
               </div>
@@ -526,6 +555,10 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
           )}
         </TabsContent>
       </Tabs>
+
+      <p aria-live="polite" className="sr-only">
+        {announce}
+      </p>
 
       {hidden.length > 0 && (
         <Collapsible>

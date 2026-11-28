@@ -57,7 +57,6 @@ import {
   SettingsIcon,
   MenuIcon,
   UserIcon,
-  ChevronDownIcon,
 } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
 
@@ -264,16 +263,22 @@ export function TopBar({ user }: TopBarProps) {
       </div>
       <div className="flex items-center gap-4">
         <DropdownMenu>
-          <DropdownMenuTrigger>
-            <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-full">
-              <Avatar className="h-9 w-9">
-                <AvatarFallback className="bg-primary/10 text-primary">
-                  <UserIcon className="size-5" />
-                </AvatarFallback>
-              </Avatar>
-              <ChevronDownIcon className="size-4 ml-1 text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Account menu"
+                className="h-10 w-10 rounded-full p-1"
+              >
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-primary/10 text-primary">
+                    <UserIcon className="size-5" />
+                  </AvatarFallback>
+                </Avatar>
+              </Button>
+            }
+          />
           <DropdownMenuContent align="end" className="w-56 shadow-elevation-2">
             <div className="px-4 py-2 border-b border-border">
               <p className="text-sm font-medium">{user.name}</p>
@@ -286,12 +291,13 @@ export function TopBar({ user }: TopBarProps) {
               <Link href="/settings/account" className="flex w-full">Settings</Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive focus:text-destructive">
-              <form action={logoutAction}>
-                <Button type="submit" variant="ghost" className="w-full justify-start p-0 h-auto text-destructive focus:text-destructive">
-                  Sign out
-                </Button>
-              </form>
+            <DropdownMenuItem
+              render={<form action={logoutAction} className="w-full" />}
+              className="text-destructive focus:text-destructive"
+            >
+              <button type="submit" className="w-full justify-start text-left text-destructive focus:text-destructive">
+                Sign out
+              </button>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

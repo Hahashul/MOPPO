@@ -111,7 +111,7 @@ export default async function ContactsPage({
           result.total === 1 ? "contact" : "contacts"
         }`}
         action={
-          <Button render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
+          <Button nativeButton={false} render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
             + Add contact
           </Button>
         }
@@ -127,7 +127,7 @@ export default async function ContactsPage({
               : "No contacts yet. Add your first customer or supplier."
           }
           action={
-            <Button render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
+            <Button nativeButton={false} render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
               + Add contact
             </Button>
           }
@@ -150,12 +150,12 @@ export default async function ContactsPage({
           </span>
           <div className="flex gap-2">
             {result.page > 1 && (
-              <Button variant="ghost" render={<Link href={pageHref(result.page - 1)} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link href={pageHref(result.page - 1)} />}>
                 Previous
               </Button>
             )}
             {result.page < result.pageCount && (
-              <Button variant="ghost" render={<Link href={pageHref(result.page + 1)} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link href={pageHref(result.page + 1)} />}>
                 Next
               </Button>
             )}
