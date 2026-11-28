@@ -345,7 +345,8 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
       reorderTo(index, index - 1);
     } else if (e.key === "ArrowDown" && index < active.length - 1) {
       e.preventDefault();
-      reorderTo(index, index + 1);
+      // reorderTo inserts before the row at `toIndex`, so drop past the next row.
+      reorderTo(index, index + 2);
     }
   }
 
