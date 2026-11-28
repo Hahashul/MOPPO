@@ -344,6 +344,69 @@ Applied via `shadow-[elevation]` utilities or `data-[state=open]:shadow-elevatio
 
 **Diff from previous:** two-panel split, wider card (420px), terms checkbox with `Checkbox` primitive, secondary button `variant="secondary"`, `FormMessage` for inline errors, `Alert` for form errors.
 
+### 10.5.5 Password Field Standard (applies to /login, /signup, and any password field)
+
+**Show/Hide toggle:**
+- Icon button inside the `Input` on the far right, **40x40 px tap target** (`size-10` wrapper, `flex items-center justify-center`), `type="button"`.
+- Icon: `Eye` (show) / `EyeOff` (hide) from `lucide-react`, size 16 (`size-4`).
+- States: default `text-muted-foreground/60`, hover `text-foreground`, focus-visible `ring-2 ring-ring ring-offset-2` (offset = `card`).
+- `aria-label`: "Show password" / "Hide password"; `aria-pressed` mirrors visibility state.
+- `Input` gets `pr-12` (48 px) so text never overlaps the icon; caret and value unchanged on toggle; focus stays in the field.
+- Implementation: `Button` `variant="ghost" size="icon"` with `tabIndex={-1}` so it doesn't enter the tab order; click toggles `type` between `"password"` and `"text"`.
+
+**Caps Lock warning:**
+- When the password field is focused and Caps Lock is on, show a line **directly under the field** (12 px gap, same as field errors): `text-xs` `text-warning` "Caps Lock is on — passwords are case-sensitive." with `Warning` icon size 12 inline.
+- Uses `getModifierState("CapsLock")` on `keydown`/`keyup`; updates live region (`aria-live="polite"`).
+- Dismisses automatically when Caps Lock turns off or field loses focus.
+
+**Autocomplete & input types (per field):**
+| Field | `type` | `autoComplete` |
+|---|---|---|
+| Email (login) | `email` | `email` |
+| Email (signup) | `email` | `email` |
+| Password (login) | `password` | `current-password` |
+| Password (signup) | `password` | `new-password` |
+| Name | `text` | `name` |
+| Company name | `text` | `organization` |
+
+**Inline error text:**
+- Every field with an error gets `aria-invalid="true"` and `aria-describedby` pointing to the error `FormMessage` `id`.
+- Error text: `text-xs` `text-destructive`, 12 px gap under the field.
+- Never rely on colour alone — icon (`AlertCircle` size 12) precedes the message.
+
+**Submit button loading state:**
+- `Button` `disabled` + `Loader2` icon (size 16, `animate-spin`) + "Signing in…" / "Creating…" text.
+- Double-submit blocked: form `onSubmit` sets a `submitting` ref; early return if already submitting.
+
+**Focus order on mount:**
+- Focus lands on the **first empty required field** (email on login, name on signup).
+- If all fields have values (e.g. browser autofill), focus stays on the first field.
+
+#### 10.5.6 Small Conventions — Missing Affordances on Existing Screens
+
+Frontend adds these to every screen (login, signup, contacts list, contact form, custom fields, item setup) in the same pass. Exact values, no mood words.
+
+| Affordance | Where | Spec |
+|---|---|---|
+| **Inline help text** | Any field with a hint (e.g. SKU format, HSN digits, GST slabs) | `text-xs` `text-muted-foreground` under the field, 8 px gap, no icon. Not an error — just context. |
+| **Empty state with action** | Every list page (contacts, items, custom fields, item types, units) | `Card` `size="sm"` `border-dashed` `p-8` centered; leading `Button` `variant="default"` with the primary create action ("Add contact", "Add item", "Add field"). Copy: "No {items} yet. Add your first {item}." |
+| **Loading skeleton** | Every list and form while data loads | List: `Skeleton` rows matching final columns (`h-10` rows, `h-8` cells). Form: `Skeleton` `h-9 w-full` per input, `h-9 w-48` per select. Same border-radius as final. Pulse 1200 ms ease-in-out. No layout shift. |
+| **Keyboard hint (power-user)** | Any screen with keyboard shortcuts (custom fields reorder: Alt+Up/Down; Command palette: Ctrl+K) | Footer of the card or page: `text-xs` `text-muted-foreground/60` "Alt+↑/↓ to reorder" / "Ctrl+K to search". Hidden on touch (`@media (hover: none)`). |
+| **Focus-visible outline** | Every interactive element | `focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2` (offset = `background` on page, `card` on cards). No `outline-none` without replacement. |
+| **Disabled state clarity** | Buttons, inputs, selects, checkboxes | `disabled:opacity-50 disabled:cursor-not-allowed` + `aria-disabled="true"`. Inputs: `bg-input/50`. |
+| **Required asterisk** | Every required field label | `<span className="text-destructive" aria-hidden="true">*</span>` inline after label text. |
+| **Toast stack limit** | App-wide | Max 3 toasts visible; oldest dismissed when 4th arrives. Persistent error toasts (5000 ms) not auto-dismissed on hover. |
+| **Form submit blocked on invalid** | All forms | Native `required` + `FormMessage` errors; submit button not disabled but early return in handler if any `aria-invalid`. |
+| **Page title + caption rhythm** | Every `PageHeader` | h1 `text-2xl` weight 600; caption `text-sm` `text-muted-foreground`; gap 2 (8 px). Always present. |
+
+**New OPEN items (small conventions):**
+
+| ID | Question | Recommended default | Owner-only? |
+|---|---|---|---|
+| OPEN-45 | Inline help text under fields with hints — use for SKU, HSN, GST, reorder level? | Yes — as specified | No |
+| OPEN-46 | Keyboard hint footer on custom fields page (Alt+↑/↓) — keep? | Yes | No |
+| OPEN-47 | Toast stack limit 3 — approved? | Yes | No |
+
 #### 10.5.3 /contacts — Contacts list (replaces §7.4)
 
 **Layout:** full app shell (sidebar + top bar). Content area max-w 1280px, `px-6 py-6`.
@@ -653,8 +716,106 @@ Backend contract: `listItems(companyId, {q, kindId, status, page})` returns item
 | OPEN-36 | Secondary button on auth cards: `variant="secondary"` with `bg-secondary` `text-secondary-foreground` `border-border` — confirmed? | Yes — visibly a button, not invisible | No |
 | OPEN-37 | Auth card max-width 420px (desktop) / 400px (mobile) with p-8 / p-6 padding — confirmed? | Yes — proportions as specified | No |
 | OPEN-38 | Left branded panel on auth pages: solid `bg-primary` with logo, headline, sub-headline — confirmed? | Yes — uses viewport, symmetrical composition | No |
+| OPEN-39 | Native HTML5 Drag-and-Drop for field reorder — acceptable, or does Frontend want a library (e.g. @dnd-kit)? | Native HTML5 DnD is acceptable; no new dependency. Frontend may swap to @dnd-kit if edge cases appear. | No |
+| OPEN-40 | Live-region announcement text for reorder: "Field {label} moved to position {n} of {total}." — approved? | Yes | No |
+| OPEN-41 | Touch behaviour: grip always visible, icon buttons always visible — confirmed? | Yes — as specified | No |
+| OPEN-42 | Card hover elevation applies to which cards exactly? | `data-elevated="true"` on form cards, empty states, dialogs, popovers only. Not on list rows or static cards. | No |
+| OPEN-43 | Top-bar avatar tap target 40x40 px with 4 px invisible padding — enforced globally? | Yes — no overlapping elements, `z-10` on trigger. | No |
+| OPEN-44 | Sidebar "Coming soon" tooltip delay 100 ms — keep? | Yes — standard tooltip delay | No |
+| OPEN-45 | Inline help text under fields with hints — use for SKU, HSN, GST, reorder level? | Yes — as specified | No |
+| OPEN-46 | Keyboard hint footer on custom fields page (Alt+↑/↓) — keep? | Yes | No |
+| OPEN-47 | Toast stack limit 3 — approved? | Yes | No |
 
-Count: 38 OPEN items. Owner-only: OPEN-6, OPEN-14 (2 items — OPEN-31 resolved). All others coder-decidable with the recommended defaults above.
+Count: 47 OPEN items. Owner-only: OPEN-6, OPEN-14 (2 items — OPEN-31 resolved). All others coder-decidable with the recommended defaults above.
+
+## 11. Interaction and Motion — Concrete, Buildable Spec
+
+### 11.1 /settings/custom-fields — Drag-to-Reorder Field List
+
+**Drag affordance:**
+- Each field row has a **grip handle** (`GripVertical` from `lucide-react`, size 16) at the far left, `pl-3`. Visible on row hover (`opacity-0 → opacity-100` 120 ms ease-out) and on keyboard focus (`focus-within`), hidden by default. On touch devices (`@media (hover: none)`), the grip is **always visible** (`opacity-100`).
+- Row is draggable via the grip only (not the whole row). `draggable="true"` on the grip `<button type="button" aria-label="Drag to reorder">`.
+- Cursor: `cursor: grab` on hover over grip; `cursor: grabbing` while dragging.
+- **Lifted state** (while dragging): row gets elevation 2 shadow (`0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`), `scale-[1.01]`, `opacity-90`, `z-50`, `bg-card` (solid), `border-primary/20`.
+- **Drop indicator**: a horizontal line `h-px` `w-full` `bg-primary` inserted between rows at the drop target, with a small circle `size-2` `bg-primary` at the left edge aligned with the grip column. The indicator animates in/out 100 ms ease-out.
+- **Sibling behaviour**: rows below the drag source collapse their gap to 0 while dragging; rows at the drop target open a 8 px gap for the indicator. No shifting animation on siblings — only the indicator moves.
+- **Drag library**: native HTML5 Drag and Drop API (`dragstart`, `dragenter`, `dragover`, `drop`, `dragend`). No new dependency. DataTransfer carries the field `id`. Works with `motion` for the lifted state animation.
+
+**Edit / Hide icon buttons (revealed on hover/focus):**
+- Two icon-only `Button` `variant="ghost" size="icon-sm"` at the far right of the row, `gap-1`.
+- Edit: `Edit2` icon, tooltip "Edit field" (via `Tooltip`).
+- Hide: `EyeOff` icon (when active) / `Eye` icon (when hidden), tooltip "Hide field" / "Show field".
+- Row idle: buttons `opacity-0`, `translate-x-2`.
+- Row hover OR `focus-within`: buttons `opacity-100`, `translate-x-0` (transition 120 ms ease-out).
+- Touch: buttons always visible (`opacity-100`).
+- Minimum tap target: 28x28 px (icon-sm size).
+
+**Accessibility fallback (keyboard reorder):**
+- When a row is focused (`focus-within` on the row), `Alt+ArrowUp` / `Alt+ArrowDown` moves the row up/down by one position.
+- A `DropdownMenu` on the row (trigger: `MoreHorizontal` icon button, `size="icon-sm"`, `variant="ghost"`) provides "Move up", "Move down", "Move to top", "Move to bottom", "Edit", "Hide/Show" — same actions as drag, fully keyboard-operable.
+- On reorder (drag or keyboard), a live region (`aria-live="polite"`) announces: "Field {label} moved to position {n} of {total}."
+
+**OPEN item resolution:** This replaces the four plain buttons (Move up, Move down, Edit, Hide) and **supersedes OPEN-12** (custom-field reorder motion). OPEN-12 is now resolved by this drag spec.
+
+### 11.2 App-Wide Polish Set — Exact Numbers
+
+All transitions use `motion` (Framer Motion) and respect `prefers-reduced-motion` (reduced = instant / opacity-only). Durations and easings are **not adjustable per screen** — these are the global values.
+
+| Element / State | Trigger | Animation | Duration | Easing | Reduced Motion |
+|---|---|---|---|---|---|
+| **Page entry** | Route change | opacity 0→1, y 8→0 | 160 ms | `cubic-bezier(0.16,1,0.3,1)` | opacity only |
+| **Row hover (tables, field lists)** | Pointer enter/leave | `bg-muted` fade | 120 ms | ease-out | none (instant) |
+| **Card hover (elevated cards only)** | Pointer enter/leave | elevation 1 → elevation 2 shadow, `translate-y -1px` | 160 ms | ease-out | none |
+| **Button press (all variants)** | `mousedown` / `mouseup` | `scale 1 → 0.98 → 1` | 80 ms down, 100 ms up | ease-out | instant |
+| **Button focus-visible** | Keyboard focus | `ring-2 ring-ring ring-offset-2` (offset = `background`) | instant | — | instant |
+| **Input/Select/Textarea focus** | Keyboard/pointer focus | `border-ring`, `ring-2 ring-ring/20` | 100 ms | ease-out | instant |
+| **Input hover** | Pointer enter | `border-input/80` | 80 ms | ease-out | none |
+| **Sidebar item hover** | Pointer enter | `bg-sidebar-accent` | 100 ms | ease-out | none |
+| **Sidebar item active** | Route match | left border 3px `primary` | instant | — | instant |
+| **DropdownMenu / Select open** | Click | scale-y 0.95→1 + fade | 150 ms | ease-out | instant |
+| **Dialog open** | Trigger | overlay 0→0.5; panel scale 0.97→1 + fade | 180 ms | ease-out | instant |
+| **Sheet open** | Trigger | slide x 100%→0 + fade | 200 ms | ease-out | instant |
+| **Toast appear** | Mount | y 12→0 + fade | 220 ms | ease-out | instant |
+| **Toast dismiss** | Swipe/timeout | y 0→12 + fade | 180 ms | ease-out | instant |
+| **Badge add** | Mount | scale 0.95→1 | 120 ms | ease-out | instant |
+| **Skeleton pulse** | Mount | opacity 0.4→1→0.4 | 1200 ms | ease-in-out infinite | none |
+| **Drag lift (custom fields)** | Drag start | elevation 2, scale 1.01, opacity 0.9 | 100 ms | ease-out | instant |
+| **Drop indicator** | Drag over | opacity 0→1, slide into position | 100 ms | ease-out | instant |
+| **Grip handle reveal** | Row hover/focus | opacity 0→1, translate-x 0 | 120 ms | ease-out | none |
+| **Icon button reveal (Edit/Hide)** | Row hover/focus | opacity 0→1, translate-x 2→0 | 120 ms | ease-out | none |
+| **Tooltip show** | Hover/focus | opacity 0→1, scale 0.95→1 | 100 ms | ease-out | instant |
+
+**Empty state:** `Card` size `sm`, `border-dashed`, `p-8`, centered. While data loads, show `Skeleton` `h-20 w-full` in place of the card. When empty is confirmed, fade in the empty card 160 ms ease-out.
+
+**Skeleton behaviour:** Match the final layout exactly — same width, height, border-radius. Pulse animation as above. No layout shift when data arrives.
+
+**Card elevation on hover:** Only cards with `data-elevated="true"` (forms, empty states, dialogs, popovers) get hover elevation. List rows, static cards, and sidebar items do not.
+
+**Button press feel:** `active:scale-[0.98]` via CSS (not motion) for immediate response; motion handles the return to 1.
+
+### 11.3 Top-Bar Avatar Button — Tap Target Rule
+
+- The avatar `DropdownMenuTrigger` is a **circle 32x32 px** (`size-8`) with an **invisible hit-area padding of 4 px on all sides**, making the effective tap target **40x40 px** minimum.
+- No other element (breadcrumb, page title, sidebar toggle) may overlap this 40x40 px box. The `DropdownMenuTrigger` has `z-10` and `relative` positioning; adjacent elements have `mr-2` gap.
+- Rule: **The button box is the visible circle plus its 4 px padding — nothing overlapping, minimum 40x40.** Enforced by `min-w-[40px] min-h-[40px] flex items-center justify-center` on the trigger wrapper.
+
+### 11.4 Sidebar Entry for Unbuilt Pages
+
+- Pages in the nav that are not yet implemented (e.g. "Customer groups and pricing", "Team and roles", "Tax") render as **disabled `SidebarMenuItem`** with a muted label and a `Tooltip` "Coming soon" on the label.
+- Markup: `<SidebarMenuItem disabled><SidebarMenuButton disabled>{label}</SidebarMenuButton></SidebarMenuItem>` with a `Tooltip` wrapping the label text.
+- Visual: `text-muted-foreground/50`, `cursor-not-allowed`, no hover state, no active state. The `Tooltip` shows on hover/focus with the standard 100 ms delay.
+- When the page is built, remove `disabled` and the tooltip, enable the normal active/hover states.
+
+### 11.5 New OPEN Items (Interaction)
+
+| ID | Question | Recommended default | Owner-only? |
+|---|---|---|---|
+| OPEN-39 | Native HTML5 Drag-and-Drop for field reorder — acceptable, or does Frontend want a library (e.g. @dnd-kit)? | Native HTML5 DnD is acceptable; no new dependency. Frontend may swap to @dnd-kit if edge cases appear. | No |
+| OPEN-40 | Live-region announcement text for reorder: "Field {label} moved to position {n} of {total}." — approved? | Yes | No |
+| OPEN-41 | Touch behaviour: grip always visible, icon buttons always visible — confirmed? | Yes — as specified | No |
+| OPEN-42 | Card hover elevation applies to which cards exactly? | `data-elevated="true"` on form cards, empty states, dialogs, popovers only. Not on list rows or static cards. | No |
+| OPEN-43 | Top-bar avatar tap target 40x40 px with 4 px invisible padding — enforced globally? | Yes — no overlapping elements, `z-10` on trigger. | No |
+| OPEN-44 | Sidebar "Coming soon" tooltip delay 100 ms — keep? | Yes — standard tooltip delay | No |
 
 ## 9. Final install list for Frontend
 
