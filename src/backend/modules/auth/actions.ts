@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { prisma } from "@/backend/database/db";
 import { createSession, destroySession } from "@/backend/auth/session";
+import { seedItemSetup } from "@/backend/modules/item-setup/defaults";
 import { loginSchema, signupSchema } from "./schema";
 
 export type FormState = { error?: string } | undefined;
@@ -45,6 +46,8 @@ export async function signupAction(
     await tx.warehouse.create({
       data: { companyId: company.id, name: "Main Store", isDefault: true },
     });
+    // Starting item types and units, so Settings is usable on day one.
+    await seedItemSetup(tx, company.id);
     return { user, company };
   });
 
