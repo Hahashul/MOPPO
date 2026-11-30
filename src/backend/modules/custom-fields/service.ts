@@ -90,7 +90,7 @@ export async function updateField(
   });
 }
 
-// Hide or show. Fields are never deleted, so saved values are never lost.
+// Hide or show. Hidden fields keep their saved values.
 export async function setFieldActive(
   companyId: string,
   id: string,
@@ -101,6 +101,33 @@ export async function setFieldActive(
     data: { isActive },
   });
   if (res.count === 0) throw new Error("Field not found.");
+}
+
+// Delete a field and every value saved for it in one transaction. Values live
+// as keys in each record's customFields JSON, so they are removed with the
+// definition; leaving them behind would be orphan data with no field to show.
+export async function deleteField(companyId: string, id: string) {
+  const field = await db(companyId).customFieldDefinition.findFirst({
+    where: { id },
+    select: { entity: true, key: true },
+  });
+  if (!field) throw new Error("Field not found.");
+
+  const table = Prisma.raw(field.entity === "CONTACT" ? '"Contact"' : '"Item"');
+
+  await prisma.$transaction(async (tx) => {
+    const deleted = await tx.customFieldDefinition.deleteMany({
+      where: { id, companyId, entity: field.entity },
+    });
+    if (deleted.count === 0) throw new Error("Field not found.");
+
+    await tx.$executeRaw`
+      UPDATE ${table}
+      SET "customFields" = "customFields" - ${field.key}::text
+      WHERE "companyId" = ${companyId}
+        AND jsonb_exists("customFields", ${field.key})
+    `;
+  });
 }
 
 // One database call, scoped to this company and entity.

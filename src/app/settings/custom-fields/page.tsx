@@ -30,7 +30,7 @@ export default async function CustomFieldsPage() {
     <div className="space-y-6 max-w-[900px]">
       <PageHeader
         title="Custom fields"
-        caption="Add your own boxes to contact and item forms. Hiding a field keeps its saved data safe."
+        caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data, or delete it to remove the field and its values for good."
       />
       <CustomFieldsManager fields={fields} />
     </div>

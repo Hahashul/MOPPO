@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/frontend/components/ui/button";
 import { CardContent } from "@/frontend/components/ui/card";
@@ -33,12 +34,14 @@ import {
   CollapsibleTrigger,
 } from "@/frontend/components/ui/collapsible";
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
+import { ConfirmDialog } from "@/frontend/components/ui/moppo/confirm-dialog";
 import { Badge } from "@/frontend/components/ui/badge";
 import { motion } from "motion/react";
-import { EyeOff, GripVertical, Pencil } from "lucide-react";
+import { GripVertical, Pencil, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import {
   createFieldAction,
+  deleteFieldAction,
   reorderFieldsAction,
   setFieldActiveAction,
   updateFieldAction,
@@ -223,8 +226,13 @@ function FieldForm({
 type Props = { fields: FieldRow[] };
 
 export function CustomFieldsManager({ fields: initialFields }: Props) {
-  // Local copy so clicks feel instant. It re-syncs via key when server data changes.
+  // Local copy so clicks feel instant, re-synced whenever the server sends new
+  // data (after a write, router.refresh() re-renders this page).
   const [list, setList] = useState<FieldRow[]>(initialFields);
+  const router = useRouter();
+  useEffect(() => {
+    setList(initialFields);
+  }, [initialFields]);
 
   const [tab, setTab] = useState<Entity>("CONTACT");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -234,6 +242,8 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [announce, setAnnounce] = useState("");
+  const [deleting, setDeleting] = useState<FieldRow | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
 
   // Sync local list when server data changes (using key on parent or direct assignment)
   // We keep local list for optimistic updates; parent can force reset via key if needed.
@@ -252,6 +262,8 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
         setError(null);
         toast.success(editing ? "Field updated." : "Field added.");
         done?.();
+        // Pull the saved row straight back so the list never waits for a reload.
+        router.refresh();
       }
     });
   }
@@ -407,11 +419,12 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
             <Button
               size="icon-sm"
               variant="ghost"
-              onClick={() => setActive(f.id, false)}
-              aria-label="Hide field"
-              title="Hide field"
+              onClick={() => setDeleting(f)}
+              aria-label="Delete field"
+              title="Delete field"
+              className="text-muted-foreground hover:text-destructive"
             >
-              <EyeOff className="size-4" />
+              <Trash2 className="size-4" />
             </Button>
           </div>
         </CardContent>
@@ -424,6 +437,26 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
       (prev) => prev.map((f) => (f.id === id ? { ...f, isActive } : f)),
       () => setFieldActiveAction(id, isActive)
     );
+  }
+
+  // Permanent. Removes the definition and every saved value for it on the
+  // server, so ask once, by name, before doing it.
+  async function confirmDelete() {
+    if (!deleting) return;
+    const target = deleting;
+    setDeletePending(true);
+    const res = await deleteFieldAction(target.id);
+    setDeletePending(false);
+    if ("error" in res) {
+      toast.error(res.error);
+      setError(res.error);
+      setDeleting(null);
+      return;
+    }
+    setList((prev) => prev.filter((f) => f.id !== target.id));
+    setDeleting(null);
+    toast.success("Field deleted.");
+    router.refresh();
   }
 
   function create(values: FormValues) {
@@ -579,15 +612,41 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                       {f.label} · {TYPE_LABELS[f.type]}
                     </span>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setActive(f.id, true)}>
-                    Show
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button size="sm" variant="outline" onClick={() => setActive(f.id, true)}>
+                      Show
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      onClick={() => setDeleting(f)}
+                      aria-label="Delete field"
+                      title="Delete field"
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </motion.div>
               ))}
             </div>
           </CollapsibleContent>
         </Collapsible>
       )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => {
+          if (!o) setDeleting(null);
+        }}
+        title={`Delete "${deleting?.label ?? "this field"}"?`}
+        description={`This removes the field from every ${
+          deleting?.entity === "ITEM" ? "item" : "contact"
+        } and deletes the values already saved in it. This cannot be undone. Hide the field instead if you only want it out of the way.`}
+        confirmLabel="Delete field"
+        pending={deletePending}
+        onConfirm={confirmDelete}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={(o) => { if (!o) closeDialog(); }}>
         <DialogContent className="shadow-elevation-2 max-w-md">

@@ -7,6 +7,7 @@ import { entitySchema } from "./schema";
 import type { CreateFieldInput, UpdateFieldInput } from "./schema";
 import {
   createField,
+  deleteField,
   reorderFields,
   setFieldActive,
   updateField,
@@ -78,6 +79,17 @@ export async function setFieldActiveAction(
   try {
     const s = await requireRole(["OWNER", "ADMIN"]);
     await setFieldActive(s.companyId, id, isActive);
+    revalidatePath(PATH);
+    return { ok: true };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function deleteFieldAction(id: string): Promise<FieldResult> {
+  try {
+    const s = await requireRole(["OWNER", "ADMIN"]);
+    await deleteField(s.companyId, id);
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {
