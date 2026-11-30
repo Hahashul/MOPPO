@@ -559,7 +559,9 @@ Existing pattern: `useActionState` with server actions; result shape `{ ok: true
 
 **Path:** `src/app/settings/custom-fields/page.tsx` (server), `src/frontend/features/custom-fields/CustomFieldsManager.tsx` (client). STAFF → `redirect("/dashboard")` at page level (no-permission).
 
-**Layout & grid:** h1 "Custom fields"; caption "Add your own boxes to contact and item forms. Hiding a field keeps its saved data safe."
+**Layout & grid:** h1 "Custom fields"; caption "Add your own boxes to contact and item forms. Hide a field to keep its saved data, or delete it to remove the field and its values for good."
+
+**Delete (owner decision, 30 Nov 2026):** a field can now be deleted as well as hidden. The row action is `Delete field` (trash icon, destructive on hover) and opens `ConfirmDialog` naming the field: it says the field is removed from every contact/item and its saved values are deleted, and that it cannot be undone, with `Delete field` (destructive) and `Cancel`. Confirming deletes the definition and strips that key from every record's `customFields` JSON in one transaction, so no orphan values remain. Hide/Show still exists for fields the owner only wants out of the way.
 
 **Components:** shadcn `Tabs` (`Contacts` / `Items`) — missing (OPEN-4). Per tab: active field rows (`Card` rows: label `font-medium`, type line `text-xs` `text-muted-foreground` e.g. "Text · Required · In list"), action group `Button` size `sm` variant `outline` ("Move up" / "Move down" — replace ↑ ↓ arrows with text labels, `aria-label`), "Edit", "Hide". Hidden fields: collapsible section "Hidden fields (n)" (native `<details>` today; shadcn `Collapsible` exists in v4 — OPEN-13) with "Show" button `size="sm"` `variant="outline"`.
 
