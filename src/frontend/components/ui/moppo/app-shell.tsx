@@ -57,6 +57,7 @@ import {
   SettingsIcon,
   MenuIcon,
   UserIcon,
+  ChevronDownIcon,
 } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
 
@@ -267,15 +268,15 @@ export function TopBar({ user }: TopBarProps) {
             render={
               <Button
                 variant="ghost"
-                size="icon"
                 aria-label="Account menu"
-                className="h-10 w-10 rounded-full p-1"
+                className="group h-10 gap-1.5 rounded-full py-1 pl-1 pr-2.5 data-[popup-open]:bg-muted"
               >
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="bg-primary/10 text-primary">
                     <UserIcon className="size-5" />
                   </AvatarFallback>
                 </Avatar>
+                <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-150 group-data-[popup-open]:rotate-180" />
               </Button>
             }
           />
