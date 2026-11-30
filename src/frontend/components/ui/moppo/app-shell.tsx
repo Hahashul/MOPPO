@@ -226,6 +226,8 @@ function computeBreadcrumbs(pathname: string): BreadcrumbItemType[] {
     else if (segment === "tax") label = "Tax";
     else if (segment === "profile") label = "Profile";
     else if (segment === "account") label = "Account";
+    // Record ids (cuid) should never leak into the breadcrumb.
+    else if (/^c[a-z0-9]{20,}$/.test(segment)) label = "Details";
     
     items.push({ label, href: currentPath });
   }
