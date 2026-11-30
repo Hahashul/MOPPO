@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { isValidElement, type ReactNode } from "react"
 import Link from "next/link"
 import { motion } from "motion/react"
 import {
@@ -19,6 +19,11 @@ export interface DataTableColumn<T = Record<string, unknown>> {
   header: ReactNode
   align?: "left" | "right" | "center"
   href?: string
+  /**
+   * Link this column to the row's own `href` value. Keeps rows clickable from a
+   * server component, where per-row functions cannot be passed to the client.
+   */
+  linkRow?: boolean
   cell?: (row: T) => ReactNode
 }
 
@@ -35,13 +40,17 @@ function cellValue<T>(column: DataTableColumn<T>, row: T, cellRenderers?: Record
   if (column.cell) return column.cell(row)
   if (cellRenderers?.[column.key]) return cellRenderers[column.key](row)
   const value = (row as Record<string, unknown>)[column.key]
-  const content =
-    value === undefined || value === null || value === ""
-      ? "–"
+  const content: ReactNode = isValidElement(value)
+    ? value
+    : value === undefined || value === null || value === ""
+      ? "—"
       : String(value)
-  if (column.href) {
+  const href =
+    column.href ??
+    (column.linkRow ? ((row as Record<string, unknown>).href as string | undefined) : undefined)
+  if (href) {
     return (
-      <Link href={column.href} className="font-medium hover:underline">
+      <Link href={href} className="font-medium hover:underline">
         {content}
       </Link>
     )

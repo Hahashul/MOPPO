@@ -40,7 +40,8 @@ function typeBadge(type: string) {
 type ContactRow = {
   id: string;
   name: string;
-  type: string;
+  /** Rendered on the server so no function crosses into the client table. */
+  type: React.ReactNode;
   phone: string | null;
   code: string | null;
   creditLimit: string;
@@ -72,7 +73,7 @@ export default async function ContactsPage({
   const shownFields = fields.filter((f) => f.showInList);
 
   const columns: DataTableColumn[] = [
-    { key: "name", header: "Name" },
+    { key: "name", header: "Name", linkRow: true },
     { key: "type", header: "Type" },
     { key: "phone", header: "Phone" },
     ...shownFields.map((c) => ({ key: c.key, header: c.label })),
@@ -84,7 +85,7 @@ export default async function ContactsPage({
     return {
       id: c.id,
       name: c.name,
-      type: c.type,
+      type: typeBadge(c.type),
       phone: c.phone,
       code: c.code,
       creditLimit:
@@ -133,14 +134,7 @@ export default async function ContactsPage({
           }
         />
       ) : (
-        <DataTable
-          columns={columns}
-          data={rows}
-          rowKey="id"
-          cellRenderers={{
-            type: (row) => typeBadge(row.type),
-          }}
-        />
+        <DataTable columns={columns} data={rows} rowKey="id" />
       )}
 
       {result.pageCount > 1 && (
