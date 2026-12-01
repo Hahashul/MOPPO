@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/frontend/components/ui/badge";
 import { Button } from "@/frontend/components/ui/button";
@@ -16,14 +16,20 @@ import { Switch } from "@/frontend/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { DataTable, type DataTableColumn } from "@/frontend/components/ui/moppo/data-table";
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 import {
   createKindAction,
   createUnitAction,
+  deleteKindAction,
+  deleteUnitAction,
   renameUnitAction,
   setKindActiveAction,
   setUnitActiveAction,
   updateKindAction,
 } from "@/backend/modules/item-setup/actions";
+import { ConfirmDialog } from "@/frontend/components/ui/moppo/confirm-dialog";
+import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import type { KindInput } from "@/backend/modules/item-setup/schema";
 
 type KindRow = {
@@ -60,6 +66,10 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
   const [units, setUnits] = useState<UnitRow[]>(unitsProp);
   const [tab, setTab] = useState<"KIND" | "UNIT">("KIND");
 
+  // Server props change after router.refresh(); keep the table in step with them.
+  useEffect(() => setKinds(kindsProp), [kindsProp]);
+  useEffect(() => setUnits(unitsProp), [unitsProp]);
+
   const [kindDialog, setKindDialog] = useState<{ open: boolean; kind: KindRow | null }>({
     open: false,
     kind: null,
@@ -79,11 +89,52 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
 
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const [deleting, setDeleting] = useState<
+    { kind: "type"; row: KindRow } | { kind: "unit"; row: UnitRow } | null
+  >(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
+
+  function askDelete(target: { kind: "type"; row: KindRow } | { kind: "unit"; row: UnitRow }) {
+    setDeleting(target);
+    setDeleteOpen(true);
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    const target = deleting;
+    setDeletePending(true);
+    const res =
+      target.kind === "type"
+        ? await deleteKindAction(target.row.id)
+        : await deleteUnitAction(target.row.id);
+    setDeletePending(false);
+    if ("error" in res) {
+      toast.error(res.error);
+      setDeleteOpen(false);
+      return;
+    }
+    if (target.kind === "type") {
+      setKinds((prev) => prev.filter((k) => k.id !== target.row.id));
+    } else {
+      setUnits((prev) => prev.filter((u) => u.id !== target.row.id));
+    }
+    setDeleteOpen(false);
+    toast.success(target.kind === "type" ? "Item type deleted." : "Unit deleted.");
+    router.refresh();
+  }
 
   function openCreateKind() {
     setKindDialog({ open: true, kind: null });
     setName("");
     setFlags({ tracksStock: false, canBuy: false, canSell: false, canBeInBom: false });
+    setError(null);
+  }
+
+  function openCreateUnit() {
+    setUnitDialog({ open: true, unit: null });
+    setName("");
     setError(null);
   }
 
@@ -117,6 +168,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
         setError(null);
         closeKindDialog();
         toast.success("Item type saved.");
+        router.refresh();
       }
     });
   }
@@ -159,6 +211,7 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
         setUnitDialog({ open: false, unit: null });
         setName("");
         toast.success(unitDialog.unit ? "Unit renamed." : "Unit created.");
+        router.refresh();
       }
     });
   }
@@ -201,6 +254,16 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
           <Button size="sm" variant="outline" onClick={() => toggleKind(k.id, !k.isActive)}>
             {k.isActive ? "Archive" : "Restore"}
           </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Delete ${k.name}`}
+            title="Delete type"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => askDelete({ kind: "type", row: k })}
+          >
+            <Trash2 className="size-4" />
+          </Button>
         </div>
       ),
     },
@@ -220,13 +283,35 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
           <Button size="sm" variant="outline" onClick={() => toggleUnit(u.id, !u.isActive)}>
             {u.isActive ? "Archive" : "Restore"}
           </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Delete ${u.name}`}
+            title="Delete unit"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => askDelete({ kind: "unit", row: u })}
+          >
+            <Trash2 className="size-4" />
+          </Button>
         </div>
       ),
     },
   ];
 
   return (
-    <div className="space-y-5 max-w-[1000px]">
+    <div className="space-y-6 max-w-[1000px]">
+      <PageHeader
+        title="Item types and units"
+        caption="Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them — pieces, boxes, metres. Renaming a unit updates every item that uses it."
+        action={
+          <Button
+            onClick={tab === "KIND" ? openCreateKind : openCreateUnit}
+            className="w-full sm:w-auto"
+          >
+            {tab === "KIND" ? "+ Add type" : "+ Add unit"}
+          </Button>
+        }
+      />
       <Tabs value={tab} onValueChange={(v) => setTab(v as "KIND" | "UNIT")}>
         <TabsList>
           <TabsTrigger value="KIND">Item types</TabsTrigger>
@@ -236,30 +321,14 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
         <TabsContent value="KIND" className="space-y-5">
           {error && <p className="text-xs text-destructive">{error}</p>}
           {kinds.length === 0 ? (
-            <EmptyState
-              title="No item types yet. Add your first item type."
-              action={
-                <Button onClick={openCreateKind} className="w-full sm:w-auto">
-                  + Add type
-                </Button>
-              }
-            />
+            <EmptyState title="No item types yet. Add your first item type." />
           ) : (
             <>
               <DataTable
                 columns={kindColumns}
                 data={kinds}
                 rowKey="id"
-                emptyState={
-                  <EmptyState
-                    title="No item types yet. Add your first item type."
-                    action={
-                      <Button onClick={openCreateKind} className="w-full sm:w-auto">
-                        + Add type
-                      </Button>
-                    }
-                  />
-                }
+                emptyState={<EmptyState title="No item types yet. Add your first item type." />}
               />
             </>
           )}
@@ -268,30 +337,14 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
         <TabsContent value="UNIT" className="space-y-5">
           {error && <p className="text-xs text-destructive">{error}</p>}
           {units.length === 0 ? (
-            <EmptyState
-              title="No units yet. Add your first unit."
-              action={
-                <Button onClick={() => { setUnitDialog({ open: true, unit: null }); setName(""); setError(null); }} className="w-full sm:w-auto">
-                  + Add unit
-                </Button>
-              }
-            />
+            <EmptyState title="No units yet. Add your first unit." />
           ) : (
             <>
               <DataTable
                 columns={unitColumns}
                 data={units}
                 rowKey="id"
-                emptyState={
-                  <EmptyState
-                    title="No units yet. Add your first unit."
-                    action={
-                      <Button onClick={() => { setUnitDialog({ open: true, unit: null }); setName(""); setError(null); }} className="w-full sm:w-auto">
-                        + Add unit
-                      </Button>
-                    }
-                  />
-                }
+                emptyState={<EmptyState title="No units yet. Add your first unit." />}
               />
             </>
           )}
@@ -389,6 +442,25 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={
+          deleting?.kind === "type"
+            ? `Delete the type "${deleting.row.name}"?`
+            : `Delete the unit "${deleting?.row.name ?? "unit"}"?`
+        }
+        description={
+          deleting?.kind === "type"
+            ? "This removes the item type for good. A type that is still used by an item cannot be deleted — archive it instead."
+            : "This removes the unit for good. A unit that is still used by an item cannot be deleted — archive it instead."
+        }
+        confirmLabel={deleting?.kind === "type" ? "Delete type" : "Delete unit"}
+        pendingLabel="Deleting…"
+        pending={deletePending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

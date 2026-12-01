@@ -67,6 +67,20 @@ export async function setKindActive(
   if (res.count === 0) throw new Error("Item type not found.");
 }
 
+// Permanent. Refused while items point at the type, so no item is ever left
+// without one; archive it instead in that case.
+export async function deleteKind(companyId: string, id: string) {
+  const client = db(companyId);
+  const inUse = await client.item.count({ where: { kindId: id } });
+  if (inUse > 0) {
+    throw new Error(
+      `This type is used by ${inUse} ${inUse === 1 ? "item" : "items"}. Archive it instead.`
+    );
+  }
+  const res = await client.itemKind.deleteMany({ where: { id } });
+  if (res.count === 0) throw new Error("Item type not found.");
+}
+
 // ---------- Units ----------
 
 export async function listUnits(
@@ -135,5 +149,18 @@ export async function setUnitActive(
     where: { id },
     data: { isActive },
   });
+  if (res.count === 0) throw new Error("Unit not found.");
+}
+
+// Permanent. Refused while items use the unit, so no item loses its measurement.
+export async function deleteUnit(companyId: string, id: string) {
+  const client = db(companyId);
+  const inUse = await client.item.count({ where: { unitId: id } });
+  if (inUse > 0) {
+    throw new Error(
+      `This unit is used by ${inUse} ${inUse === 1 ? "item" : "items"}. Archive it instead.`
+    );
+  }
+  const res = await client.unit.deleteMany({ where: { id } });
   if (res.count === 0) throw new Error("Unit not found.");
 }

@@ -4,7 +4,7 @@ import { getContact } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { ContactForm } from "@/frontend/features/contacts/ContactForm";
 import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
-import { Button } from "@/frontend/components/ui/button";
+import { ContactArchiveButton } from "@/frontend/features/contacts/ContactArchiveButton";
 import type {
   CustomFieldDef,
   CustomValues,
@@ -53,15 +53,13 @@ export default async function EditContactPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[800px]">
       <PageHeader
         title={contact.name}
         caption={!contact.isActive ? "This contact is archived." : undefined}
         action={
           session.role !== "STAFF" && (
-            <Button variant="destructive">
-              {contact.isActive ? "Archive contact" : "Restore contact"}
-            </Button>
+            <ContactArchiveButton id={contact.id} isActive={contact.isActive} />
           )
         }
       />

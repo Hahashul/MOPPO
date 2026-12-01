@@ -127,11 +127,6 @@ export default async function ContactsPage({
               ? "No contacts match your search."
               : "No contacts yet. Add your first customer or supplier."
           }
-          action={
-            <Button nativeButton={false} render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
-              + Add contact
-            </Button>
-          }
         />
       ) : (
         <DataTable columns={columns} data={rows} rowKey="id" />

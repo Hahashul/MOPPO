@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
   title: string
   description?: string
   confirmLabel?: string
+  pendingLabel?: string
   cancelLabel?: string
   pending?: boolean
   onConfirm: () => void
@@ -27,6 +28,7 @@ function ConfirmDialog({
   title,
   description,
   confirmLabel = "Confirm",
+  pendingLabel = "Working…",
   cancelLabel = "Cancel",
   pending = false,
   onConfirm,
@@ -39,11 +41,11 @@ function ConfirmDialog({
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
-            {pending ? "Saving…" : confirmLabel}
+          <Button variant="destructive" onClick={onConfirm} disabled={pending}>
+            {pending ? pendingLabel : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -35,6 +35,7 @@ import {
 } from "@/frontend/components/ui/collapsible";
 import { EmptyState } from "@/frontend/components/ui/moppo/empty-state";
 import { ConfirmDialog } from "@/frontend/components/ui/moppo/confirm-dialog";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 import { Badge } from "@/frontend/components/ui/badge";
 import { motion } from "motion/react";
 import { GripVertical, Pencil, Trash2 } from "lucide-react";
@@ -243,7 +244,13 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [announce, setAnnounce] = useState("");
   const [deleting, setDeleting] = useState<FieldRow | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
+
+  function askDelete(field: FieldRow) {
+    setDeleting(field);
+    setDeleteOpen(true);
+  }
 
   // Sync local list when server data changes (using key on parent or direct assignment)
   // We keep local list for optimistic updates; parent can force reset via key if needed.
@@ -419,7 +426,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
             <Button
               size="icon-sm"
               variant="ghost"
-              onClick={() => setDeleting(f)}
+              onClick={() => askDelete(f)}
               aria-label="Delete field"
               title="Delete field"
               className="text-muted-foreground hover:text-destructive"
@@ -450,11 +457,11 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
     if ("error" in res) {
       toast.error(res.error);
       setError(res.error);
-      setDeleting(null);
+      setDeleteOpen(false);
       return;
     }
     setList((prev) => prev.filter((f) => f.id !== target.id));
-    setDeleting(null);
+    setDeleteOpen(false);
     toast.success("Field deleted.");
     router.refresh();
   }
@@ -504,7 +511,16 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6 max-w-[900px]">
+      <PageHeader
+        title="Custom fields"
+        caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data, or delete it to remove the field and its values for good."
+        action={
+          <Button onClick={openNew} className="w-full sm:w-auto">
+            + Add field
+          </Button>
+        }
+      />
       <Tabs value={tab} onValueChange={(v) => switchTab(v as Entity)}>
         <TabsList>
           <TabsTrigger value="CONTACT">Contacts</TabsTrigger>
@@ -518,11 +534,6 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
           {active.length === 0 ? (
             <EmptyState
               title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`}
-              action={
-                <Button onClick={openNew} className="w-full sm:w-auto">
-                  + Add field
-                </Button>
-              }
             />
           ) : (
             <>
@@ -542,10 +553,6 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                   )
                 )}
               </div>
-
-              <Button variant="outline" onClick={openNew} className="w-full sm:w-auto">
-                + Add field
-              </Button>
             </>
           )}
         </TabsContent>
@@ -557,11 +564,6 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
           {active.length === 0 ? (
             <EmptyState
               title={`No custom fields for ${ENTITY_LABELS[tab].toLowerCase()} yet.`}
-              action={
-                <Button onClick={openNew} className="w-full sm:w-auto">
-                  + Add field
-                </Button>
-              }
             />
           ) : (
             <>
@@ -581,10 +583,6 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                   )
                 )}
               </div>
-
-              <Button variant="outline" onClick={openNew} className="w-full sm:w-auto">
-                + Add field
-              </Button>
             </>
           )}
         </TabsContent>
@@ -619,7 +617,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      onClick={() => setDeleting(f)}
+                      onClick={() => askDelete(f)}
                       aria-label="Delete field"
                       title="Delete field"
                       className="text-muted-foreground hover:text-destructive"
@@ -635,15 +633,14 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
       )}
 
       <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(o) => {
-          if (!o) setDeleting(null);
-        }}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
         title={`Delete "${deleting?.label ?? "this field"}"?`}
         description={`This removes the field from every ${
           deleting?.entity === "ITEM" ? "item" : "contact"
         } and deletes the values already saved in it. This cannot be undone. Hide the field instead if you only want it out of the way.`}
         confirmLabel="Delete field"
+        pendingLabel="Deleting…"
         pending={deletePending}
         onConfirm={confirmDelete}
       />

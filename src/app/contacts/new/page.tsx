@@ -19,7 +19,7 @@ export default async function NewContactPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[800px]">
       <PageHeader title="Add contact" />
       <ContactForm
         mode="create"

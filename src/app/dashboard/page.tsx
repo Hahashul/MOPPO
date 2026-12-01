@@ -1,12 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { PageHeader } from "@/frontend/components/ui/moppo/page-header";
 
 export default function DashboardPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
-        <p className="text-lg text-muted-foreground">Welcome to Moppo. Your business overview will appear here.</p>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        caption="Welcome to Moppo. Your business overview will appear here."
+      />
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card className="shadow-elevation-1">
           <CardHeader>

@@ -7,6 +7,8 @@ import type { KindInput, UnitInput } from "./schema";
 import {
   createKind,
   createUnit,
+  deleteKind,
+  deleteUnit,
   renameUnit,
   setKindActive,
   setUnitActive,
@@ -72,6 +74,9 @@ export async function updateKindAction(id: string, input: KindInput) {
 export async function setKindActiveAction(id: string, isActive: boolean) {
   return run(GENERIC, (c) => setKindActive(c, id, isActive));
 }
+export async function deleteKindAction(id: string) {
+  return run(GENERIC, (c) => deleteKind(c, id));
+}
 export async function createUnitAction(input: UnitInput) {
   return run(UNIT_EXISTS, (c) => createUnit(c, input));
 }
@@ -80,4 +85,7 @@ export async function renameUnitAction(id: string, input: UnitInput) {
 }
 export async function setUnitActiveAction(id: string, isActive: boolean) {
   return run(GENERIC, (c) => setUnitActive(c, id, isActive));
+}
+export async function deleteUnitAction(id: string) {
+  return run(GENERIC, (c) => deleteUnit(c, id));
 }
