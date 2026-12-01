@@ -14,8 +14,8 @@ Owner: Harshul. Agreed 20 Nov 2026. Product notes: the original handover is the 
 |---|---|---|
 | T01 | Foundation: signup, login, company | Done |
 | T02 | Custom fields | Done / in progress |
-| T03 | Contacts: GSTIN, dealer/retail/project segment, credit limit | In progress |
-| T04 | Item types and units: four flags, unit rename in one transaction | In progress |
+| T03 | Contacts: GSTIN, dealer/retail/project segment, credit limit | Done |
+| T04 | Item types and units: four flags, unit rename in one transaction | Done |
 | T05 | Items: SKU unique per company, HSN, tax rate, both prices, reorder level | Next |
 | T06 | Stock ledger: append-only, on-hand = sum of movements, corrections as adjustments | Planned |
 | T07 | Purchases: supplier bills, one transaction, idempotency key | Planned |
