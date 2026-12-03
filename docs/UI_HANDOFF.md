@@ -65,7 +65,7 @@ Every list (contacts, items, custom fields, item types, units) has the same tool
 - Contacts, items: search, type and status as above; sort in the URL as `sort` (left out for Name A–Z) and sent to `listContacts`/`listItems`.
 - Item types, units: search by name and sort in the browser; the lists are small and fully loaded. Archived rows follow the same search and sort.
 - Custom fields: search by name in the browser, per tab. Choosing a sort calls `setFieldSortAction(entity, sort)`, which saves it and rewrites the stored order; contact and item forms show fields in that order. Until a sort is chosen the select shows "Custom order".
-- While new rows load (any filter, status or sort change), the choice shows at once, a spinner sits by the count and the rows dim (`data-pending` on the toolbar).
+- While new rows load (any filter, status or sort change), the choice shows at once, a spinner sits by the count and the rows dim to 50% (`data-pending` on the toolbar). All three show on the first frame after the click; the dim has no fade, so it cannot lag behind the spinner.
 - Empty search result: a quiet line inside the table wrapper, "No matches for “x”." with a "Clear search" link.
 
 ### O5. View page (`/contacts/[id]`, `/items/[id]`)

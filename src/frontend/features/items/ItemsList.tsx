@@ -64,7 +64,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canArc
   return (
     <div className="space-y-6">
       <PageHeader title="Items" action={total > 0 || filtered ? addButton : undefined} />
-      <div className="has-data-pending:[&_tbody]:opacity-50 [&_tbody]:transition-opacity">
+      <div className="has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
           searchLabel="Search name, SKU or HSN"
