@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/frontend/components/ui/button";
-import { ConfirmDialog } from "@/frontend/components/ui/moppo/confirm-dialog";
+import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { setItemActiveAction } from "@/backend/modules/items/actions";
 
 type Props = {

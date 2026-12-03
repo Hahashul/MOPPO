@@ -33,6 +33,14 @@ Transactions only for all-or-nothing writes, and kept short.
 
 Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or `AuditLog`; hard delete (one owner-approved exception below); leak Prisma errors (map P2002 and friends to friendly text); let the frontend import Prisma or `db`.
 
+## 4a. Folder layout
+
+- `src/app/(auth)/` — login and signup. Its layout redirects a signed-in user to `/dashboard`.
+- `src/app/(app)/` — every signed-in screen. Its one layout checks the session and renders `AppShell`; pages still read the session for `companyId`. Route groups do not change URLs.
+- Route files only read params, call backend services and pass plain data to a feature component; list mapping and markup live in `src/frontend/features/<feature>/`.
+- `src/frontend/components/ui/` holds only the shadcn primitives in use; house components are in `src/frontend/components/moppo/`.
+- `src/backend/` is the only code that imports Prisma or `db`.
+
 ## 5. Audit trail
 
 `AuditLog` (companyId, userId, entity, entityId, action, oldValue, newValue, createdAt) is append-only.

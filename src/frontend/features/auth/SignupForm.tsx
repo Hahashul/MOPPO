@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { AlertCircle, Eye, EyeOff, Loader2Icon } from "lucide-react";
+import { useActionState, useEffect, useRef } from "react";
+import { AlertCircle, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { signupAction } from "@/backend/modules/auth/actions";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import { PasswordInput } from "@/frontend/components/moppo/password-input";
 import { Separator } from "@/frontend/components/ui/separator";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
@@ -15,8 +16,6 @@ import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 export function SignupForm() {
   const [state, action, pending] = useActionState(signupAction, undefined);
   const error = state?.error;
-  const [showPassword, setShowPassword] = useState(false);
-  const [capsLock, setCapsLock] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -50,10 +49,6 @@ export function SignupForm() {
       return;
     }
     submittingRef.current = true;
-  }
-
-  function handlePasswordKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    setCapsLock(e.getModifierState("CapsLock"));
   }
 
   return (
@@ -93,39 +88,17 @@ export function SignupForm() {
         <Label htmlFor="password">
           Password <span className="text-destructive" aria-hidden="true">*</span>
         </Label>
-        <div className="relative">
-          <Input
-            ref={passwordRef}
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            minLength={8}
-            required
-            className="h-9 pr-12"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "signup-error" : undefined}
-            onKeyDown={handlePasswordKey}
-            onKeyUp={handlePasswordKey}
-            onBlur={() => setCapsLock(false)}
-          />
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            aria-pressed={showPassword}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setShowPassword((v) => !v)}
-            className="absolute inset-y-0 right-0 flex size-10 items-center justify-center text-muted-foreground/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-          >
-            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
-        {capsLock && (
-          <p aria-live="polite" className="flex items-center gap-1 text-xs text-warning">
-            <AlertCircle className="size-3" /> Caps Lock is on — passwords are case-sensitive.
-          </p>
-        )}
+        <PasswordInput
+          ref={passwordRef}
+          id="password"
+          name="password"
+          autoComplete="new-password"
+          minLength={8}
+          required
+          className="h-9"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "signup-error" : undefined}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="companyName">

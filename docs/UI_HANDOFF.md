@@ -1,12 +1,150 @@
 # Moppo — UI Hand-off v1
 
-Complete UI/UX specs for the Moppo frontend. Frontend builds each screen from this document without asking design questions. Source of truth (binding, do not change): `docs/DESIGN.md`, `docs/PROJECT_BRIEF.md`, `docs/ARCHITECTURE.md`.
+Complete UI/UX specs for the Moppo frontend. Frontend builds each screen from this document without asking design questions. Source of truth (binding, do not change): `docs/PROJECT_BRIEF.md`, `docs/ARCHITECTURE.md`. The former `docs/DESIGN.md` is folded into the "Design system" section below; older "DESIGN §n" references point there or are superseded by the overhaul spec.
+
+## Overhaul spec (Dec 2026)
+
+**Supersedes** every conflicting value below: §10.1 max widths (800/900/1000/1280), §10.2 blue-led colours, §10.5 auth split panel, §11.1 card rows, and DESIGN.md "content `px-8`" only where it conflicts. Drag-to-reorder, password standard (§10.5.5) and motion table (§11.2) stay.
+
+### O1. Tokens (`src/app/globals.css`)
+
+One neutral ramp, hue 250, chroma ≤0.005. No blue page ground. Accent unchanged.
+
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--background` | `oklch(0.985 0.002 250)` | `oklch(0.16 0.004 250)` | page, sidebar |
+| `--card`, `--popover` | `oklch(1 0 0)` | `oklch(0.19 0.004 250)` | cards, tables, menus |
+| `--muted`, `--secondary`, `--accent` | `oklch(0.965 0.003 250)` | `oklch(0.23 0.004 250)` | row hover, outline-button hover, selected nav |
+| `--foreground` | `oklch(0.20 0.005 250)` | `oklch(0.96 0.003 250)` | text |
+| `--muted-foreground` | `oklch(0.50 0.008 250)` | `oklch(0.70 0.006 250)` | secondary text, headers |
+| `--border` | `oklch(0.20 0.01 250 / 0.08)` | `oklch(1 0 0 / 0.09)` | hairlines |
+| `--input` | `oklch(0.20 0.01 250 / 0.14)` | `oklch(1 0 0 / 0.14)` | control borders |
+| `--primary`, `--ring` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | unchanged |
+| `--success` (new) | `oklch(0.52 0.12 155)` | `oklch(0.72 0.13 155)` | text/icon only |
+| `--warning` (new) | `oklch(0.56 0.12 70)` | `oklch(0.78 0.13 75)` | low stock text |
+| `--destructive` | unchanged | unchanged | |
+| `--sidebar` = `--background`; `--sidebar-accent` = `--muted`; `--sidebar-border` = `--border` | | | |
+
+Map `--color-success`/`--color-warning` in `@theme inline`.
+
+- **Accent** appears only on: the one primary button per screen, focus ring, links, active-nav text + 2px left bar.
+- **Radius:** `--radius: 0.5rem`. Controls `rounded-md` (8), cards/tables `rounded-lg` (12), dialogs `rounded-xl` (16).
+- **Spacing:** 4px grid. Page `px-4 md:px-6 lg:px-8`, `py-6 lg:py-8`. Card padding `p-5`. Gaps: 24 between page sections, 20 between form rows, 12 inside toolbars.
+- **Type** (Geist Sans, kept — already loaded, has tabular figures; no change): page title 20/28 600; section title 15/22 500; body 14/20 400; label 13/18 500; caption 12/16 400. No `uppercase`, no `tracking-*`. Money, quantities, counts: `tabular-nums`, right-aligned.
+- **Icons:** Lucide 16 (in controls), 18 (nav, empty state).
+- **Shadows:** none on cards (hairline only); `shadow-elevation-2` for popovers/menus, `-3` for dialogs.
+
+### O2. Shell, page header, width rule
+
+- Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`.
+- Content: every page `mx-auto w-full max-w-[1440px]` with the page padding above. No per-page narrower caps. Left and right edges equal.
+- `PageHeader`: title + optional one-line description (`max-w-[65ch]`, muted) left; actions right, top-aligned; `mb-6`. Max one primary (`default`) + one `outline`. Button label with `Plus` icon, never a "+" character.
+
+### O3. `RecordTable` — one list pattern
+
+Used by contacts, items, custom fields, item types, units.
+
+- Wrapper `rounded-lg border bg-card`, `overflow-x-auto`.
+- Header row: `h-10`, 13px 500 `text-muted-foreground`, sentence case, transparent background, `border-b`.
+- Body rows: `h-12`, `border-b` (last none), hover `bg-muted`, 120ms. Whole row links to the view page (custom fields/types/units: opens edit dialog).
+- Cells: first column 14/500 foreground; others 14/400. Empty value `—` muted.
+- Booleans: `Check` 16 `text-foreground` or `—` muted. No Yes/No badges.
+- Category values (contact type, field type, item type): plain text, no badge. Status shown only when the filter is "All": "Archived" in muted text.
+- Last column 48px: `DropdownMenu` on a `ghost` `icon-sm` `MoreHorizontal` trigger (`opacity-60`, 100 on row hover/focus). Items: Edit, Archive/Restore, separator, Delete (`destructive`, only where delete is allowed). Replaces Edit/Archive/trash buttons.
+- Custom fields: optional leading 32px grip column (§11.1 drag rules), then Name, Type, Required, Shown in list. No empty gap before the name.
+- Mobile <768: table scrolls horizontally; first column sticky.
+
+### O4. Filters
+
+Toolbar above table, `flex flex-wrap items-center gap-3 mb-4`: search `Input` `w-full sm:w-72` with `Search` icon; type `Select` `w-44` (options "All types", "Customer", "Supplier"…); status `Tabs` "Active · Archived · All". Right end: count as muted text ("2 contacts"); "Clear filters" `ghost` `sm` when any filter is set. All option labels sentence case.
+
+### O5. View page (`/contacts/[id]`, `/items/[id]`)
+
+- Header: name as title; description line `Supplier · DLR-001` muted. Actions: Edit (`default`), Archive (`outline`) → confirm dialog. Archived record: banner `Alert` "This contact is archived." + Restore replaces Archive.
+- Grid `lg:grid-cols-[minmax(0,1fr)_360px] gap-6`.
+- Left: Cards "Details", "Address", "Custom fields" (only if any are defined). Each is a `dl` in `grid sm:grid-cols-2 gap-x-6 gap-y-4`: label 13 muted, value 14 foreground.
+- Right: Card "Summary" (contacts: credit limit; items: on hand, reorder level, low stock in `text-warning`), then Card "Recent activity": last 10 audit entries for this record, each a line "Credit limit changed from ₹5,000 to ₹6,832" + caption "user · relative time". Empty: "No changes yet."
+- Form moves to `/[id]/edit`.
+
+### O6. Edit / new form
+
+Same grid as O5. Left: Cards of fields, `grid sm:grid-cols-2 gap-x-6 gap-y-5`; full-width fields span 2. Right: sticky (`top-20`) Card "Summary" echoing the record name and type as typed. Footer bar inside content: `border-t pt-4 mt-6 flex justify-end gap-3`: Cancel (`ghost`), Save (`default`). Archive is not on this page. Optional fields: label then "Optional" caption in muted, not "(optional)".
+
+### O7. Confirm dialog
+
+`Dialog` `max-w-[420px] p-6`. Title 15/500 ("Archive bdf?"), body 14 muted with the consequence ("It disappears from lists. You can restore it from Archived."). Buttons right: Cancel (`outline`, initial focus), action (`destructive` for delete, `default` for archive).
+
+### O8. Empty states
+
+Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square with an 18px icon, title 14/500, one line 14 muted, one button. When the list is empty the header primary hides and the empty-state button is primary. Filtered-empty: "No contacts match these filters." + "Clear filters" (`outline`). Skeleton: 5 rows of `h-12` with `Skeleton h-4` bars, no pulse beyond shadcn default.
+
+### O9. Login and signup
+
+- ≥1024: two equal columns. Left `bg-muted`, `p-10`: wordmark "Moppo" 18/600 top-left; bottom-left one line 14 muted: "Stock, purchases, production and GST billing in one place." No icon, no version badge, no blue fill. Right: form column centred, `w-full max-w-[360px]`, no card. <1024: left column hidden, wordmark above form.
+- Login: title "Sign in to Moppo" (24/32 600, once), then fields with `gap-5`, Sign in (`default`, full width, `h-10`). Below, 14 muted: "New to Moppo? [Create an account]" as a link. No "OR" divider, no subtitle.
+- Signup: identical layout; title "Create your account"; fields Your name, Company name, Email, Password; button "Create account"; footer "Already have an account? [Sign in]".
+- No placeholders on email/password. Hints go under the field as captions.
+
+### O10. Copy changes
+
+- "+ Add contact/field/type" → "Add contact/field/type" with `Plus` icon.
+- Filter values "all"/"active" → "All types"/"Active"; table headers sentence case ("Credit limit").
+- Select values "SUPPLIER"/"CUSTOMER" → "Supplier"/"Customer".
+- "2 active contacts" under title → count in toolbar ("2 contacts").
+- Breadcrumb "Details" → record name.
+- "Code (optional)" → "Code" + "Optional" caption.
+- "In recipe" → "Used in recipes"; drop the "Active" and "Actions" columns.
+- Custom fields description → "Add your own fields to contact and item forms. Hidden fields keep their saved data."
+- Remove "Welcome back", "Enter your credentials to continue", "v1.0", "OR".
+
+### O11. OPEN
+
+- OPEN-48 (owner): auth left panel neutral `bg-muted` (this spec) vs. keep a blue panel.
+- OPEN-49 (Backend): "Recent activity" filters `AuditLog` by `entity`+`entityId`; the only index is `[companyId, createdAt]` — add `[companyId, entity, entityId, createdAt]` if slow.
+- OPEN-50: dark values defined, not shipped (continues OPEN-35).
+
+## Design system (folded from the former DESIGN.md)
+
+Calm, fast, business-like. One accent used sparingly on neutral paper, like a good ledger. Crisp 1px borders, medium radii, no gradients, no heavy shadows, no emoji. Density benchmark: the shadcn documentation site. 4px grid throughout. Tokens, type, spacing, shell and widths are set by the overhaul spec above.
+
+### Code layout
+
+- `src/frontend/components/ui/` — shadcn primitives only, PascalCase exports, only the ones in use.
+- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table` (pass 5), `list-filters`, `list-pager`, `confirm-dialog`, `page-header`, `empty-state`, `form-field`, `password-input`. Kebab-case files.
+- `src/frontend/features/<feature>/` — screens and feature components, named by feature. Shared settings pieces (`use-optimistic-list`, `EntityDialog`) live in `features/settings/`.
+- Variants: size `{xs, sm, default, lg}`, variant `{default, outline, ghost, secondary, destructive, link}`. No bespoke duplicates of shadcn components, no new colours, no arbitrary spacing.
+
+### Motion
+
+Package `motion`, imported from `motion/react`. Gate on `useReducedMotion()` — reduced motion means instant transforms and opacity only.
+
+| Element | Trigger | Animation | Duration / easing | Reduced motion |
+|---|---|---|---|---|
+| List reorder | drag / move | x/y spring | stiffness 300, damping 30, mass 1 | instant |
+| Dialog | open | overlay 0→0.5; panel 0.97→1 + fade | 180ms ease-out | instant |
+| Sheet | open | slide x 100%→0 + fade | 200ms ease-out | instant |
+| Row hover | pointer | bg tint to muted | 120ms ease-out | none |
+| Toast | appear | y 12→0 + fade | 220ms ease-out | instant |
+| Dropdown / select | open | scale-y 0.95→1 + fade | 150ms ease-out | instant |
+
+### Rules a coder must follow
+
+1. Spacing from the 4px grid only — no magic numbers.
+2. One type scale; no other sizes or weights.
+3. No hardcoded colours: no `text-red-500`, no hex, no `rgb()`; tokens only.
+4. Every screen has empty and error states; every form has field-level errors and a success toast.
+5. 375px checkpoint: no horizontal scroll except data tables, single-column forms, 44px touch targets.
+
+### Later screens (still valid, not built)
+
+- **Items list / view, with stock (T06):** on hand (read-only sum of movements) and a low-stock marker at or below reorder level, in `text-warning`. Mobile keeps name, on hand and price; the rest scrolls. Items form shows on hand read-only with the note "Updated by stock movements".
+- **Onboarding interview (deferred, D8/D9):** the first run asks about the business and creates real records from the answers. Under two minutes of typing, every screen skippable, resumable from Settings, "Step X of 5" throughout. 1) What does your business do? — creates the company (name, ₹, time zone). 2) What do you buy and keep on the shelf? — item types with the right flags. 3) What do you assemble? — finished-good type with the recipe flag and a placeholder finished item. 4) Who do you sell to and buy from? — the first contact. 5) First item to sell — name, unit and selling price; HSN and GST left for the accountant. Done → dashboard with a setup checklist. Real copy only.
 
 ## Stack and rules
 
 - Next.js 16 App Router, React 19, Tailwind v4, shadcn/ui ^4.23.0 on `@base-ui/react` ^1.9.0, `lucide-react` ^1.75.0, `sonner` ^2.0.8, `zod` ^4.6.7.
 - Every control must name a real shadcn/ui component with its variant and size (Button, Input, Textarea, Select, Checkbox, Switch, Label, Form, Table, Card, Dialog, Sheet, DropdownMenu, Tabs, Badge, Separator, Sonner/Toast, Command, Alert, Skeleton, Breadcrumb, Sidebar). No custom control where a shadcn one exists. Where shadcn has none (e.g. a sortable data grid), say what you extend.
-- Tokens only: no hex/rgb/hsl, no `text-red-500`, no arbitrary spacing. Values from `docs/DESIGN.md` only.
+- Tokens only: no hex/rgb/hsl, no `text-red-500`, no arbitrary spacing. Values from the overhaul spec (O1) only.
 - Five checkable coder rules (restated in §6).
 - This document contains specs and file paths only. No code changes, no package installs by the Designer. Frontend installs missing shadcn components and `motion`.
 
@@ -85,7 +223,7 @@ Radius: `sm` 6 / `md` 8 / `lg` 12 / `xl` 16. Borders instead of shadows; three e
 
 ## 4. House wrappers to create once
 
-Path: `src/frontend/components/ui/moppo/` (kebab-case files, PascalCase exports). Prefix `Moppo`. No bespoke duplicates of shadcn components.
+Path: `src/frontend/components/moppo/` (kebab-case files, PascalCase exports). No bespoke duplicates of shadcn components.
 
 ### MoppoPage
 Page shell: centered content column, page padding `px-4` mobile / `px-24` desktop? DESIGN §6 shell says content `px-8 py-8`; until the shell is built, pages are standalone columns. `MoppoPage` wraps `PageHeader` + main area. Layout component, no shadcn primitive.
@@ -466,7 +604,7 @@ Frontend adds these to every screen (login, signup, contacts list, contact form,
 
 ## 7. Screen specs
 
-Common: every page is a server component doing `getSession()` → `redirect("/login")`; data entry routes are `requireSession()` (contacts, custom fields); item-setup routes are `requireRole(["OWNER","ADMIN"])`. The DESIGN §6 app shell is built (`src/frontend/components/ui/moppo/app-shell.tsx`): fixed 256 px sidebar with Work/Settings groups, 56 px top bar with account menu, and a right `Sheet` under 1024 px. Every page below renders inside it via `withShell`/the route layouts.
+Common: every page is a server component doing `getSession()` → `redirect("/login")`; data entry routes are `requireSession()` (contacts, custom fields); item-setup routes are `requireRole(["OWNER","ADMIN"])`. The DESIGN §6 app shell is built (`src/frontend/components/moppo/app-shell.tsx`): fixed 256 px sidebar with Work/Settings groups, 56 px top bar with account menu, and a right `Sheet` under 1024 px. Every page below renders inside it via the `src/app/(app)/layout.tsx` route group layout.
 
 Existing pattern: `useActionState` with server actions; result shape `{ ok: true, id? }` / `{ errors: string[] }`.
 

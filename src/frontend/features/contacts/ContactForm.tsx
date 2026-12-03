@@ -18,8 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/frontend/components/ui/select";
-import { CustomFieldInputs, type CustomFieldDef, type CustomValues } from "@/frontend/features/custom-fields/CustomFieldInputs";
-import { FormField } from "@/frontend/components/ui/moppo/form-field";
+import { CustomFieldInputs } from "@/frontend/features/custom-fields/CustomFieldInputs";
+import type { CustomFieldDef, CustomValues } from "@/frontend/features/custom-fields/defs";
+import { FormField } from "@/frontend/components/moppo/form-field";
 import { CONTACT_TYPE_LABELS } from "./labels";
 
 type Props = {

@@ -64,4 +64,8 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 
 ## 7. Next gate
 
-Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/DESIGN.md`). T01–T04 are done and verified in the browser; T05 (Items) is the active task. Nothing is built without the owner approving the change.
+Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T04 are done and verified in the browser; T05 (Items) is the active task. Nothing is built without the owner approving the change.
+
+## 8. Open items
+
+- B6: a STAFF user can still archive contacts and items through the server action while the UI hides the button. Deferred by the owner to the roles module (T12); the UI stays as is until then.

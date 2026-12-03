@@ -2,16 +2,7 @@
 
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
-
-export type CustomFieldDef = {
-  key: string;
-  label: string;
-  type: "TEXT" | "NUMBER" | "DATE" | "SELECT" | "BOOLEAN";
-  options: string[];
-  isRequired: boolean;
-};
-
-export type CustomValues = Record<string, string | boolean>;
+import type { CustomFieldDef, CustomValues } from "./defs";
 
 type Props = {
   fields: CustomFieldDef[];
