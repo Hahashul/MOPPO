@@ -38,25 +38,28 @@ export async function createSession(
 export const getSession = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  // Only a bad or expired token means "signed out". A database error must throw,
+  // or a connection blip shows "You are not signed in." and bounces to /login.
+  let payload;
   try {
-    const { payload } = await jwtVerify(token, key);
-    const { userId, companyId, authVersion } = payload as {
-      userId: string;
-      companyId: string;
-      authVersion: number;
-    };
-    // One round trip: Prisma 5 sends `include` as two sequential queries.
-    const [row] = await prisma.$queryRaw<(User & { role: Role })[]>`
-      SELECT u.*, m.role
-      FROM "Membership" m JOIN "User" u ON u.id = m."userId"
-      WHERE m."userId" = ${userId} AND m."companyId" = ${companyId}
-    `;
-    if (!row || !row.isActive || row.authVersion !== authVersion) return null;
-    const { role, ...user } = row;
-    return { userId, companyId, role, user };
+    ({ payload } = await jwtVerify(token, key));
   } catch {
     return null;
   }
+  const { userId, companyId, authVersion } = payload as {
+    userId: string;
+    companyId: string;
+    authVersion: number;
+  };
+  // One round trip: Prisma 5 sends `include` as two sequential queries.
+  const [row] = await prisma.$queryRaw<(User & { role: Role })[]>`
+    SELECT u.*, m.role
+    FROM "Membership" m JOIN "User" u ON u.id = m."userId"
+    WHERE m."userId" = ${userId} AND m."companyId" = ${companyId}
+  `;
+  if (!row || !row.isActive || row.authVersion !== authVersion) return null;
+  const { role, ...user } = row;
+  return { userId, companyId, role, user };
 });
 
 export async function destroySession() {
