@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
-import { listAllFields } from "@/backend/modules/custom-fields/service";
+import { getFieldSorts, listAllFields } from "@/backend/modules/custom-fields/service";
 import {
   CustomFieldsManager,
   type FieldRow,
@@ -11,7 +11,7 @@ export default async function CustomFieldsPage() {
   if (!session) redirect("/login");
   if (session.role === "STAFF") redirect("/dashboard");
 
-  const raw = await listAllFields(session.companyId);
+  const [raw, sorts] = await Promise.all([listAllFields(session.companyId), getFieldSorts(session.companyId)]);
 
   const fields: FieldRow[] = raw.map((f) => ({
     id: f.id,
@@ -25,5 +25,5 @@ export default async function CustomFieldsPage() {
     isActive: f.isActive,
   }));
 
-  return <CustomFieldsManager fields={fields} />;
+  return <CustomFieldsManager fields={fields} sorts={sorts} />;
 }

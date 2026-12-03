@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, GripVertical, ListPlus, Plus } from "lucide-react";
-import { cn } from "cn";
+import { Check, ListPlus, Plus } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import {
@@ -23,6 +22,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
+import { ListToolbar, NoMatches } from "@/frontend/components/moppo/list-filters";
+import { matchesSearch, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { RowMenu } from "@/frontend/components/moppo/row-menu";
@@ -31,8 +32,8 @@ import { useOptimisticList } from "@/frontend/features/settings/use-optimistic-l
 import {
   createFieldAction,
   deleteFieldAction,
-  reorderFieldsAction,
   setFieldActiveAction,
+  setFieldSortAction,
   updateFieldAction,
 } from "@/backend/modules/custom-fields/actions";
 import type { CustomFieldType } from "./defs";
@@ -89,7 +90,9 @@ function parseOptions(text: string) {
   return Array.from(seen);
 }
 
-export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
+type Sorts = Record<Entity, SortKey | null>;
+
+export function CustomFieldsManager({ fields, sorts }: { fields: FieldRow[]; sorts: Sorts }) {
   const { list, error, setError, pending, change, submit, remove } = useOptimisticList(fields);
   const [tab, setTab] = useState<Entity>("CONTACT");
   const [dialog, setDialog] = useState<{ open: boolean; field: FieldRow | null }>({
@@ -99,9 +102,14 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [deleting, setDeleting] = useState<FieldRow | null>(null);
   const [deletePending, setDeletePending] = useState(false);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overIndex, setOverIndex] = useState<number | null>(null);
-  const [announce, setAnnounce] = useState("");
+  const [search, setSearch] = useState("");
+  // The saved sort per tab; null shows "Custom order".
+  const [chosen, setChosen] = useState(sorts);
+  const [seenSorts, setSeenSorts] = useState(sorts);
+  if (seenSorts !== sorts) {
+    setSeenSorts(sorts);
+    setChosen(sorts);
+  }
 
   const addButton = (
     <Button onClick={() => openDialog(null)}>
@@ -109,7 +117,8 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
     </Button>
   );
 
-  const mine = list.filter((f) => f.entity === tab);
+  const mine = list.filter((f) => f.entity === tab && matchesSearch(f.label, search));
+  const hasFields = list.some((f) => f.entity === tab && f.isActive);
   const active = mine.filter((f) => f.isActive);
   const hidden = mine.filter((f) => !f.isActive);
 
@@ -170,43 +179,15 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
     setDeleting(null);
   }
 
-  // Insert the moved row before the row now at `toIndex`.
-  function reorderTo(fromIndex: number, toIndex: number) {
-    if (fromIndex === toIndex) return;
-    const ids = active.map((f) => f.id);
-    const [moved] = ids.splice(fromIndex, 1);
-    const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
-    ids.splice(insertAt, 0, moved);
-    change(
-      (prev) => {
-        const others = prev.filter((f) => !(f.entity === tab && f.isActive));
-        return [...ids.map((id) => prev.find((f) => f.id === id)!), ...others];
-      },
-      () => reorderFieldsAction(tab, ids)
-    );
-    const field = active.find((f) => f.id === moved);
-    setAnnounce(`Field ${field?.label ?? ""} moved to position ${insertAt + 1} of ${ids.length}`);
-  }
-
-  function handleDrop(e: React.DragEvent) {
-    e.preventDefault();
-    if (dragId !== null && overIndex !== null) {
-      const from = active.findIndex((f) => f.id === dragId);
-      if (from >= 0) reorderTo(from, overIndex);
-    }
-    setDragId(null);
-    setOverIndex(null);
-  }
-
-  function handleRowKeyDown(e: React.KeyboardEvent, index: number) {
-    if (!e.altKey) return;
-    if (e.key === "ArrowUp" && index > 0) {
-      e.preventDefault();
-      reorderTo(index, index - 1);
-    } else if (e.key === "ArrowDown" && index < active.length - 1) {
-      e.preventDefault();
-      reorderTo(index, index + 2);
-    }
+  // Rewrites the stored order; the contact and item forms follow it.
+  function chooseSort(sort: SortKey) {
+    const entity = tab;
+    setChosen((c) => ({ ...c, [entity]: sort }));
+    submit(async () => {
+      const res = await setFieldSortAction(entity, sort);
+      if ("error" in res) setChosen((c) => ({ ...c, [entity]: sorts[entity] }));
+      return res;
+    }, "Field order saved.");
   }
 
   const nameColumn: RecordColumn<FieldRow> = { key: "label", header: "Name", primary: true, cell: (f) => f.label };
@@ -215,31 +196,6 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
     { key: "required", header: "Required", cell: (f) => (f.isRequired ? <Check className="size-4" aria-label="Yes" /> : null) },
     { key: "showInList", header: "Shown in list", cell: (f) => (f.showInList ? <Check className="size-4" aria-label="Yes" /> : null) },
   ];
-  const gripColumn: RecordColumn<FieldRow> = {
-    key: "grip",
-    header: <span className="sr-only">Reorder</span>,
-    className: "relative z-10 w-8 pr-0 pl-2",
-    cell: (f) => (
-      <button
-        type="button"
-        draggable
-        aria-label={`Drag to reorder ${f.label}`}
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/plain", f.id);
-          e.dataTransfer.effectAllowed = "move";
-          setDragId(f.id);
-        }}
-        onDragEnd={() => {
-          setDragId(null);
-          setOverIndex(null);
-        }}
-        className="flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(hover:none)]:opacity-100"
-      >
-        <GripVertical className="size-4" />
-      </button>
-    ),
-  };
-
   function rowMenu(f: FieldRow) {
     return (
       <RowMenu
@@ -255,35 +211,18 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
     );
   }
 
-  function dragRowProps(f: FieldRow, i: number): React.HTMLAttributes<HTMLTableRowElement> {
-    const showLine = dragId !== null && overIndex === i && dragId !== f.id;
-    return {
-      onDragOver: (e) => {
-        if (!dragId) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setOverIndex(i);
-      },
-      onDrop: handleDrop,
-      onKeyDown: (e) => handleRowKeyDown(e, i),
-      className: cn(
-        dragId === f.id && "bg-muted opacity-90",
-        showLine && "[&>td]:shadow-[inset_0_1px_0_var(--color-primary)]"
-      ),
-    };
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Custom fields"
         caption="Add your own fields to contact and item forms. Hidden fields keep their saved data."
-        action={active.length > 0 ? addButton : undefined}
+        action={hasFields ? addButton : undefined}
       />
       <Tabs
         value={tab}
         onValueChange={(v) => {
           setTab(v as Entity);
+          setSearch("");
           setError(null);
         }}
       >
@@ -294,35 +233,41 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
             </TabsTrigger>
           ))}
         </TabsList>
+        <div className="mt-4">
+          <ListToolbar
+            search={search}
+            onSearch={setSearch}
+            searchLabel="Search fields"
+            sort={chosen[tab]}
+            onSort={chooseSort}
+            count={`${active.length} ${active.length === 1 ? "field" : "fields"}`}
+          />
+        </div>
         {ENTITIES.map((e) => (
-          <TabsContent key={e.value} value={e.value} className="mt-4 space-y-4">
+          <TabsContent key={e.value} value={e.value} className="space-y-4">
             {error && !dialog.open && <p className="text-xs text-destructive">{error}</p>}
             <RecordTable
-              columns={[gripColumn, nameColumn, typeColumn, ...flagColumns]}
+              columns={[nameColumn, typeColumn, ...flagColumns]}
               rows={active}
               getKey={(f) => f.id}
               onRowClick={openDialog}
               menu={rowMenu}
-              rowProps={dragRowProps}
               empty={
-                <EmptyState
-                  icon={ListPlus}
-                  title={`No custom fields for ${e.label.toLowerCase()} yet`}
-                  description="Add a field and it appears on every form."
-                  action={addButton}
-                />
+                search.trim() ? (
+                  <NoMatches search={search} onClear={() => setSearch("")} />
+                ) : (
+                  <EmptyState
+                    icon={ListPlus}
+                    title={`No custom fields for ${e.label.toLowerCase()} yet`}
+                    description="Add a field and it appears on every form."
+                    action={addButton}
+                  />
+                )
               }
             />
-            {active.length > 1 && (
-              <p className="text-xs text-muted-foreground/60 [@media(hover:none)]:hidden">Alt+↑/↓ to reorder</p>
-            )}
           </TabsContent>
         ))}
       </Tabs>
-
-      <p aria-live="polite" className="sr-only">
-        {announce}
-      </p>
 
       {hidden.length > 0 && (
         <Collapsible>

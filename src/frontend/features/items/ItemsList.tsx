@@ -4,7 +4,8 @@ import { setItemActiveAction } from "@/backend/modules/items/actions";
 import { Button } from "@/frontend/components/ui/button";
 import { RecordRowMenu } from "@/frontend/components/moppo/archive-button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
-import { ListFilters } from "@/frontend/components/moppo/list-filters";
+import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters";
+import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
@@ -32,11 +33,12 @@ type Props = {
   fields: CustomFieldDef[];
   kinds: { id: string; name: string }[];
   canArchive: boolean;
-  filters: { q: string; kind: string; status: string };
+  filters: { q: string; kind: string; status: string; sort: SortKey };
 };
 
 export function ItemsList({ items, total, page, pageCount, fields, kinds, canArchive, filters }: Props) {
-  const { q, kind, status } = filters;
+  const { q, kind, status, sort } = filters;
+  const params = { q, kind, status: status === "active" ? "" : status, sort: sort === DEFAULT_SORT ? "" : sort };
   const filtered = Boolean(q || kind || status !== "active");
   const addButton = (
     <Button nativeButton={false} render={<Link href="/items/new" />}>
@@ -74,6 +76,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canArc
             options: kinds.map((k) => ({ value: k.id, label: k.name })),
           }}
           status={status}
+          sort={sort}
           count={`${total} ${total === 1 ? "item" : "items"}`}
         />
         <RecordTable
@@ -93,7 +96,9 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canArc
             />
           )}
           empty={
-            filtered ? (
+            q ? (
+              <NoMatches search={q} href={listHref("/items", { ...params, q: "" })} />
+            ) : filtered ? (
               <EmptyState
                 icon={Package}
                 title="No items match these filters."
@@ -111,7 +116,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canArc
       </div>
       <ListPager
         basePath="/items"
-        params={{ q, kind, status: status === "active" ? "" : status }}
+        params={params}
         page={page}
         pageCount={pageCount}
       />

@@ -19,12 +19,14 @@ export default async function ItemSetupPage() {
     canSell: k.canSell,
     canBeInBom: k.canBeInBom,
     isActive: k.isActive,
+    createdAt: k.createdAt.toISOString(),
   }));
 
   const unitRows = units.map((u) => ({
     id: u.id,
     name: u.name,
     isActive: u.isActive,
+    createdAt: u.createdAt.toISOString(),
   }));
 
   return <ItemSetup kinds={kindRows} units={unitRows} />;

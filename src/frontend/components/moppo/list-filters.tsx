@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
@@ -13,8 +14,81 @@ import {
   SelectValue,
 } from "@/frontend/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
+import { DEFAULT_SORT, SORT_LABELS, SORTS, type SortKey } from "./list-sort";
 
 export type ListFilterOption = { value: string; label: string };
+
+type ToolbarProps = {
+  search: string;
+  onSearch: (value: string) => void;
+  searchLabel: string;
+  /** null: no sort chosen yet ("Custom order"). */
+  sort: SortKey | null;
+  onSort: (value: SortKey) => void;
+  /** e.g. "2 contacts" */
+  count: string;
+  /** Extra filters between the search box and the sort. */
+  children?: ReactNode;
+  /** Shown before the count, e.g. "Clear filters". */
+  clear?: ReactNode;
+};
+
+/** The toolbar above every list: search, filters, sort, count. */
+export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count, children, clear }: ToolbarProps) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="relative w-full sm:w-72">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
+          className="h-9 pl-9"
+        />
+      </div>
+      {children}
+      <Select value={sort} onValueChange={(v) => v && onSort(v as SortKey)}>
+        <SelectTrigger className="h-9 w-36" size="default" aria-label="Sort">
+          <SelectValue>{(v: string | null) => (v ? SORT_LABELS[v] : "Custom order")}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {SORTS.map((s) => (
+            <SelectItem key={s.value} value={s.value}>
+              {s.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className="ml-auto flex items-center gap-3">
+        {clear}
+        <span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+          {count}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The quiet row shown inside a table when a search finds nothing. */
+export function NoMatches({ search, href, onClear }: { search: string; href?: string; onClear?: () => void }) {
+  const link = "text-primary underline-offset-4 hover:underline";
+  return (
+    <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+      No matches for “{search.trim()}”.{" "}
+      {href ? (
+        <Link href={href} className={link}>
+          Clear search
+        </Link>
+      ) : (
+        <button type="button" onClick={onClear} className={link}>
+          Clear search
+        </button>
+      )}
+    </p>
+  );
+}
 
 type Props = {
   q: string;
@@ -28,7 +102,7 @@ type Props = {
     options: ListFilterOption[];
   };
   status: string;
-  /** e.g. "2 contacts" */
+  sort: SortKey;
   count: string;
 };
 
@@ -38,8 +112,8 @@ const STATUSES = [
   { value: "all", label: "All" },
 ];
 
-/** Search, one select filter and Active · Archived · All, all kept in the URL. */
-export function ListFilters({ q, searchLabel, filter, status, count }: Props) {
+/** ListToolbar for server-paged lists: search, one select, Active · Archived · All and sort, all kept in the URL. */
+export function ListFilters({ q, searchLabel, filter, status, sort, count }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [text, setText] = useState(q);
@@ -55,14 +129,16 @@ export function ListFilters({ q, searchLabel, filter, status, count }: Props) {
     }
   }
 
-  function go(next: { q?: string; filter?: string; status?: string }) {
+  function go(next: { q?: string; filter?: string; status?: string; sort?: SortKey }) {
     const params = new URLSearchParams();
     const nq = next.q ?? text;
     const nf = next.filter ?? filter?.value ?? "";
     const ns = next.status ?? status;
+    const nsort = next.sort ?? sort;
     if (nq) params.set("q", nq);
     if (filter && nf) params.set(filter.param, nf);
     if (ns !== "active") params.set("status", ns);
+    if (nsort !== DEFAULT_SORT) params.set("sort", nsort);
     const query = params.toString();
     setPushed(nq);
     router.replace(query ? `${pathname}?${query}` : pathname);
@@ -80,18 +156,28 @@ export function ListFilters({ q, searchLabel, filter, status, count }: Props) {
   const optionLabels = Object.fromEntries((filter?.options ?? []).map((o) => [o.value, o.label]));
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={searchLabel}
-          aria-label={searchLabel}
-          className="h-9 pl-9"
-        />
-      </div>
+    <ListToolbar
+      search={text}
+      onSearch={setText}
+      searchLabel={searchLabel}
+      sort={sort}
+      onSort={(s) => go({ sort: s })}
+      count={count}
+      clear={
+        filtered && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setText("");
+              go({ q: "", filter: "", status: "active" });
+            }}
+          >
+            Clear filters
+          </Button>
+        )
+      }
+    >
       {filter && (
         <Select value={filter.value || "all"} onValueChange={(v) => go({ filter: v === "all" ? "" : (v ?? "") })}>
           <SelectTrigger className="h-9 w-44" size="default" aria-label={filter.label}>
@@ -116,24 +202,6 @@ export function ListFilters({ q, searchLabel, filter, status, count }: Props) {
           ))}
         </TabsList>
       </Tabs>
-      <div className="ml-auto flex items-center gap-3">
-        {filtered && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setText("");
-              setPushed("");
-              router.replace(pathname);
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
-        <span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-          {count}
-        </span>
-      </div>
-    </div>
+    </ListToolbar>
   );
 }

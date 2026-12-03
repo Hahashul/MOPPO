@@ -4,7 +4,7 @@ Complete UI/UX specs for the Moppo frontend. Frontend builds each screen from th
 
 ## Overhaul spec (Dec 2026)
 
-**Supersedes** every conflicting value below: §10.1 max widths (800/900/1000/1280), §10.2 blue-led colours, §10.5 auth split panel, §11.1 card rows, and DESIGN.md "content `px-8`" only where it conflicts. Drag-to-reorder, password standard (§10.5.5) and motion table (§11.2) stay.
+**Supersedes** every conflicting value below: §10.1 max widths (800/900/1000/1280), §10.2 blue-led colours, §10.5 auth split panel, §11.1 card rows, and DESIGN.md "content `px-8`" only where it conflicts. Password standard (§10.5.5) and motion table (§11.2) stay. Drag-to-reorder (§11.1) is removed: custom fields follow the sort chosen in O4.
 
 ### O1. Tokens (`src/app/globals.css`)
 
@@ -51,12 +51,19 @@ Used by contacts, items, custom fields, item types, units.
 - Booleans: `Check` 16 `text-foreground` or `—` muted. No Yes/No badges.
 - Category values (contact type, field type, item type): plain text, no badge. Status shown only when the filter is "All": "Archived" in muted text.
 - Last column 48px: `DropdownMenu` on a `ghost` `icon-sm` `MoreHorizontal` trigger (`opacity-60`, 100 on row hover/focus). Items: Edit, Archive/Restore, separator, Delete (`destructive`, only where delete is allowed). Replaces Edit/Archive/trash buttons.
-- Custom fields: optional leading 32px grip column (§11.1 drag rules), then Name, Type, Required, Shown in list. No empty gap before the name.
+- Custom fields: Name, Type, Required, Shown in list. No grip column and no drag-to-reorder.
 - Mobile <768: table scrolls horizontally; first column sticky.
 
 ### O4. Filters
 
 Toolbar above table, `flex flex-wrap items-center gap-3 mb-4`: search `Input` `w-full sm:w-72` with `Search` icon; type `Select` `w-44` (options "All types", "Customer", "Supplier"…); status `Tabs` "Active · Archived · All". Right end: count as muted text ("2 contacts"); "Clear filters" `ghost` `sm` when any filter is set. All option labels sentence case.
+
+Every list (contacts, items, custom fields, item types, units) has the same toolbar (`ListToolbar`): search, then the list's own filters, then a sort `Select` `w-36` with "Name A–Z" (default), "Name Z–A", "Newest", "Oldest"; name sorting ignores case.
+
+- Contacts, items: search, type and status as above; sort in the URL as `sort` (left out for Name A–Z) and sent to `listContacts`/`listItems`.
+- Item types, units: search by name and sort in the browser; the lists are small and fully loaded. Archived rows follow the same search and sort.
+- Custom fields: search by name in the browser, per tab. Choosing a sort calls `setFieldSortAction(entity, sort)`, which saves it and rewrites the stored order; contact and item forms show fields in that order. Until a sort is chosen the select shows "Custom order".
+- Empty search result: a quiet line inside the table wrapper, "No matches for “x”." with a "Clear search" link.
 
 ### O5. View page (`/contacts/[id]`, `/items/[id]`)
 
@@ -110,7 +117,7 @@ Calm, fast, business-like. One accent used sparingly on neutral paper, like a go
 ### Code layout
 
 - `src/frontend/components/ui/` — shadcn primitives only, PascalCase exports, only the ones in use.
-- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table` (pass 5), `list-filters`, `list-pager`, `confirm-dialog`, `page-header`, `empty-state`, `form-field`, `password-input`. Kebab-case files.
+- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table`, `row-menu`, `list-filters` (`ListToolbar`, `ListFilters`, `NoMatches`), `list-sort` (sort keys and helpers, no JSX), `list-pager`, `confirm-dialog`, `archive-button`, `page-header`, `empty-state`, `form-field`, `form-layout`, `detail-list`, `record-name`, `password-input`. Kebab-case files.
 - `src/frontend/features/<feature>/` — screens and feature components, named by feature. Shared settings pieces (`use-optimistic-list`, `EntityDialog`) live in `features/settings/`.
 - Variants: size `{xs, sm, default, lg}`, variant `{default, outline, ghost, secondary, destructive, link}`. No bespoke duplicates of shadcn components, no new colours, no arbitrary spacing.
 
@@ -120,7 +127,6 @@ CSS transitions and `tw-animate-css` only; the `motion` package was removed in t
 
 | Element | Trigger | Animation | Duration / easing | Reduced motion |
 |---|---|---|---|---|
-| List reorder | drag / Alt+↑↓ | row moves at once; 1px primary drop line while dragging | none | instant |
 | Dialog | open | overlay 0→0.5; panel 0.97→1 + fade | 180ms ease-out | instant |
 | Sheet | open | slide x 100%→0 + fade | 200ms ease-out | instant |
 | Row hover | pointer | bg tint to muted | 120ms ease-out | none |
@@ -873,6 +879,8 @@ Count: 47 OPEN items. Owner-only: OPEN-6, OPEN-14 (2 items — OPEN-31 resolved)
 ## 11. Interaction and Motion — Concrete, Buildable Spec
 
 ### 11.1 /settings/custom-fields — Drag-to-Reorder Field List
+
+**Removed (Dec 2026).** Custom fields are ordered by the sort chosen on the screen (Overhaul spec O4). Kept below for history only.
 
 **Drag affordance:**
 - Each field row has a **grip handle** (`GripVertical` from `lucide-react`, size 16) at the far left, `pl-3`. Visible on row hover (`opacity-0 → opacity-100` 120 ms ease-out) and on keyboard focus (`focus-within`), hidden by default. On touch devices (`@media (hover: none)`), the grip is **always visible** (`opacity-100`).

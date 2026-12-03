@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
@@ -18,7 +18,6 @@ export type RecordColumn<T> = {
   align?: "left" | "right";
   /** The column that names the record: 500 weight, sticky on mobile, opens the row. */
   primary?: boolean;
-  className?: string;
 };
 
 type Props<T> = {
@@ -31,13 +30,12 @@ type Props<T> = {
   onRowClick?: (row: T) => void;
   /** Last 48px column: the ⋯ row menu. */
   menu?: (row: T) => ReactNode;
-  rowProps?: (row: T, index: number) => HTMLAttributes<HTMLTableRowElement>;
   /** Shown inside the wrapper instead of the table when there are no rows. */
   empty?: ReactNode;
 };
 
 /** The one list pattern: contacts, items, custom fields, item types, units. */
-export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, menu, rowProps, empty }: Props<T>) {
+export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, menu, empty }: Props<T>) {
   return (
     <div className="overflow-x-auto rounded-lg border bg-card">
       {rows.length === 0 && empty ? (
@@ -52,8 +50,7 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                   className={cn(
                     "h-10 px-4 text-label font-medium text-muted-foreground",
                     c.align === "right" && "text-right",
-                    c.primary && "sticky left-0 z-20 bg-card md:static",
-                    c.className
+                    c.primary && "sticky left-0 z-20 bg-card md:static"
                   )}
                 >
                   {c.header}
@@ -67,14 +64,10 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row, i) => (
+            {rows.map((row) => (
               <TableRow
                 key={getKey(row)}
-                {...rowProps?.(row, i)}
-                className={cn(
-                  "group/row relative h-12 border-b duration-120 hover:bg-muted focus-within:bg-muted",
-                  rowProps?.(row, i).className
-                )}
+                className="group/row relative h-12 border-b duration-120 hover:bg-muted focus-within:bg-muted"
               >
                 {columns.map((c) => {
                   const content = c.cell(row);
@@ -93,8 +86,7 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                         c.align === "right" && "text-right tabular-nums",
                         c.primary
                           ? "sticky left-0 z-10 bg-card font-medium text-foreground group-hover/row:bg-muted group-focus-within/row:bg-muted md:static md:bg-transparent"
-                          : "text-foreground",
-                        c.className
+                          : "text-foreground"
                       )}
                     >
                       {c.primary && rowHref ? (

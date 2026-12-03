@@ -14,6 +14,8 @@ import { Switch } from "@/frontend/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
+import { ListToolbar, NoMatches } from "@/frontend/components/moppo/list-filters";
+import { DEFAULT_SORT, matchesSearch, sortRows, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { RowMenu } from "@/frontend/components/moppo/row-menu";
@@ -38,9 +40,10 @@ type KindRow = {
   canSell: boolean;
   canBeInBom: boolean;
   isActive: boolean;
+  createdAt: string;
 };
 
-type UnitRow = { id: string; name: string; isActive: boolean };
+type UnitRow = { id: string; name: string; isActive: boolean; createdAt: string };
 
 type Tab = "KIND" | "UNIT";
 type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom">;
@@ -69,6 +72,8 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
   const kinds = useOptimisticList(kindRows);
   const units = useOptimisticList(unitRows);
   const [tab, setTab] = useState<Tab>("KIND");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>(DEFAULT_SORT);
   const [dialog, setDialog] = useState<{ open: boolean; tab: Tab; id: string | null }>({
     open: false,
     tab: "KIND",
@@ -159,11 +164,15 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
   const kindMenu = (k: KindRow) => menu("KIND", k, () => openKind(k), () => toggleKind(k.id, !k.isActive));
   const unitMenu = (u: UnitRow) => menu("UNIT", u, () => openUnit(u), () => toggleUnit(u.id, !u.isActive));
 
-  const activeKinds = kinds.list.filter((k) => k.isActive);
-  const archivedKinds = kinds.list.filter((k) => !k.isActive);
-  const activeUnits = units.list.filter((u) => u.isActive);
-  const archivedUnits = units.list.filter((u) => !u.isActive);
-  const tabRows = tab === "KIND" ? activeKinds : activeUnits;
+  const shownKinds = sortRows(kinds.list.filter((k) => matchesSearch(k.name, search)), sort);
+  const shownUnits = sortRows(units.list.filter((u) => matchesSearch(u.name, search)), sort);
+  const activeKinds = shownKinds.filter((k) => k.isActive);
+  const archivedKinds = shownKinds.filter((k) => !k.isActive);
+  const activeUnits = shownUnits.filter((u) => u.isActive);
+  const archivedUnits = shownUnits.filter((u) => !u.isActive);
+  const hasRows = (tab === "KIND" ? kinds : units).list.some((r) => r.isActive);
+  const tabCount = tab === "KIND" ? activeKinds.length : activeUnits.length;
+  const noMatches = search.trim() ? <NoMatches search={search} onClear={() => setSearch("")} /> : null;
 
   const addButton = (
     <Button onClick={() => (tab === "KIND" ? openKind(null) : openUnit(null))}>
@@ -176,14 +185,30 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
       <PageHeader
         title="Item types and units"
         caption="Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them. Renaming a unit updates every item that uses it."
-        action={tabRows.length > 0 ? addButton : undefined}
+        action={hasRows ? addButton : undefined}
       />
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          setTab(v as Tab);
+          setSearch("");
+        }}
+      >
         <TabsList>
           <TabsTrigger value="KIND">Item types</TabsTrigger>
           <TabsTrigger value="UNIT">Units</TabsTrigger>
         </TabsList>
-        <TabsContent value="KIND" className="mt-4 space-y-4">
+        <div className="mt-4">
+          <ListToolbar
+            search={search}
+            onSearch={setSearch}
+            searchLabel={tab === "KIND" ? "Search item types" : "Search units"}
+            sort={sort}
+            onSort={setSort}
+            count={tab === "KIND" ? `${tabCount} ${tabCount === 1 ? "type" : "types"}` : `${tabCount} ${tabCount === 1 ? "unit" : "units"}`}
+          />
+        </div>
+        <TabsContent value="KIND" className="space-y-4">
           {kinds.error && !dialog.open && <p className="text-xs text-destructive">{kinds.error}</p>}
           <RecordTable
             columns={kindColumns}
@@ -191,7 +216,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
             getKey={(k) => k.id}
             onRowClick={openKind}
             menu={kindMenu}
-            empty={<EmptyState icon={Shapes} title="No item types yet" description="Add your first item type." action={addButton} />}
+            empty={noMatches ?? <EmptyState icon={Shapes} title="No item types yet" description="Add your first item type." action={addButton} />}
           />
           {archivedKinds.length > 0 && (
             <Collapsible>
@@ -204,7 +229,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
             </Collapsible>
           )}
         </TabsContent>
-        <TabsContent value="UNIT" className="mt-4 space-y-4">
+        <TabsContent value="UNIT" className="space-y-4">
           {units.error && !dialog.open && <p className="text-xs text-destructive">{units.error}</p>}
           <RecordTable
             columns={[nameColumn]}
@@ -212,7 +237,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
             getKey={(u) => u.id}
             onRowClick={openUnit}
             menu={unitMenu}
-            empty={<EmptyState icon={Ruler} title="No units yet" description="Add your first unit." action={addButton} />}
+            empty={noMatches ?? <EmptyState icon={Ruler} title="No units yet" description="Add your first unit." action={addButton} />}
           />
           {archivedUnits.length > 0 && (
             <Collapsible>

@@ -4,7 +4,8 @@ import { setContactActiveAction } from "@/backend/modules/contacts/actions";
 import { Button } from "@/frontend/components/ui/button";
 import { RecordRowMenu } from "@/frontend/components/moppo/archive-button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
-import { ListFilters } from "@/frontend/components/moppo/list-filters";
+import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters";
+import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
@@ -29,11 +30,12 @@ type Props = {
   pageCount: number;
   fields: CustomFieldDef[];
   canArchive: boolean;
-  filters: { q: string; type: string; status: string };
+  filters: { q: string; type: string; status: string; sort: SortKey };
 };
 
 export function ContactsList({ contacts, total, page, pageCount, fields, canArchive, filters }: Props) {
-  const { q, type, status } = filters;
+  const { q, type, status, sort } = filters;
+  const params = { q, type, status: status === "active" ? "" : status, sort: sort === DEFAULT_SORT ? "" : sort };
   const filtered = Boolean(q || type || status !== "active");
   const addButton = (
     <Button nativeButton={false} render={<Link href="/contacts/new" />}>
@@ -81,6 +83,7 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canArch
             ],
           }}
           status={status}
+          sort={sort}
           count={`${total} ${total === 1 ? "contact" : "contacts"}`}
         />
         <RecordTable
@@ -100,7 +103,9 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canArch
             />
           )}
           empty={
-            filtered ? (
+            q ? (
+              <NoMatches search={q} href={listHref("/contacts", { ...params, q: "" })} />
+            ) : filtered ? (
               <EmptyState
                 icon={Users}
                 title="No contacts match these filters."
@@ -123,7 +128,7 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canArch
       </div>
       <ListPager
         basePath="/contacts"
-        params={{ q, type, status: status === "active" ? "" : status }}
+        params={params}
         page={page}
         pageCount={pageCount}
       />
