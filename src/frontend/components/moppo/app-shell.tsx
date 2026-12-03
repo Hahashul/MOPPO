@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef } from "react";
 import {
   Sidebar,
   SidebarProvider,
@@ -19,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/frontend/components/ui/dropdown-menu";
 import {
@@ -36,70 +38,33 @@ import {
   Avatar,
   AvatarFallback,
 } from "@/frontend/components/ui/avatar";
-import {
-  LayoutDashboardIcon,
-  UsersIcon,
-  PackageIcon,
-  WarehouseIcon,
-  ShoppingCartIcon,
-  FactoryIcon,
-  TruckIcon,
-  CreditCardIcon,
-  BarChartIcon,
-  Building2Icon,
-  SettingsIcon,
-  UserIcon,
-  ChevronDownIcon,
-} from "lucide-react";
+import { ChevronDownIcon, LogOutIcon, SettingsIcon, UserIcon } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
 import { RecordNameProvider, useRecordName } from "@/frontend/components/moppo/record-name";
+import { SETTINGS_NAV, WORK_NAV, type NavLink } from "@/frontend/components/moppo/nav";
 
-const navigation = [
-  {
-    group: "Work",
-    items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
-      { href: "/contacts", label: "Contacts", icon: UsersIcon },
-      { href: "/items", label: "Items", icon: PackageIcon },
-      { href: "/stock", label: "Stock", icon: WarehouseIcon, disabled: true },
-      { href: "/purchases", label: "Purchases", icon: ShoppingCartIcon, disabled: true },
-      { href: "/production", label: "Production", icon: FactoryIcon, disabled: true },
-      { href: "/sales", label: "Sales", icon: CreditCardIcon, disabled: true },
-      { href: "/payments", label: "Payments", icon: TruckIcon, disabled: true },
-      { href: "/reports", label: "Reports", icon: BarChartIcon, disabled: true },
-    ],
-  },
-  {
-    group: "Settings",
-    items: [
-      { href: "/settings/company", label: "Company", icon: Building2Icon, disabled: true },
-      { href: "/settings/custom-fields", label: "Custom fields", icon: SettingsIcon },
-      { href: "/settings/item-setup", label: "Item types and units", icon: PackageIcon },
-      { href: "/settings/customer-groups", label: "Customer groups & pricing", icon: UsersIcon, disabled: true },
-      { href: "/settings/team", label: "Team & roles", icon: UsersIcon, disabled: true },
-      { href: "/settings/tax", label: "Tax", icon: CreditCardIcon, disabled: true },
-    ],
-  },
+const NAVIGATION = [
+  { group: "Work", items: WORK_NAV },
+  { group: "Settings", items: SETTINGS_NAV },
 ];
 
-const NAV_ITEM =
-  "gap-3 [&_svg]:size-[18px] data-active:bg-muted data-active:text-foreground data-active:[&_svg]:text-primary " +
+// Full width: 18px icons. Icon rail (collapsed): 20px icons in a 44px button.
+const NAV_BUTTON =
+  "gap-3 [&_svg]:size-[18px] group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&_svg]:size-5";
+const NAV_ACTIVE =
+  "data-active:bg-muted data-active:text-foreground data-active:[&_svg]:text-primary " +
   "data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-primary";
+const NAV_LABEL = "group-data-[collapsible=icon]:hidden";
 
-function NavItem({ href, label, icon: Icon, disabled = false }: {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  disabled?: boolean;
-}) {
+function NavItem({ href, label, icon: Icon, disabled = false }: NavLink) {
   const { setOpenMobile } = useSidebar();
   const pathname = usePathname();
   if (disabled) {
     return (
       <SidebarMenuItem>
-        <SidebarMenuButton disabled className="gap-3 text-muted-foreground [&_svg]:size-[18px]">
+        <SidebarMenuButton disabled className={`${NAV_BUTTON} text-muted-foreground`}>
           <Icon />
-          {label}
+          <span className={NAV_LABEL}>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
@@ -109,13 +74,14 @@ function NavItem({ href, label, icon: Icon, disabled = false }: {
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={pathname === href || pathname.startsWith(`${href}/`)}
+        tooltip={label}
         render={
-          <Link href={href} onClick={() => setOpenMobile(false)}>
+          <Link href={href} aria-label={label} onClick={() => setOpenMobile(false)}>
             <Icon />
-            {label}
+            <span className={NAV_LABEL}>{label}</span>
           </Link>
         }
-        className={NAV_ITEM}
+        className={`${NAV_BUTTON} ${NAV_ACTIVE}`}
       />
     </SidebarMenuItem>
   );
@@ -123,33 +89,28 @@ function NavItem({ href, label, icon: Icon, disabled = false }: {
 
 export function AppSidebar() {
   return (
-      <Sidebar className="h-screen border-r border-sidebar-border bg-sidebar">
-        <SidebarContent className="flex flex-col h-full">
-          <div className="flex h-14 items-center px-4 border-b border-sidebar-border">
-            <span className="text-lg font-semibold text-sidebar-foreground">Moppo</span>
-          </div>
-          <div className="flex-1 overflow-y-auto p-2">
-            {navigation.map((section) => (
-              <SidebarGroup key={section.group}>
-                <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground">
-                  {section.group}
-                </SidebarGroupLabel>
-                <SidebarMenu>
-                  {section.items.map((item) => (
-                    <NavItem
-                      key={item.href}
-                      href={item.href}
-                      label={item.label}
-                      icon={item.icon}
-                      disabled={item.disabled}
-                    />
-                  ))}
-                </SidebarMenu>
-              </SidebarGroup>
-            ))}
-          </div>
-        </SidebarContent>
-      </Sidebar>
+    <Sidebar collapsible="icon" className="h-screen border-r border-sidebar-border bg-sidebar">
+      <SidebarContent className="flex h-full flex-col">
+        <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <span className="text-lg font-semibold text-sidebar-foreground group-data-[collapsible=icon]:hidden">Moppo</span>
+          <span aria-hidden="true" className="hidden text-lg font-semibold text-sidebar-foreground group-data-[collapsible=icon]:inline">
+            M
+          </span>
+        </div>
+        <div className="flex-1 overflow-y-auto p-2 group-data-[collapsible=icon]:px-0">
+          {NAVIGATION.map((section) => (
+            <SidebarGroup key={section.group}>
+              <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground">{section.group}</SidebarGroupLabel>
+              <SidebarMenu className="group-data-[collapsible=icon]:items-center">
+                {section.items.map((item) => (
+                  <NavItem key={item.href} {...item} />
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
+          ))}
+        </div>
+      </SidebarContent>
+    </Sidebar>
   );
 }
 
@@ -160,11 +121,12 @@ const SEGMENT_LABELS: Record<string, string> = {
   settings: "Settings",
   "custom-fields": "Custom fields",
   "item-setup": "Item types and units",
+  profile: "Profile",
   edit: "Edit",
 };
 
 // Segments with no page of their own are shown as plain text.
-const NO_PAGE = new Set(["settings", "edit"]);
+const NO_PAGE = new Set(["edit"]);
 
 function computeBreadcrumbs(pathname: string, recordName: string | null) {
   const segments = pathname.split("/").filter(Boolean);
@@ -192,6 +154,7 @@ interface TopBarProps {
 
 export function TopBar({ user }: TopBarProps) {
   const pathname = usePathname();
+  const logoutForm = useRef<HTMLFormElement>(null);
   const breadcrumbItems = computeBreadcrumbs(pathname, useRecordName());
   
   return (
@@ -232,20 +195,23 @@ export function TopBar({ user }: TopBarProps) {
             }
           />
           <DropdownMenuContent align="end" className="w-56">
-            <div className="px-4 py-2 border-b border-border">
+            <div className="mb-1 border-b border-border px-1.5 pt-1 pb-2">
               <p className="text-sm font-medium">{user.name}</p>
-              <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+              <p className="truncate text-xs text-muted-foreground">{user.email}</p>
             </div>
-            <DropdownMenuItem
-              render={<form action={logoutAction} className="w-full" />}
-              className="text-destructive focus:text-destructive"
-            >
-              <button type="submit" className="w-full justify-start text-left text-destructive focus:text-destructive">
-                Sign out
-              </button>
+            <DropdownMenuItem render={<Link href="/profile" />}>
+              <UserIcon /> Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/settings" />}>
+              <SettingsIcon /> Settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => logoutForm.current?.requestSubmit()}>
+              <LogOutIcon /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <form ref={logoutForm} action={logoutAction} hidden />
       </div>
     </header>
   );
@@ -256,7 +222,7 @@ export function AppShell({ children, user }: {
   user: { name: string; email: string };
 }) {
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}>
       <RecordNameProvider>
         <AppSidebar />
         <SidebarInset>
