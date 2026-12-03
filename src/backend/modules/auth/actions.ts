@@ -36,35 +36,29 @@ export async function signupAction(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { name, email, password, companyName } = parsed.data;
-
-  // The password hash is computed on both paths (existing email or not), so the
-  // response time does not reveal whether the email is already registered.
-  // It runs alongside the lookup, so a real signup is not slowed down.
-  const [exists, passwordHash] = await Promise.all([
-    prisma.user.findUnique({ where: { email } }),
-    bcrypt.hash(password, 12),
-  ]);
-  if (exists) return { error: SIGNUP_ERROR };
+  const passwordHash = await bcrypt.hash(password, 12);
 
   let created;
   try {
+    // No email lookup first: the user row goes in after the company setup, so a
+    // taken email fails only after the same work as a real signup, and the
+    // response time does not reveal whether the email is registered.
     created = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { name, email, passwordHash } });
       const company = await tx.company.create({ data: { name: companyName } });
-      await tx.membership.create({
-        data: { userId: user.id, companyId: company.id, role: "OWNER" },
-      });
       await tx.warehouse.create({
         data: { companyId: company.id, name: "Main Store", isDefault: true },
       });
       // Starting item types and units, so Settings is usable on day one.
       await seedItemSetup(tx, company.id);
+      const user = await tx.user.create({ data: { name, email, passwordHash } });
+      await tx.membership.create({
+        data: { userId: user.id, companyId: company.id, role: "OWNER" },
+      });
       return { user, company };
     });
   } catch (e) {
-    // Two signups with the same email at once: the unique index catches the
-    // loser (P2002), which gets the same message. Anything else is logged here
-    // and shown as the same neutral message.
+    // A taken email fails on the unique index (P2002), rolls everything back and
+    // gets the neutral message. Anything else is logged here and shown the same.
     if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) {
       console.error("signup failed:", e);
     }
