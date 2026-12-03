@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { atMostDecimals } from "@/backend/lib/numbers";
 
 export type ContactFormValues = {
   type: "CUSTOMER" | "SUPPLIER" | "BOTH";
@@ -37,6 +38,7 @@ export const contactSchema = z.object({
     .number()
     .min(0, "Credit limit cannot be negative")
     .max(100000000000, "Credit limit is too large")
+    .refine(atMostDecimals(2), "Credit limit can have at most 2 decimals")
     .default(0),
   addressLine: z.string().trim().max(200, "Address is too long").default(""),
   city: z.string().trim().max(80).default(""),

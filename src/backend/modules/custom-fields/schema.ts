@@ -36,5 +36,14 @@ export const updateFieldSchema = z.object({
   showInList: z.boolean(),
 });
 
+// The full new order of one entity's fields, top to bottom.
+export const reorderSchema = z.object({
+  entity: entitySchema,
+  orderedIds: z
+    .array(z.string().trim().min(1, "Invalid field").max(40, "Invalid field"))
+    .max(200, "Too many fields")
+    .refine((ids) => new Set(ids).size === ids.length, "A field is listed twice"),
+});
+
 export type CreateFieldInput = z.input<typeof createFieldSchema>;
 export type UpdateFieldInput = z.input<typeof updateFieldSchema>;

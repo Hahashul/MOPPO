@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/backend/auth/permissions";
 import { friendlyError } from "@/backend/lib/errors";
-import { entitySchema } from "./schema";
 import type { CreateFieldInput, UpdateFieldInput } from "./schema";
 import {
   createField,
@@ -82,7 +81,7 @@ export async function reorderFieldsAction(
 ): Promise<FieldResult> {
   try {
     const s = await requireRole(["OWNER", "ADMIN"]);
-    await reorderFields(s.companyId, entitySchema.parse(entity), orderedIds);
+    await reorderFields(s.companyId, entity, orderedIds, s.userId);
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {

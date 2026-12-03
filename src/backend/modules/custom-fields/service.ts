@@ -3,6 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import { db, prisma } from "@/backend/database/db";
 import {
   createFieldSchema,
+  reorderSchema,
   updateFieldSchema,
   type CreateFieldInput,
   type UpdateFieldInput,
@@ -198,24 +199,57 @@ export async function deleteField(companyId: string, id: string, userId: string)
   });
 }
 
-// One database call, scoped to this company and entity.
+/**
+ * Saves a new top-to-bottom order for one entity's fields. Every id must be a
+ * field of this company and entity. Only fields whose position changed are
+ * written, in one update, with one audit row each; an unchanged order writes
+ * nothing.
+ */
 export async function reorderFields(
   companyId: string,
-  entity: CustomFieldEntity,
-  orderedIds: string[]
+  entityInput: string,
+  orderedIdsInput: string[],
+  userId: string
 ) {
+  const { entity, orderedIds } = reorderSchema.parse({
+    entity: entityInput,
+    orderedIds: orderedIdsInput,
+  });
   if (orderedIds.length === 0) return;
-  const rows = Prisma.join(
-    orderedIds.map((id, i) => Prisma.sql`(${id}::text, ${i}::int)`)
-  );
-  await prisma.$executeRaw`
-    UPDATE "CustomFieldDefinition" AS f
-    SET "sortOrder" = v.pos
-    FROM (VALUES ${rows}) AS v(id, pos)
-    WHERE f.id = v.id
-      AND f."companyId" = ${companyId}
-      AND f.entity = ${entity}::"CustomFieldEntity"
-  `;
+
+  await prisma.$transaction(async (tx) => {
+    const fields = await tx.customFieldDefinition.findMany({
+      where: { companyId, entity, id: { in: orderedIds } },
+      select: { id: true, label: true, sortOrder: true },
+    });
+    if (fields.length !== orderedIds.length) throw new Error("Field not found.");
+
+    const byId = new Map(fields.map((f) => [f.id, f]));
+    const moved = orderedIds.flatMap((id, pos) => {
+      const f = byId.get(id)!;
+      return f.sortOrder === pos ? [] : [{ f, pos }];
+    });
+    if (moved.length === 0) return;
+
+    const rows = Prisma.join(
+      moved.map(({ f, pos }) => Prisma.sql`(${f.id}::text, ${pos}::int)`)
+    );
+    await tx.$executeRaw`
+      UPDATE "CustomFieldDefinition" AS f
+      SET "sortOrder" = v.pos
+      FROM (VALUES ${rows}) AS v(id, pos)
+      WHERE f.id = v.id
+        AND f."companyId" = ${companyId}
+        AND f.entity = ${entity}::"CustomFieldEntity"
+    `;
+    for (const { f, pos } of moved) {
+      await writeAudit(tx, {
+        companyId, userId, entity: "CustomFieldDefinition", entityId: f.id, action: "UPDATE",
+        oldValue: { label: f.label, sortOrder: f.sortOrder },
+        newValue: { label: f.label, sortOrder: pos },
+      });
+    }
+  });
 }
 
 export type CustomValues = Record<string, string | number | boolean | null>;
@@ -262,8 +296,15 @@ export async function validateCustomValues(
       if (!Number.isFinite(n)) errors.push(`${f.label} must be a number.`);
       else values[f.key] = n;
     } else if (f.type === "DATE") {
+      // A real calendar day only: "2026-02-31" parses (it rolls over to March),
+      // so the parsed date must print back as the same text.
       const s = String(raw);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) {
+      const day = new Date(`${s}T00:00:00Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(s) ||
+        Number.isNaN(day.getTime()) ||
+        day.toISOString().slice(0, 10) !== s
+      ) {
         errors.push(`${f.label} must be a valid date.`);
       } else values[f.key] = s;
     } else if (f.type === "SELECT") {

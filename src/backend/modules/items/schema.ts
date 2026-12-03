@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { atMostDecimals } from "@/backend/lib/numbers";
 
 // What the form submits: every field arrives as a string from an input.
 export type ItemFormValues = {
@@ -14,8 +15,6 @@ export type ItemFormValues = {
 };
 
 export type ItemResult = { ok: true; id: string } | { errors: string[] };
-
-const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-9;
 
 export const itemSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120, "Name is too long"),
@@ -34,12 +33,13 @@ export const itemSchema = z.object({
     .number({ message: "Enter a valid tax rate" })
     .min(0, "Tax rate cannot be negative")
     .max(100, "Tax rate cannot be more than 100")
-    .refine(twoDecimals, "Tax rate can have at most 2 decimals")
+    .refine(atMostDecimals(2), "Tax rate can have at most 2 decimals")
     .default(0),
   salePrice: z.coerce
     .number({ message: "Enter a valid sale price" })
     .min(0, "Sale price cannot be negative")
     .max(100000000000, "Sale price is too large")
+    .refine(atMostDecimals(2), "Sale price can have at most 2 decimals")
     .default(0),
   costPrice: z.coerce
     .number({ message: "Enter a valid cost price" })

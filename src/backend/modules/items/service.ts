@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
+import { isActiveWhere } from "@/backend/lib/filters";
+import { sameJson } from "@/backend/lib/json";
 import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
 
@@ -9,14 +11,12 @@ export const PAGE_SIZE = 25;
 export type ItemFilters = {
   q?: string;
   kindId?: string;
-  status?: string; // "active" | "archived"
+  status?: string; // "active" (default) | "archived" | "all"
   page?: number;
 };
 
 export async function listItems(companyId: string, f: ItemFilters) {
-  const where: Prisma.ItemWhereInput = {
-    isActive: f.status !== "archived",
-  };
+  const where: Prisma.ItemWhereInput = isActiveWhere(f.status);
 
   const q = f.q?.trim();
   if (q) {
@@ -32,33 +32,14 @@ export async function listItems(companyId: string, f: ItemFilters) {
   const page = Math.max(1, Math.floor(f.page ?? 1));
   const client = db(companyId);
 
-  // The list shows the type name, never the custom field values.
+  // Each row carries its type name and its custom field values.
   const [items, total] = await Promise.all([
     client.item.findMany({
       where,
       orderBy: { name: "asc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: {
-        id: true,
-        companyId: true,
-        kindId: true,
-        sku: true,
-        name: true,
-        unitId: true,
-        unit: true,
-        category: true,
-        hsn: true,
-        taxRate: true,
-        salePrice: true,
-        costPrice: true,
-        reorderLevel: true,
-        trackBatch: true,
-        isActive: true,
-        createdAt: true,
-        updatedAt: true,
-        kind: { select: { id: true, name: true } },
-      },
+      include: { kind: { select: { id: true, name: true } } },
     }),
     client.item.count({ where }),
   ]);
@@ -134,24 +115,6 @@ function snapshot(item: SnapshotRow) {
   };
 }
 
-// Key order must not decide whether an update changed anything.
-function sortedJson(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortedJson);
-  if (v && typeof v === "object") {
-    const obj = v as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(obj)
-        .sort()
-        .map((k) => [k, sortedJson(obj[k])])
-    );
-  }
-  return v;
-}
-
-function sameJson(a: unknown, b: unknown) {
-  return JSON.stringify(sortedJson(a)) === JSON.stringify(sortedJson(b));
-}
-
 type ParsedRefs =
   | {
       ok: true;
@@ -193,13 +156,6 @@ async function checkRefs(
   return { ok: true, kind, unit };
 }
 
-function dbError(e: unknown): ItemResult {
-  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-    return { errors: ["An item with this SKU already exists."] };
-  }
-  throw e;
-}
-
 export async function createItem(
   companyId: string,
   input: ItemFormValues,
@@ -220,7 +176,8 @@ export async function createItem(
       select: { id: true },
     }),
     // @@unique is case-sensitive at the database level; this check is the real
-    // guard, and P2002 below covers a race between two creates.
+    // guard. A P2002 from a race between two creates reaches the action, which
+    // shows the same SKU message.
     client.item.findFirst({
       where: { sku: { equals: p.sku, mode: "insensitive" } },
       select: { id: true },
@@ -239,23 +196,19 @@ export async function createItem(
     customFields: cv.values as Prisma.InputJsonObject,
   };
 
-  try {
-    const created = await client.$transaction(async (tx) => {
-      const item = await tx.item.create({ data: { companyId, ...data } });
-      await writeAudit(tx, {
-        companyId,
-        userId,
-        entity: "Item",
-        entityId: item.id,
-        action: "CREATE",
-        newValue: snapshot(item),
-      });
-      return item;
+  const created = await client.$transaction(async (tx) => {
+    const item = await tx.item.create({ data: { companyId, ...data } });
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Item",
+      entityId: item.id,
+      action: "CREATE",
+      newValue: snapshot(item),
     });
-    return { ok: true, id: created.id };
-  } catch (e) {
-    return dbError(e);
-  }
+    return item;
+  });
+  return { ok: true, id: created.id };
 }
 
 export async function updateItem(
@@ -325,27 +278,23 @@ export async function updateItem(
     sameJson(existing.customFields, cv.values);
   if (unchanged) return { ok: true, id };
 
-  try {
-    await client.$transaction(async (tx) => {
-      const res = await tx.item.updateMany({
-        where: { id, companyId },
-        data,
-      });
-      if (res.count === 0) throw new Error("Item not found.");
-      await writeAudit(tx, {
-        companyId,
-        userId,
-        entity: "Item",
-        entityId: id,
-        action: "UPDATE",
-        oldValue: snapshot(existing),
-        newValue: snapshot({ ...existing, ...data }),
-      });
+  await client.$transaction(async (tx) => {
+    const res = await tx.item.updateMany({
+      where: { id, companyId },
+      data,
     });
-    return { ok: true, id };
-  } catch (e) {
-    return dbError(e);
-  }
+    if (res.count === 0) throw new Error("Item not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Item",
+      entityId: id,
+      action: "UPDATE",
+      oldValue: snapshot(existing),
+      newValue: snapshot({ ...existing, ...data }),
+    });
+  });
+  return { ok: true, id };
 }
 
 // Items are archived, never deleted, so old stock and invoices stay intact.

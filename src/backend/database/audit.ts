@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { db } from "./db";
 
 export type AuditAction = "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "DELETE";
 
@@ -38,4 +39,55 @@ export async function writeAudit(
       ...(input.newValue === undefined ? {} : { newValue: input.newValue }),
     },
   });
+}
+
+export type RecordActivity = {
+  id: string;
+  action: string;
+  oldValue: unknown;
+  newValue: unknown;
+  createdAt: Date;
+  userName: string | null;
+};
+
+/**
+ * The latest audit rows for one contact or item, newest first, for a record's
+ * "Recent activity" card. Entity names match what writeAudit writes. Names come
+ * from one batched User lookup; the ids are taken from this company's own rows,
+ * and a deleted user shows as null.
+ */
+export async function listRecordActivity(
+  companyId: string,
+  entity: "Contact" | "Item",
+  entityId: string,
+  take = 10
+): Promise<RecordActivity[]> {
+  const client = db(companyId);
+  const rows = await client.auditLog.findMany({
+    where: { entity, entityId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: Math.min(Math.max(1, Math.floor(take)), 100),
+    select: {
+      id: true,
+      userId: true,
+      action: true,
+      oldValue: true,
+      newValue: true,
+      createdAt: true,
+    },
+  });
+
+  const userIds = [...new Set(rows.flatMap((r) => (r.userId ? [r.userId] : [])))];
+  const users = userIds.length
+    ? await client.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true },
+      })
+    : [];
+  const names = new Map(users.map((u) => [u.id, u.name]));
+
+  return rows.map(({ userId, ...r }) => ({
+    ...r,
+    userName: userId ? (names.get(userId) ?? null) : null,
+  }));
 }

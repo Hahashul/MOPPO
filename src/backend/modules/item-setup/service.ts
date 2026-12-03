@@ -83,7 +83,7 @@ export async function updateKind(
   });
 }
 
-// Hide or show. Never deleted in V1, so old items keep their type.
+// Hide or show. A hidden type stays on the items that already use it.
 export async function setKindActive(
   companyId: string,
   id: string,
@@ -203,7 +203,7 @@ export async function renameUnit(
   });
 }
 
-// Hide or show. Never deleted in V1, so old items keep their unit.
+// Hide or show. A hidden unit stays on the items that already use it.
 export async function setUnitActive(
   companyId: string,
   id: string,

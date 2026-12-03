@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
+import { isActiveWhere } from "@/backend/lib/filters";
+import { sameJson } from "@/backend/lib/json";
 import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import {
   contactSchema,
@@ -13,14 +15,12 @@ export const PAGE_SIZE = 25;
 export type ContactFilters = {
   q?: string;
   type?: string; // "customer" | "supplier" | ""
-  status?: string; // "active" | "archived"
+  status?: string; // "active" (default) | "archived" | "all"
   page?: number;
 };
 
 export async function listContacts(companyId: string, f: ContactFilters) {
-  const where: Prisma.ContactWhereInput = {
-    isActive: f.status !== "archived",
-  };
+  const where: Prisma.ContactWhereInput = isActiveWhere(f.status);
 
   const q = f.q?.trim();
   if (q) {
@@ -107,30 +107,8 @@ function snapshot(c: SnapshotRow): Prisma.InputJsonValue {
   } as Prisma.InputJsonValue;
 }
 
-function sortedJson(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortedJson);
-  if (v && typeof v === "object") {
-    const obj = v as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(obj)
-        .sort()
-        .map((k) => [k, sortedJson(obj[k])])
-    );
-  }
-  return v;
-}
-
-function sameJson(a: unknown, b: unknown) {
-  return JSON.stringify(sortedJson(a)) === JSON.stringify(sortedJson(b));
-}
-
-function dbError(e: unknown): ContactResult {
-  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-    return { errors: ["That code is already used by another contact."] };
-  }
-  throw e;
-}
-
+// A P2002 (duplicate code) is thrown on to the action, which shows
+// "That code is already used by another contact."
 export async function createContact(
   companyId: string,
   input: ContactFormValues,
@@ -146,30 +124,26 @@ export async function createContact(
   if (!cv.ok) return { errors: cv.errors };
 
   const data = toData(parsed.data);
-  try {
-    const created = await db(companyId).$transaction(async (tx) => {
-      const contact = await tx.contact.create({
-        data: {
-          companyId,
-          ...data,
-          address: data.address ?? Prisma.DbNull,
-          customFields: cv.values as Prisma.InputJsonObject,
-        },
-      });
-      await writeAudit(tx, {
+  const created = await db(companyId).$transaction(async (tx) => {
+    const contact = await tx.contact.create({
+      data: {
         companyId,
-        userId,
-        entity: "Contact",
-        entityId: contact.id,
-        action: "CREATE",
-        newValue: snapshot({ ...data, id: contact.id, isActive: true, customFields: cv.values }),
-      });
-      return contact;
+        ...data,
+        address: data.address ?? Prisma.DbNull,
+        customFields: cv.values as Prisma.InputJsonObject,
+      },
     });
-    return { ok: true, id: created.id };
-  } catch (e) {
-    return dbError(e);
-  }
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Contact",
+      entityId: contact.id,
+      action: "CREATE",
+      newValue: snapshot({ ...data, id: contact.id, isActive: true, customFields: cv.values }),
+    });
+    return contact;
+  });
+  return { ok: true, id: created.id };
 }
 
 export async function updateContact(
@@ -212,31 +186,27 @@ export async function updateContact(
   // Nothing changed: report success and write no audit row.
   if (sameJson(before, after)) return { ok: true, id };
 
-  try {
-    await client.$transaction(async (tx) => {
-      const res = await tx.contact.updateMany({
-        where: { id },
-        data: {
-          ...data,
-          address: data.address ?? Prisma.DbNull,
-          customFields: cv.values as Prisma.InputJsonObject,
-        },
-      });
-      if (res.count === 0) throw new Error("Contact not found.");
-      await writeAudit(tx, {
-        companyId,
-        userId,
-        entity: "Contact",
-        entityId: id,
-        action: "UPDATE",
-        oldValue: before,
-        newValue: after,
-      });
+  await client.$transaction(async (tx) => {
+    const res = await tx.contact.updateMany({
+      where: { id },
+      data: {
+        ...data,
+        address: data.address ?? Prisma.DbNull,
+        customFields: cv.values as Prisma.InputJsonObject,
+      },
     });
-    return { ok: true, id };
-  } catch (e) {
-    return dbError(e);
-  }
+    if (res.count === 0) throw new Error("Contact not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Contact",
+      entityId: id,
+      action: "UPDATE",
+      oldValue: before,
+      newValue: after,
+    });
+  });
+  return { ok: true, id };
 }
 
 // Contacts are archived, never deleted, so old invoices and records stay intact.
