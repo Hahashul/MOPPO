@@ -10,11 +10,13 @@ import { loginSchema, signupSchema } from "./schema";
 
 export type FormState = { error?: string } | undefined;
 
-// One message for every failed sign-in or signup, so neither reveals whether an
-// email is registered.
+// One message for every failed sign-in, and one neutral message for every signup
+// failure that is not a field error, so neither says whether an email is
+// registered. Fully identical responses for new and existing emails need an
+// email-verification flow.
 const GENERIC_AUTH_ERROR = "Wrong email or password.";
 const SIGNUP_ERROR =
-  "We could not create this account. If you already have one, sign in instead.";
+  "We couldn't create an account with these details. If you already have an account, sign in.";
 
 // Used so a wrong email takes as long as a wrong password (prevents email guessing).
 // A fixed hash is safe here: its cost factor (12) is identical to bcrypt.hash(password, 12),
@@ -43,24 +45,26 @@ export async function signupAction(
   let created;
   try {
     created = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({ data: { name, email, passwordHash } });
-    const company = await tx.company.create({ data: { name: companyName } });
-    await tx.membership.create({
-      data: { userId: user.id, companyId: company.id, role: "OWNER" },
-    });
-    await tx.warehouse.create({
-      data: { companyId: company.id, name: "Main Store", isDefault: true },
-    });
-    // Starting item types and units, so Settings is usable on day one.
-    await seedItemSetup(tx, company.id);
-    return { user, company };
+      const user = await tx.user.create({ data: { name, email, passwordHash } });
+      const company = await tx.company.create({ data: { name: companyName } });
+      await tx.membership.create({
+        data: { userId: user.id, companyId: company.id, role: "OWNER" },
+      });
+      await tx.warehouse.create({
+        data: { companyId: company.id, name: "Main Store", isDefault: true },
+      });
+      // Starting item types and units, so Settings is usable on day one.
+      await seedItemSetup(tx, company.id);
+      return { user, company };
     });
   } catch (e) {
-    // Two signups with the same email at once: the unique index catches the loser.
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return { error: SIGNUP_ERROR };
+    // Two signups with the same email at once: the unique index catches the
+    // loser (P2002), which gets the same message. Anything else is logged here
+    // and shown as the same neutral message.
+    if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) {
+      console.error("signup failed:", e);
     }
-    throw e;
+    return { error: SIGNUP_ERROR };
   }
   const { user, company } = created;
 
