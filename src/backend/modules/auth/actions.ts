@@ -2,13 +2,17 @@
 
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireSession } from "@/backend/auth/permissions";
+import { writeAudit } from "@/backend/database/audit";
 import { prisma } from "@/backend/database/db";
 import { createSession, destroySession } from "@/backend/auth/session";
+import { friendlyError } from "@/backend/lib/errors";
 import { seedItemSetup } from "@/backend/modules/item-setup/defaults";
-import { loginSchema, signupSchema } from "./schema";
+import { loginSchema, passwordSchema, profileSchema, signupSchema } from "./schema";
 
-export type FormState = { error?: string } | undefined;
+export type FormState = { error?: string; success?: string } | undefined;
 
 // One message for every failed sign-in, and one neutral message for every signup
 // failure that is not a field error, so neither says whether an email is
@@ -98,4 +102,68 @@ export async function loginAction(
 export async function logoutAction() {
   await destroySession();
   redirect("/login");
+}
+
+// The signed-in user edits their own name; the user id comes from the session only.
+export async function updateProfileAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  try {
+    const s = await requireSession();
+    const parsed = profileSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const { name } = parsed.data;
+
+    if (name !== s.user.name) {
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: s.userId }, data: { name } });
+        await writeAudit(tx, {
+          companyId: s.companyId, userId: s.userId, entity: "User", entityId: s.userId,
+          action: "UPDATE", oldValue: { name: s.user.name }, newValue: { name },
+        });
+      });
+      revalidatePath("/", "layout"); // the name shows in the app shell
+    }
+    return { success: "Profile saved." };
+  } catch (e) {
+    return { error: friendlyError(e, { scope: "profile" }) };
+  }
+}
+
+/**
+ * Changes the signed-in user's password. Bumping authVersion signs out every
+ * other session; this one gets a fresh cookie and keeps working.
+ */
+export async function changePasswordAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  try {
+    const s = await requireSession();
+    const parsed = passwordSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const { currentPassword, newPassword } = parsed.data;
+
+    if (!(await bcrypt.compare(currentPassword, s.user.passwordHash))) {
+      return { error: "Current password is incorrect." };
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const user = await prisma.$transaction(async (tx) => {
+      const u = await tx.user.update({
+        where: { id: s.userId },
+        data: { passwordHash, authVersion: { increment: 1 } },
+      });
+      // Never the password or its hash.
+      await writeAudit(tx, {
+        companyId: s.companyId, userId: s.userId, entity: "User", entityId: s.userId,
+        action: "UPDATE", newValue: { password: "changed" },
+      });
+      return u;
+    });
+    await createSession(s.userId, s.companyId, user.authVersion);
+    return { success: "Password changed." };
+  } catch (e) {
+    return { error: friendlyError(e, { scope: "profile" }) };
+  }
 }
