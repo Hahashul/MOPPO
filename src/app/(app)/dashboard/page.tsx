@@ -22,8 +22,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" caption="Welcome to Moppo. Your business overview will appear here." />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <PageHeader title="Dashboard" />
+      <div className="grid gap-4 sm:grid-cols-2">
         {stats.map((s) => (
           <Link
             key={s.href}

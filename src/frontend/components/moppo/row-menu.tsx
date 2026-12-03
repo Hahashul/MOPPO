@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
@@ -22,8 +22,18 @@ export type RowMenuItem = {
 
 /** The ⋯ menu in a RecordTable row. */
 export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+  // Run the chosen action after the menu has closed and handed focus back to
+  // its trigger; a dialog opened earlier is hidden-while-focused (aria-hidden warning).
+  const chosen = useRef<(() => void) | null>(null);
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChangeComplete={(open) => {
+        if (open || !chosen.current) return;
+        const run = chosen.current;
+        chosen.current = null;
+        setTimeout(run);
+      }}
+    >
       <DropdownMenuTrigger
         render={
           <Button
@@ -42,7 +52,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
             {item.destructive && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={item.destructive ? "destructive" : "default"}
-              onClick={item.onSelect}
+              onClick={item.onSelect && (() => (chosen.current = item.onSelect!))}
               render={item.href ? <Link href={item.href} /> : undefined}
             >
               {item.label}

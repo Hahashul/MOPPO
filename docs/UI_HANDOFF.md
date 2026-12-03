@@ -37,6 +37,7 @@ Map `--color-success`/`--color-warning` in `@theme inline`.
 ### O2. Shell, page header, width rule
 
 - Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`.
+- Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, shows/hides the sidebar on desktop, also Ctrl+B), then the breadcrumb. The root crumb is "Dashboard" (link); on /dashboard it is the only crumb. Examples: "Dashboard › Contacts › Sharma Electricals", "Dashboard › Settings › Custom fields" ("Settings" is plain text).
 - Content: every page `mx-auto w-full max-w-[1440px]` with the page padding above. No per-page narrower caps. Left and right edges equal.
 - `PageHeader`: title + optional one-line description (`max-w-[65ch]`, muted) left; actions right, top-aligned; `mb-6`. Max one primary (`default`) + one `outline`. Button label with `Plus` icon, never a "+" character.
 

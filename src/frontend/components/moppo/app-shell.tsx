@@ -74,7 +74,7 @@ const navigation = [
     items: [
       { href: "/settings/company", label: "Company", icon: Building2Icon, disabled: true },
       { href: "/settings/custom-fields", label: "Custom fields", icon: SettingsIcon },
-      { href: "/settings/item-setup", label: "Item types & units", icon: PackageIcon },
+      { href: "/settings/item-setup", label: "Item types and units", icon: PackageIcon },
       { href: "/settings/customer-groups", label: "Customer groups & pricing", icon: UsersIcon, disabled: true },
       { href: "/settings/team", label: "Team & roles", icon: UsersIcon, disabled: true },
       { href: "/settings/tax", label: "Tax", icon: CreditCardIcon, disabled: true },
@@ -159,7 +159,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   items: "Items",
   settings: "Settings",
   "custom-fields": "Custom fields",
-  "item-setup": "Item types & units",
+  "item-setup": "Item types and units",
   edit: "Edit",
 };
 
@@ -168,7 +168,9 @@ const NO_PAGE = new Set(["settings", "edit"]);
 
 function computeBreadcrumbs(pathname: string, recordName: string | null) {
   const segments = pathname.split("/").filter(Boolean);
-  const items: { label: string; href?: string }[] = [];
+  // Dashboard is the root crumb; on the dashboard it is the only one.
+  const items: { label: string; href?: string }[] =
+    segments[0] === "dashboard" ? [] : [{ label: "Dashboard", href: "/dashboard" }];
   let path = "";
   for (const segment of segments) {
     path += `/${segment}`;
@@ -195,15 +197,12 @@ export function TopBar({ user }: TopBarProps) {
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
       <div className="flex flex-1 min-w-0 items-center gap-2">
-        <SidebarTrigger aria-label="Open navigation" className="size-10 md:hidden" />
+        <SidebarTrigger aria-label="Toggle navigation" className="size-10" />
         <Breadcrumb className="truncate">
           <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/dashboard">Home</BreadcrumbLink>
-            </BreadcrumbItem>
             {breadcrumbItems.map((item, i) => (
               <BreadcrumbItem key={i}>
-                <BreadcrumbSeparator />
+                {i > 0 && <BreadcrumbSeparator />}
                 {item.href && i < breadcrumbItems.length - 1 ? (
                   <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
                 ) : (
