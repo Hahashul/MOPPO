@@ -1,9 +1,10 @@
 import { Prisma, type CustomFieldEntity } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db, prisma } from "@/backend/database/db";
+import { sortKeys, sortOrderBy, type SortKey } from "@/backend/lib/filters";
 import {
   createFieldSchema,
-  reorderSchema,
+  fieldSortSchema,
   updateFieldSchema,
   type CreateFieldInput,
   type UpdateFieldInput,
@@ -63,7 +64,7 @@ export async function createField(companyId: string, input: CreateFieldInput, us
 
   const sortOrder = existing.reduce((m, f) => Math.max(m, f.sortOrder), -1) + 1;
 
-  return client.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const field = await tx.customFieldDefinition.create({
     data: {
       companyId,
@@ -81,6 +82,7 @@ export async function createField(companyId: string, input: CreateFieldInput, us
       companyId, userId, entity: "CustomFieldDefinition", entityId: field.id,
       action: "CREATE", newValue: fieldSnap(field),
     });
+    await applySort(tx, companyId, data.entity, userId);
     return field;
   });
 }
@@ -113,13 +115,16 @@ export async function updateField(
     isRequired: data.isRequired,
     showInList: data.showInList,
   };
-  await client.$transaction(async (tx) => {
-    await tx.customFieldDefinition.updateMany({ where: { id }, data: changes });
+  await prisma.$transaction(async (tx) => {
+    await tx.customFieldDefinition.updateMany({ where: { id, companyId }, data: changes });
     await writeAudit(tx, {
       companyId, userId, entity: "CustomFieldDefinition", entityId: id, action: "UPDATE",
       oldValue: fieldSnap(field),
       newValue: fieldSnap({ ...field, ...changes, options: changes.options ?? field.options }),
     });
+    if (changes.label !== field.label) {
+      await applySort(tx, companyId, field.entity, userId);
+    }
   });
 }
 
@@ -199,56 +204,103 @@ export async function deleteField(companyId: string, id: string, userId: string)
   });
 }
 
+type Tx = Prisma.TransactionClient;
+
+// The saved sort per entity lives in Company.settings.customFieldSort.
+function sortFrom(settings: unknown, entity: CustomFieldEntity): SortKey | null {
+  const saved = (settings as { customFieldSort?: Record<string, unknown> } | null)
+    ?.customFieldSort?.[entity];
+  const r = sortKeys.safeParse(saved);
+  return r.success ? r.data : null;
+}
+
+/** The sort chosen on the Custom fields screen per entity; null = "Custom order". */
+export async function getFieldSorts(companyId: string) {
+  const c = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { settings: true },
+  });
+  return { CONTACT: sortFrom(c?.settings, "CONTACT"), ITEM: sortFrom(c?.settings, "ITEM") };
+}
+
 /**
- * Saves a new top-to-bottom order for one entity's fields. Every id must be a
- * field of this company and entity. Only fields whose position changed are
- * written, in one update, with one audit row each; an unchanged order writes
- * nothing.
+ * Rewrites sortOrder of all the entity's fields (hidden ones too) to match the
+ * saved sort, or `sort` when given. No saved sort: the order is left as it is.
+ * Only fields whose position changed are written, in one update, with one audit
+ * row each.
  */
-export async function reorderFields(
+async function applySort(
+  tx: Tx,
+  companyId: string,
+  entity: CustomFieldEntity,
+  userId: string,
+  sort?: SortKey
+) {
+  if (!sort) {
+    const c = await tx.company.findUnique({ where: { id: companyId }, select: { settings: true } });
+    const saved = sortFrom(c?.settings, entity);
+    if (!saved) return;
+    sort = saved;
+  }
+  const fields = await tx.customFieldDefinition.findMany({
+    where: { companyId, entity },
+    orderBy: sortOrderBy(sort, "label"),
+    select: { id: true, label: true, sortOrder: true },
+  });
+  const moved = fields.flatMap((f, pos) => (f.sortOrder === pos ? [] : [{ f, pos }]));
+  if (moved.length === 0) return;
+
+  const rows = Prisma.join(
+    moved.map(({ f, pos }) => Prisma.sql`(${f.id}::text, ${pos}::int)`)
+  );
+  await tx.$executeRaw`
+    UPDATE "CustomFieldDefinition" AS f
+    SET "sortOrder" = v.pos
+    FROM (VALUES ${rows}) AS v(id, pos)
+    WHERE f.id = v.id
+      AND f."companyId" = ${companyId}
+      AND f.entity = ${entity}::"CustomFieldEntity"
+  `;
+  for (const { f, pos } of moved) {
+    await writeAudit(tx, {
+      companyId, userId, entity: "CustomFieldDefinition", entityId: f.id, action: "UPDATE",
+      oldValue: { label: f.label, sortOrder: f.sortOrder },
+      newValue: { label: f.label, sortOrder: pos },
+    });
+  }
+}
+
+/**
+ * Saves the chosen sort for one entity and reorders its fields to match, in one
+ * transaction. Forms follow sortOrder, so they show the same order.
+ */
+export async function setFieldSort(
   companyId: string,
   entityInput: string,
-  orderedIdsInput: string[],
+  sortInput: string,
   userId: string
 ) {
-  const { entity, orderedIds } = reorderSchema.parse({
-    entity: entityInput,
-    orderedIds: orderedIdsInput,
-  });
-  if (orderedIds.length === 0) return;
+  const { entity, sort } = fieldSortSchema.parse({ entity: entityInput, sort: sortInput });
 
   await prisma.$transaction(async (tx) => {
-    const fields = await tx.customFieldDefinition.findMany({
-      where: { companyId, entity, id: { in: orderedIds } },
-      select: { id: true, label: true, sortOrder: true },
-    });
-    if (fields.length !== orderedIds.length) throw new Error("Field not found.");
-
-    const byId = new Map(fields.map((f) => [f.id, f]));
-    const moved = orderedIds.flatMap((id, pos) => {
-      const f = byId.get(id)!;
-      return f.sortOrder === pos ? [] : [{ f, pos }];
-    });
-    if (moved.length === 0) return;
-
-    const rows = Prisma.join(
-      moved.map(({ f, pos }) => Prisma.sql`(${f.id}::text, ${pos}::int)`)
-    );
-    await tx.$executeRaw`
-      UPDATE "CustomFieldDefinition" AS f
-      SET "sortOrder" = v.pos
-      FROM (VALUES ${rows}) AS v(id, pos)
-      WHERE f.id = v.id
-        AND f."companyId" = ${companyId}
-        AND f.entity = ${entity}::"CustomFieldEntity"
-    `;
-    for (const { f, pos } of moved) {
+    const c = await tx.company.findUnique({ where: { id: companyId }, select: { settings: true } });
+    const old = sortFrom(c?.settings, entity);
+    if (old !== sort) {
+      // One statement, so other settings keys are never overwritten.
+      await tx.$executeRaw`
+        UPDATE "Company"
+        SET settings = settings || jsonb_build_object('customFieldSort',
+          COALESCE(settings->'customFieldSort', '{}'::jsonb)
+            || jsonb_build_object(${entity}::text, ${sort}::text))
+        WHERE id = ${companyId}
+      `;
       await writeAudit(tx, {
-        companyId, userId, entity: "CustomFieldDefinition", entityId: f.id, action: "UPDATE",
-        oldValue: { label: f.label, sortOrder: f.sortOrder },
-        newValue: { label: f.label, sortOrder: pos },
+        companyId, userId, entity: "Company", entityId: companyId, action: "UPDATE",
+        oldValue: { customFieldSort: { [entity]: old } },
+        newValue: { customFieldSort: { [entity]: sort } },
       });
     }
+    await applySort(tx, companyId, entity, userId, sort);
   });
 }
 

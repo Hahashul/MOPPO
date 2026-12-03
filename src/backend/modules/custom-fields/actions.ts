@@ -7,8 +7,8 @@ import type { CreateFieldInput, UpdateFieldInput } from "./schema";
 import {
   createField,
   deleteField,
-  reorderFields,
   setFieldActive,
+  setFieldSort,
   updateField,
 } from "./service";
 
@@ -75,13 +75,14 @@ export async function deleteFieldAction(id: string): Promise<FieldResult> {
   }
 }
 
-export async function reorderFieldsAction(
+// Sort keys: "name_asc" | "name_desc" | "newest" | "oldest".
+export async function setFieldSortAction(
   entity: string,
-  orderedIds: string[]
+  sort: string
 ): Promise<FieldResult> {
   try {
     const s = await requireRole(["OWNER", "ADMIN"]);
-    await reorderFields(s.companyId, entity, orderedIds, s.userId);
+    await setFieldSort(s.companyId, entity, sort, s.userId);
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {

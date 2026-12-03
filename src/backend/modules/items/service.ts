@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isActiveWhere } from "@/backend/lib/filters";
+import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
@@ -12,6 +12,7 @@ export type ItemFilters = {
   q?: string;
   kindId?: string;
   status?: string; // "active" (default) | "archived" | "all"
+  sort?: string; // "name_asc" (default) | "name_desc" | "newest" | "oldest"
   page?: number;
 };
 
@@ -36,7 +37,7 @@ export async function listItems(companyId: string, f: ItemFilters) {
   const [items, total] = await Promise.all([
     client.item.findMany({
       where,
-      orderBy: { name: "asc" },
+      orderBy: sortOrderBy(f.sort, "name"),
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       include: { kind: { select: { id: true, name: true } } },

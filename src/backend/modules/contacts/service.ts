@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isActiveWhere } from "@/backend/lib/filters";
+import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import {
@@ -16,6 +16,7 @@ export type ContactFilters = {
   q?: string;
   type?: string; // "customer" | "supplier" | ""
   status?: string; // "active" (default) | "archived" | "all"
+  sort?: string; // "name_asc" (default) | "name_desc" | "newest" | "oldest"
   page?: number;
 };
 
@@ -41,7 +42,7 @@ export async function listContacts(companyId: string, f: ContactFilters) {
   const [contacts, total] = await Promise.all([
     client.contact.findMany({
       where,
-      orderBy: { name: "asc" },
+      orderBy: sortOrderBy(f.sort, "name"),
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
