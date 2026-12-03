@@ -280,7 +280,7 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
   }
 
   return (
-    <div className="space-y-6 max-w-[900px]">
+    <div className="space-y-6">
       <PageHeader
         title="Custom fields"
         caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data. A field can only be deleted when no record has a value in it."

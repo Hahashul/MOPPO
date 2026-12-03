@@ -204,7 +204,7 @@ export function TopBar({ user }: TopBarProps) {
   const breadcrumbItems = computeBreadcrumbs(pathname);
   
   return (
-    <header className="h-14 border-b border-border bg-background px-6 flex items-center justify-between sticky top-0 z-40">
+    <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
       <div className="flex flex-1 min-w-0 items-center gap-2">
         <SidebarTrigger aria-label="Open navigation" className="size-10 md:hidden" />
         <Breadcrumb className="truncate">
@@ -279,7 +279,7 @@ export function AppShell({ children, user }: {
       <AppSidebar />
       <SidebarInset>
         <TopBar user={user} />
-        <main className="flex-1 max-w-[1280px] mx-auto w-full px-6 py-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </SidebarInset>

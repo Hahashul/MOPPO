@@ -22,7 +22,7 @@ export default async function NewItemPage() {
   const unitOptions = units.map((u) => ({ id: u.id, name: u.name }));
 
   return (
-    <div className="space-y-6 max-w-[800px]">
+    <div className="space-y-6">
       <PageHeader title="Add item" caption="A new item in your catalogue." />
       <ItemForm
         mode="create"

@@ -13,7 +13,7 @@ export default async function NewContactPage() {
   const defs = toFieldDefs(fields);
 
   return (
-    <div className="space-y-6 max-w-[800px]">
+    <div className="space-y-6">
       <PageHeader title="Add contact" />
       <ContactForm
         mode="create"

@@ -34,7 +34,7 @@ export default async function EditContactPage({
   };
 
   return (
-    <div className="space-y-6 max-w-[800px]">
+    <div className="space-y-6">
       <PageHeader
         title={contact.name}
         caption={!contact.isActive ? "This contact is archived." : undefined}

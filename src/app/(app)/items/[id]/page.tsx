@@ -38,7 +38,7 @@ export default async function EditItemPage({
   const initialCustom = initialCustomValues(defs, item.customFields);
 
   return (
-    <div className="space-y-6 max-w-[800px]">
+    <div className="space-y-6">
       <PageHeader
         title={item.name}
         caption={item.isActive ? `SKU ${item.sku}` : "This item is archived."}
