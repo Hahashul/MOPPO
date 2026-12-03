@@ -161,6 +161,9 @@ export async function deleteField(companyId: string, id: string, userId: string)
   const table = Prisma.raw(field.entity === "CONTACT" ? '"Contact"' : '"Item"');
 
   await prisma.$transaction(async (tx) => {
+    // Blocks writes to the table until commit, so no value can be saved between
+    // the "in use" count and the key removal below (it would be lost).
+    await tx.$executeRaw`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`;
     const used = await tx.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM ${table}
       WHERE "companyId" = ${companyId}
