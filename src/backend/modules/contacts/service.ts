@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import { validateCustomValues } from "@/backend/modules/custom-fields/service";
 import {
@@ -61,8 +62,14 @@ export async function getContact(companyId: string, id: string) {
 
 type Parsed = ReturnType<typeof contactSchema.parse>;
 
+type Address = { line1: string; city: string; state: string; pincode: string };
+
+// Money is stored at the column's scale, never as a float.
 function toData(p: Parsed) {
   const hasAddress = p.addressLine || p.city || p.state || p.pincode;
+  const address: Address | null = hasAddress
+    ? { line1: p.addressLine, city: p.city, state: p.state, pincode: p.pincode }
+    : null;
   return {
     type: p.type,
     name: p.name,
@@ -71,16 +78,50 @@ function toData(p: Parsed) {
     email: p.email ? p.email.toLowerCase() : null,
     taxId: p.taxId || null,
     segment: p.segment || null,
-    creditLimit: p.type === "SUPPLIER" ? 0 : p.creditLimit,
-    address: hasAddress
-      ? {
-          line1: p.addressLine,
-          city: p.city,
-          state: p.state,
-          pincode: p.pincode,
-        }
-      : Prisma.DbNull,
+    creditLimit: new Prisma.Decimal(p.type === "SUPPLIER" ? 0 : p.creditLimit).toDecimalPlaces(2),
+    address,
   };
+}
+
+type SnapshotRow = ReturnType<typeof toData> & {
+  id: string;
+  isActive: boolean;
+  customFields?: unknown;
+};
+
+// Audit rows keep plain strings and JSON, so the log stays readable and stable.
+function snapshot(c: SnapshotRow): Prisma.InputJsonValue {
+  return {
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    code: c.code,
+    phone: c.phone,
+    email: c.email,
+    taxId: c.taxId,
+    segment: c.segment,
+    creditLimit: c.creditLimit.toString(),
+    address: c.address as Prisma.InputJsonValue | null,
+    isActive: c.isActive,
+    customFields: (c.customFields ?? {}) as Prisma.InputJsonValue,
+  } as Prisma.InputJsonValue;
+}
+
+function sortedJson(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedJson);
+  if (v && typeof v === "object") {
+    const obj = v as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(obj)
+        .sort()
+        .map((k) => [k, sortedJson(obj[k])])
+    );
+  }
+  return v;
+}
+
+function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(sortedJson(a)) === JSON.stringify(sortedJson(b));
 }
 
 function dbError(e: unknown): ContactResult {
@@ -93,7 +134,8 @@ function dbError(e: unknown): ContactResult {
 export async function createContact(
   companyId: string,
   input: ContactFormValues,
-  custom: Record<string, unknown>
+  custom: Record<string, unknown>,
+  userId: string
 ): Promise<ContactResult> {
   const parsed = contactSchema.safeParse(input);
   if (!parsed.success) {
@@ -103,13 +145,26 @@ export async function createContact(
   const cv = await validateCustomValues(companyId, "CONTACT", custom);
   if (!cv.ok) return { errors: cv.errors };
 
+  const data = toData(parsed.data);
   try {
-    const created = await db(companyId).contact.create({
-      data: {
+    const created = await db(companyId).$transaction(async (tx) => {
+      const contact = await tx.contact.create({
+        data: {
+          companyId,
+          ...data,
+          address: data.address ?? Prisma.DbNull,
+          customFields: cv.values as Prisma.InputJsonObject,
+        },
+      });
+      await writeAudit(tx, {
         companyId,
-        ...toData(parsed.data),
-        customFields: cv.values as Prisma.InputJsonObject,
-      },
+        userId,
+        entity: "Contact",
+        entityId: contact.id,
+        action: "CREATE",
+        newValue: snapshot({ ...data, id: contact.id, isActive: true, customFields: cv.values }),
+      });
+      return contact;
     });
     return { ok: true, id: created.id };
   } catch (e) {
@@ -121,7 +176,8 @@ export async function updateContact(
   companyId: string,
   id: string,
   input: ContactFormValues,
-  custom: Record<string, unknown>
+  custom: Record<string, unknown>,
+  userId: string
 ): Promise<ContactResult> {
   const parsed = contactSchema.safeParse(input);
   if (!parsed.success) {
@@ -129,10 +185,7 @@ export async function updateContact(
   }
 
   const client = db(companyId);
-  const existing = await client.contact.findFirst({
-    where: { id },
-    select: { customFields: true },
-  });
+  const existing = await client.contact.findFirst({ where: { id } });
   if (!existing) return { errors: ["Contact not found."] };
 
   // Values of hidden custom fields are kept as they are.
@@ -144,13 +197,41 @@ export async function updateContact(
   );
   if (!cv.ok) return { errors: cv.errors };
 
+  const data = toData(parsed.data);
+  const before = snapshot({
+    ...existing,
+    address: (existing.address ?? null) as Address | null,
+  });
+  const after = snapshot({
+    ...data,
+    id,
+    isActive: existing.isActive,
+    customFields: cv.values,
+  });
+
+  // Nothing changed: report success and write no audit row.
+  if (sameJson(before, after)) return { ok: true, id };
+
   try {
-    await client.contact.updateMany({
-      where: { id },
-      data: {
-        ...toData(parsed.data),
-        customFields: cv.values as Prisma.InputJsonObject,
-      },
+    await client.$transaction(async (tx) => {
+      const res = await tx.contact.updateMany({
+        where: { id },
+        data: {
+          ...data,
+          address: data.address ?? Prisma.DbNull,
+          customFields: cv.values as Prisma.InputJsonObject,
+        },
+      });
+      if (res.count === 0) throw new Error("Contact not found.");
+      await writeAudit(tx, {
+        companyId,
+        userId,
+        entity: "Contact",
+        entityId: id,
+        action: "UPDATE",
+        oldValue: before,
+        newValue: after,
+      });
     });
     return { ok: true, id };
   } catch (e) {
@@ -162,11 +243,32 @@ export async function updateContact(
 export async function setContactActive(
   companyId: string,
   id: string,
-  isActive: boolean
+  isActive: boolean,
+  userId: string
 ) {
-  const res = await db(companyId).contact.updateMany({
-    where: { id },
-    data: { isActive },
+  const client = db(companyId);
+  const existing = await client.contact.findFirst({ where: { id } });
+  if (!existing) throw new Error("Contact not found.");
+  if (existing.isActive === isActive) return;
+
+  const snap = (active: boolean) =>
+    snapshot({
+      ...existing,
+      address: (existing.address ?? null) as Address | null,
+      isActive: active,
+    });
+
+  await client.$transaction(async (tx) => {
+    const res = await tx.contact.updateMany({ where: { id }, data: { isActive } });
+    if (res.count === 0) throw new Error("Contact not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Contact",
+      entityId: id,
+      action: isActive ? "ACTIVATE" : "ARCHIVE",
+      oldValue: snap(existing.isActive),
+      newValue: snap(isActive),
+    });
   });
-  if (res.count === 0) throw new Error("Contact not found.");
 }

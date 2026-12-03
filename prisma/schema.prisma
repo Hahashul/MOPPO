@@ -80,6 +80,7 @@ model Membership {
   userId    String
   companyId String
   role      Role    @default(STAFF)
+  createdAt DateTime @default(now())
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
@@ -142,6 +143,7 @@ model Unit {
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   items     Item[]
 
   @@unique([companyId, name])
@@ -205,6 +207,8 @@ model Warehouse {
   company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name      String
   isDefault Boolean         @default(false)
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
   movements StockMovement[]
 
   @@unique([companyId, name])

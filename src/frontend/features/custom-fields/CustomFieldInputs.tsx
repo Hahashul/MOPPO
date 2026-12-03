@@ -47,7 +47,7 @@ export function CustomFieldInputs({ fields, values, onChange }: Props) {
           <div key={f.key} className="space-y-2">
             <Label htmlFor={id}>
               {f.label}
-              {f.isRequired && <span className="text-red-500"> *</span>}
+              {f.isRequired && <span className="text-destructive"> *</span>}
             </Label>
             {f.type === "SELECT" ? (
               <select

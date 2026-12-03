@@ -50,7 +50,7 @@ The Designer does not install packages. Final install list is at the end of this
 | `Alert` | `Alert`, `AlertTitle`, `AlertDescription` | Error/info banners (deferred; field-level errors used today) |
 | `Pagination` | `Pagination`, ... | Contacts list Previous/Next (built from `Button` ghost until `Pagination` added — OPEN-18) |
 | `Breadcrumb` | `Breadcrumb`, ... | (reserved) |
-| `Sidebar` | `Sidebar`, `SidebarTrigger`, `SidebarContent`, ... | App shell (DESIGN §6; not built yet — OPEN-21) |
+| `Sidebar` | `Sidebar`, `SidebarTrigger`, `SidebarContent`, ... | App shell (DESIGN §6; built in `app-shell.tsx`) |
 | `ScrollArea` | `ScrollArea` | Table containers on mobile |
 | `Collapsible` | `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` | Hidden-fields section in custom fields (replaces native `<details>` — OPEN-13) |
 
@@ -466,7 +466,7 @@ Frontend adds these to every screen (login, signup, contacts list, contact form,
 
 ## 7. Screen specs
 
-Common: every page is a server component doing `getSession()` → `redirect("/login")`; data entry routes are `requireSession()` (contacts, custom fields); item-setup routes are `requireRole(["OWNER","ADMIN"])`. No sidebar shell exists yet — DESIGN §6 app shell (fixed 256 px sidebar, Work/Settings groups, mobile 44 px top bar + right `Sheet`) is agreed but not built; these specs assume standalone pages. Shell integration: OPEN-21.
+Common: every page is a server component doing `getSession()` → `redirect("/login")`; data entry routes are `requireSession()` (contacts, custom fields); item-setup routes are `requireRole(["OWNER","ADMIN"])`. The DESIGN §6 app shell is built (`src/frontend/components/ui/moppo/app-shell.tsx`): fixed 256 px sidebar with Work/Settings groups, 56 px top bar with account menu, and a right `Sheet` under 1024 px. Every page below renders inside it via `withShell`/the route layouts.
 
 Existing pattern: `useActionState` with server actions; result shape `{ ok: true, id? }` / `{ errors: string[] }`.
 
@@ -561,7 +561,7 @@ Existing pattern: `useActionState` with server actions; result shape `{ ok: true
 
 **Layout & grid:** h1 "Custom fields"; caption "Add your own boxes to contact and item forms. Hide a field to keep its saved data, or delete it to remove the field and its values for good."
 
-**Delete (owner decision, 30 Nov 2026):** a field can now be deleted as well as hidden. The row action is `Delete field` (trash icon, destructive on hover) and opens `ConfirmDialog` naming the field: it says the field is removed from every contact/item and its saved values are deleted, and that it cannot be undone, with `Delete field` (destructive) and `Cancel`. Confirming deletes the definition and strips that key from every record's `customFields` JSON in one transaction, so no orphan values remain. Hide/Show still exists for fields the owner only wants out of the way. The `+ Add field` action sits in the `PageHeader` action area and adds for the active tab, so it is always reachable and never duplicated in the empty state.
+**Delete (owner decision, 30 Nov / 1 Dec / 2 Dec 2026):** a field can be deleted as well as hidden. The row action is `Delete field` (trash icon, destructive on hover) and opens `ConfirmDialog` naming the field: it says the field is removed from every contact/item, that it cannot be deleted while any record has a value saved in it (hide it instead in that case), and that it cannot be undone, with `Delete field` (destructive) and `Cancel`. Confirming is refused by the server while any record holds a non-empty value — the dialog closes and the toast reads `This field has a value saved on N contact(s). Hide it instead.` — otherwise the definition is deleted and any leftover empty key is stripped from every record's `customFields` JSON in one transaction, and a `DELETE` audit row is written. Hide/Show still exists for fields the owner only wants out of the way, and keeps their values. The `+ Add field` action sits in the `PageHeader` action area and adds for the active tab, so it is always reachable and never duplicated in the empty state.
 
 **Components:** shadcn `Tabs` (`Contacts` / `Items`) — missing (OPEN-4). Per tab: active field rows (`Card` rows: label `font-medium`, type line `text-xs` `text-muted-foreground` e.g. "Text · Required · In list"), action group `Button` size `sm` variant `outline` ("Move up" / "Move down" — replace ↑ ↓ arrows with text labels, `aria-label`), "Edit", "Hide". Hidden fields: collapsible section "Hidden fields (n)" (native `<details>` today; shadcn `Collapsible` exists in v4 — OPEN-13) with "Show" button `size="sm"` `variant="outline"`.
 
@@ -577,7 +577,7 @@ Existing pattern: `useActionState` with server actions; result shape `{ ok: true
 
 **OPEN-12:** list reorder animation — DESIGN motion table: x/y spring, stiffness 300, damping 30, mass 1; needs `motion` (OPEN-3).
 
-### 7.7 /settings/item-setup — Item types and units (new screen; backend exists, no screen yet)
+### 7.7 /settings/item-setup - Item types and units (built)
 
 **Path:** `src/app/settings/item-setup/page.tsx` (new, server), `src/frontend/features/item-setup/` (new client feature). `requireRole(["OWNER","ADMIN"])` — STAFF → `/dashboard` (no-permission state at page level).
 

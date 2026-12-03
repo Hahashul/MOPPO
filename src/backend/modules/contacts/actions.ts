@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/backend/auth/permissions";
+import { friendlyError } from "@/backend/lib/errors";
 import type { ContactFormValues, ContactResult } from "./schema";
 import { createContact, setContactActive, updateContact } from "./service";
 
 function fail(e: unknown): ContactResult {
   return {
-    errors: [e instanceof Error ? e.message : "Something went wrong."],
+    errors: [
+      friendlyError(e, {
+        scope: "contacts",
+        duplicate: "That code is already used by another contact.",
+      }),
+    ],
   };
 }
 
@@ -17,7 +23,7 @@ export async function createContactAction(
 ): Promise<ContactResult> {
   try {
     const s = await requireSession();
-    const res = await createContact(s.companyId, values, custom);
+    const res = await createContact(s.companyId, values, custom, s.userId);
     if ("ok" in res) revalidatePath("/contacts");
     return res;
   } catch (e) {
@@ -32,7 +38,7 @@ export async function updateContactAction(
 ): Promise<ContactResult> {
   try {
     const s = await requireSession();
-    const res = await updateContact(s.companyId, id, values, custom);
+    const res = await updateContact(s.companyId, id, values, custom, s.userId);
     if ("ok" in res) revalidatePath("/contacts");
     return res;
   } catch (e) {
@@ -46,7 +52,7 @@ export async function setContactActiveAction(
 ): Promise<ContactResult> {
   try {
     const s = await requireSession();
-    await setContactActive(s.companyId, id, isActive);
+    await setContactActive(s.companyId, id, isActive, s.userId);
     revalidatePath("/contacts");
     return { ok: true, id };
   } catch (e) {

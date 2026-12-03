@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/frontend/components/ui/badge";
 import { Button } from "@/frontend/components/ui/button";
@@ -67,8 +67,12 @@ export function ItemSetup({ kinds: kindsProp, units: unitsProp }: Props) {
   const [tab, setTab] = useState<"KIND" | "UNIT">("KIND");
 
   // Server props change after router.refresh(); keep the table in step with them.
-  useEffect(() => setKinds(kindsProp), [kindsProp]);
-  useEffect(() => setUnits(unitsProp), [unitsProp]);
+  const [seen, setSeen] = useState({ kindsProp, unitsProp });
+  if (seen.kindsProp !== kindsProp || seen.unitsProp !== unitsProp) {
+    setSeen({ kindsProp, unitsProp });
+    setKinds(kindsProp);
+    setUnits(unitsProp);
+  }
 
   const [kindDialog, setKindDialog] = useState<{ open: boolean; kind: KindRow | null }>({
     open: false,

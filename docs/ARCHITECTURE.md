@@ -17,7 +17,7 @@ Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, AuditLog
 Storage is a JSON column on `Contact` and `Item`; the catalog is `CustomFieldDefinition` (entity, key, label, type, options, isRequired, showInList, isActive).
 
 - `key` is immutable and created from the label with `_2`, `_3` suffixes; `label` is renamable.
-- Removal is `isActive = false`. Values survive, because validation starts from the existing record.
+- Removal is `isActive = false` by default, and values survive because validation starts from the existing record. A field no record has a value for can also be deleted for good (§6a).
 - Validation lives in `validateCustomValues()`: required, trimming and 500-char limit, finite numbers, strict `YYYY-MM-DD` dates, SELECT membership.
 - JSON cannot be queried in SQL — filter in service code.
 
@@ -31,13 +31,15 @@ OWNER / ADMIN / STAFF via `Membership`, one row per user per company. Settings u
 
 Transactions only for all-or-nothing writes, and kept short.
 
-Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or `AuditLog`; hard delete; leak Prisma errors (map P2002 and friends to friendly text); let the frontend import Prisma or `db`.
+Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or `AuditLog`; hard delete (one owner-approved exception below); leak Prisma errors (map P2002 and friends to friendly text); let the frontend import Prisma or `db`.
 
 ## 5. Audit trail
 
 `AuditLog` (companyId, userId, entity, entityId, action, oldValue, newValue, createdAt) is append-only.
 
-**Nothing writes it yet.** Add a shared helper and call it from the first mutating action of each module, with the before/after diff. Backfill is optional.
+`writeAudit()` (`src/backend/database/audit.ts`) writes it inside the same transaction as the change, with the before/after snapshot; a no-op update writes nothing. Actions: CREATE, UPDATE, ACTIVATE, ARCHIVE, DELETE.
+
+Covered today: every mutating action in Items, Contacts and Settings (custom fields, item types, units) — create, edit, archive/restore and permanent delete. A write that changes nothing writes no row, so the log stays readable. Purchases, sales and production must be audited when they are built.
 
 ## 6. Stock ledger
 
@@ -46,6 +48,15 @@ Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or 
 Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex`.
 
 `refType`/`refId` point at the creating record; `createdById` carries the user.
+
+## 6a. Permanent delete (owner decision, 30 Nov / 1 Dec 2026)
+
+Custom fields, item types and units can be deleted for good from Settings, next to hide/archive. This is the only hard delete in V1.
+
+- Item types and units are refused while any item uses them.
+- A custom field is refused while any record has a value saved in it (an unticked Yes/No box does not count); hide it instead.
+- Every permanent delete writes a `DELETE` audit row with the old values.
+- Everything else (contacts, items, ledger) stays archive-only.
 
 ## 7. Schema conventions
 
@@ -56,12 +67,14 @@ Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` mak
 - Per-company uniques: Item sku, Contact code, ItemKind/Unit/Warehouse name, CustomFieldDefinition key, Membership user, StockMovement idempotency key.
 - Name checks are case-insensitive in services.
 
+Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which added `Membership.createdAt`, `Warehouse.isActive`/`createdAt` and `Unit.updatedAt`; every table now meets the list above.
+
 ## 8. API and errors
 
 Server actions only; no REST layer.
 
 - Result shape: `{ ok: true, id? }` / `{ errors: string[] }`, or `{ ok: true }` / `{ error: string }`. One shape per module.
-- Zod `safeParse` at the action boundary; friendly messages; mapped P2002.
+- Zod `safeParse` at the action boundary; every module returns its messages through `friendlyError()` (`src/backend/lib/errors.ts`), which passes Zod and service messages through, logs database errors in full server-side and maps P2002 to the module's duplicate wording.
 - Not found throws a named `Error`, caught by the action.
 - `revalidatePath` after writes.
 
@@ -71,22 +84,25 @@ Pooled `DATABASE_URL` for the app; `DIRECT_URL` for migrations. Keep interactive
 
 ## 10. What the repo already gets right
 
-Tenant scoping via `db()`; session and role gates; custom fields with immutable keys; hide-not-delete applied in contacts, item setup and custom fields; append-only stock with idempotency key already in schema; cuid ids, Decimal scales, `isActive`, per-company uniques; frontend never imports the database.
+Tenant scoping via `db()`; session and role gates; custom fields with immutable keys; hide by default everywhere, with the owner-approved permanent delete in Settings that refuses while anything still uses the record; append-only stock with idempotency key already in schema; cuid ids, Decimal scales, `isActive`, per-company uniques; frontend never imports the database.
 
 ## 11. Gaps to close
 
-- Audit helper: nothing writes `AuditLog` today.
 - Stock ledger: model exists, on-hand queries and adjustment posting do not.
-- Items module: not built.
+- Items: backend (schema/service/actions) done; the list, add and edit screens are being built (T05).
+- `Item.trackBatch` and `StockMovement.batchNo` exist although batch tracking is out of V1 (D2); leave unused.
 - Invoice sequence for `INV-2026-0001`: shape it before Sales.
-- Shared error-mapping helper: currently per module.
+- No automated tests yet; the first ones land with the money and stock logic (T06).
+- Login rate limiting is not built; it is a pilot gate, not a T05 one.
 
 ## 12. Settled decisions
 
 | Topic | Decision |
 |---|---|
 | Tenancy | `db(companyId)` everywhere; raw SQL filtered by hand |
-| Custom fields | JSON column, immutable key, hide not delete |
+| Custom fields | JSON column, immutable key, hide by default; delete for good only when no record has a value |
+| Errors | `friendlyError()` shared by every module; database detail never reaches the screen |
+| Schema conventions | Met as of migration `20261202120000_schema_conventions` |
 | Roles | OWNER / ADMIN / STAFF for V1 |
 | Stock | Append-only, on-hand as SUM, idempotency key `refType:refId:lineIndex` |
 | Audit | Shared helper written before the next module's mutating actions |

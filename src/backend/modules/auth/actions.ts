@@ -1,5 +1,6 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { prisma } from "@/backend/database/db";
@@ -12,6 +13,8 @@ export type FormState = { error?: string } | undefined;
 // One message for every failed sign-in or signup, so neither reveals whether an
 // email is registered.
 const GENERIC_AUTH_ERROR = "Wrong email or password.";
+const SIGNUP_ERROR =
+  "We could not create this account. If you already have one, sign in instead.";
 
 // Used so a wrong email takes as long as a wrong password (prevents email guessing).
 // A fixed hash is safe here: its cost factor (12) is identical to bcrypt.hash(password, 12),
@@ -35,9 +38,11 @@ export async function signupAction(
     prisma.user.findUnique({ where: { email } }),
     bcrypt.hash(password, 12),
   ]);
-  if (exists) return { error: GENERIC_AUTH_ERROR };
+  if (exists) return { error: SIGNUP_ERROR };
 
-  const { user, company } = await prisma.$transaction(async (tx) => {
+  let created;
+  try {
+    created = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { name, email, passwordHash } });
     const company = await tx.company.create({ data: { name: companyName } });
     await tx.membership.create({
@@ -49,7 +54,15 @@ export async function signupAction(
     // Starting item types and units, so Settings is usable on day one.
     await seedItemSetup(tx, company.id);
     return { user, company };
-  });
+    });
+  } catch (e) {
+    // Two signups with the same email at once: the unique index catches the loser.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { error: SIGNUP_ERROR };
+    }
+    throw e;
+  }
+  const { user, company } = created;
 
   await createSession(user.id, company.id, user.authVersion);
   redirect("/dashboard");

@@ -1,35 +1,21 @@
 "use server";
 
-import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/backend/auth/permissions";
+import { friendlyError } from "@/backend/lib/errors";
 import type { ItemFormValues, ItemResult } from "./schema";
 import { createItem, setItemActive, updateItem } from "./service";
 
 const PATH = "/items";
 
-function isDatabaseError(e: unknown) {
-  return (
-    e instanceof Prisma.PrismaClientKnownRequestError ||
-    e instanceof Prisma.PrismaClientValidationError ||
-    e instanceof Prisma.PrismaClientUnknownRequestError ||
-    e instanceof Prisma.PrismaClientInitializationError ||
-    e instanceof Prisma.PrismaClientRustPanicError
-  );
-}
-
-// Service and permission messages reach the user as they are; database errors
-// are logged in full and replaced with text that leaks no query details.
 function fail(e: unknown): ItemResult {
-  if (isDatabaseError(e)) {
-    console.error("items action failed:", e);
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return { errors: ["An item with this SKU already exists."] };
-    }
-    return { errors: ["Something went wrong. Please try again."] };
-  }
   return {
-    errors: [e instanceof Error ? e.message : "Something went wrong. Please try again."],
+    errors: [
+      friendlyError(e, {
+        scope: "items",
+        duplicate: "An item with this SKU already exists.",
+      }),
+    ],
   };
 }
 

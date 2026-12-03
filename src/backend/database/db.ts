@@ -20,6 +20,7 @@ const TENANT_MODELS = [
  * Tenant-scoped access. Always use db(companyId) in app code, never raw `prisma`,
  * so a query can never leak another company's data.
  */
+/* eslint-disable @typescript-eslint/no-explicit-any -- Prisma hands the extension untyped args */
 export function db(companyId: string) {
   return prisma.$extends({
     query: {
@@ -29,12 +30,26 @@ export function db(companyId: string) {
           const a = args as any;
           if (operation === "create") {
             a.data = { ...a.data, companyId };
-          } else if (operation === "createMany") {
+          } else if (
+            operation === "createMany" ||
+            operation === "createManyAndReturn"
+          ) {
             a.data = (Array.isArray(a.data) ? a.data : [a.data]).map(
               (d: any) => ({ ...d, companyId })
             );
           } else {
             a.where = { ...(a.where ?? {}), companyId };
+            if (operation === "upsert") {
+              a.create = { ...a.create, companyId };
+            }
+            // companyId never changes after creation.
+            for (const k of ["data", "update"]) {
+              if (a[k] && typeof a[k] === "object" && !Array.isArray(a[k])) {
+                const copy = { ...a[k] };
+                delete copy.companyId;
+                a[k] = copy;
+              }
+            }
           }
           return query(a);
         },

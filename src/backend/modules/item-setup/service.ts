@@ -1,3 +1,4 @@
+import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import {
   kindSchema,
@@ -5,6 +6,19 @@ import {
   type KindInput,
   type UnitInput,
 } from "./schema";
+
+const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canSell: boolean; canBeInBom: boolean; isActive: boolean }) => ({
+  name: k.name,
+  tracksStock: k.tracksStock,
+  canBuy: k.canBuy,
+  canSell: k.canSell,
+  canBeInBom: k.canBeInBom,
+  isActive: k.isActive,
+});
+const unitSnap = (u: { name: string; isActive: boolean }) => ({
+  name: u.name,
+  isActive: u.isActive,
+});
 
 // ---------- Item types (ItemKind) ----------
 
@@ -18,7 +32,7 @@ export async function listKinds(
   });
 }
 
-export async function createKind(companyId: string, input: KindInput) {
+export async function createKind(companyId: string, input: KindInput, userId: string) {
   const data = kindSchema.parse(input);
   const client = db(companyId);
 
@@ -30,14 +44,22 @@ export async function createKind(companyId: string, input: KindInput) {
   }
   const sortOrder = existing.reduce((m, k) => Math.max(m, k.sortOrder), -1) + 1;
 
-  return client.itemKind.create({ data: { companyId, ...data, sortOrder } });
+  return client.$transaction(async (tx) => {
+    const kind = await tx.itemKind.create({ data: { companyId, ...data, sortOrder } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "ItemKind", entityId: kind.id,
+      action: "CREATE", newValue: kindSnap(kind),
+    });
+    return kind;
+  });
 }
 
 // Rename and flags. Items point to the type by ID, so renaming is safe.
 export async function updateKind(
   companyId: string,
   id: string,
-  input: KindInput
+  input: KindInput,
+  userId: string
 ) {
   const data = kindSchema.parse(input);
   const client = db(companyId);
@@ -50,35 +72,68 @@ export async function updateKind(
     throw new Error("An item type with this name already exists.");
   }
 
-  const res = await client.itemKind.updateMany({ where: { id }, data });
-  if (res.count === 0) throw new Error("Item type not found.");
+  const old = await client.itemKind.findFirst({ where: { id } });
+  if (!old) throw new Error("Item type not found.");
+  await client.$transaction(async (tx) => {
+    await tx.itemKind.updateMany({ where: { id }, data });
+    await writeAudit(tx, {
+      companyId, userId, entity: "ItemKind", entityId: id, action: "UPDATE",
+      oldValue: kindSnap(old), newValue: kindSnap({ ...old, ...data }),
+    });
+  });
 }
 
 // Hide or show. Never deleted in V1, so old items keep their type.
 export async function setKindActive(
   companyId: string,
   id: string,
-  isActive: boolean
+  isActive: boolean,
+  userId: string
 ) {
-  const res = await db(companyId).itemKind.updateMany({
-    where: { id },
-    data: { isActive },
+  const client = db(companyId);
+  const old = await client.itemKind.findFirst({ where: { id } });
+  if (!old) throw new Error("Item type not found.");
+  if (old.isActive === isActive) return;
+  await client.$transaction(async (tx) => {
+    await tx.itemKind.updateMany({ where: { id }, data: { isActive } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "ItemKind", entityId: id,
+      action: isActive ? "ACTIVATE" : "ARCHIVE",
+      oldValue: kindSnap(old), newValue: kindSnap({ ...old, isActive }),
+    });
   });
-  if (res.count === 0) throw new Error("Item type not found.");
 }
 
 // Permanent. Refused while items point at the type, so no item is ever left
 // without one; archive it instead in that case.
-export async function deleteKind(companyId: string, id: string) {
+export async function deleteKind(companyId: string, id: string, userId: string) {
   const client = db(companyId);
+  const kind = await client.itemKind.findFirst({ where: { id } });
+  if (!kind) throw new Error("Item type not found.");
   const inUse = await client.item.count({ where: { kindId: id } });
   if (inUse > 0) {
     throw new Error(
       `This type is used by ${inUse} ${inUse === 1 ? "item" : "items"}. Archive it instead.`
     );
   }
-  const res = await client.itemKind.deleteMany({ where: { id } });
-  if (res.count === 0) throw new Error("Item type not found.");
+  await client.$transaction(async (tx) => {
+    const res = await tx.itemKind.deleteMany({ where: { id } });
+    if (res.count === 0) throw new Error("Item type not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "ItemKind",
+      entityId: id,
+      action: "DELETE",
+      oldValue: {
+        name: kind.name,
+        tracksStock: kind.tracksStock,
+        canBuy: kind.canBuy,
+        canSell: kind.canSell,
+        canBeInBom: kind.canBeInBom,
+      },
+    });
+  });
 }
 
 // ---------- Units ----------
@@ -93,7 +148,7 @@ export async function listUnits(
   });
 }
 
-export async function createUnit(companyId: string, input: UnitInput) {
+export async function createUnit(companyId: string, input: UnitInput, userId: string) {
   const data = unitSchema.parse(input);
   const client = db(companyId);
 
@@ -105,7 +160,14 @@ export async function createUnit(companyId: string, input: UnitInput) {
   }
   const sortOrder = existing.reduce((m, u) => Math.max(m, u.sortOrder), -1) + 1;
 
-  return client.unit.create({ data: { companyId, name: data.name, sortOrder } });
+  return client.$transaction(async (tx) => {
+    const unit = await tx.unit.create({ data: { companyId, name: data.name, sortOrder } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "Unit", entityId: unit.id,
+      action: "CREATE", newValue: unitSnap(unit),
+    });
+    return unit;
+  });
 }
 
 // Rename a unit. Items point to it by ID; the denormalised display name is
@@ -113,7 +175,8 @@ export async function createUnit(companyId: string, input: UnitInput) {
 export async function renameUnit(
   companyId: string,
   id: string,
-  input: UnitInput
+  input: UnitInput,
+  userId: string
 ) {
   const data = unitSchema.parse(input);
   const client = db(companyId);
@@ -130,37 +193,58 @@ export async function renameUnit(
     throw new Error("This unit already exists.");
   }
 
-  await client.$transaction([
-    client.unit.updateMany({ where: { id }, data: { name: data.name } }),
-    client.item.updateMany({
-      where: { unitId: unit.id },
-      data: { unit: data.name },
-    }),
-  ]);
+  await client.$transaction(async (tx) => {
+    await tx.unit.updateMany({ where: { id }, data: { name: data.name } });
+    await tx.item.updateMany({ where: { unitId: unit.id }, data: { unit: data.name } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "Unit", entityId: id, action: "UPDATE",
+      oldValue: unitSnap(unit), newValue: unitSnap({ ...unit, name: data.name }),
+    });
+  });
 }
 
 // Hide or show. Never deleted in V1, so old items keep their unit.
 export async function setUnitActive(
   companyId: string,
   id: string,
-  isActive: boolean
+  isActive: boolean,
+  userId: string
 ) {
-  const res = await db(companyId).unit.updateMany({
-    where: { id },
-    data: { isActive },
+  const client = db(companyId);
+  const old = await client.unit.findFirst({ where: { id } });
+  if (!old) throw new Error("Unit not found.");
+  if (old.isActive === isActive) return;
+  await client.$transaction(async (tx) => {
+    await tx.unit.updateMany({ where: { id }, data: { isActive } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "Unit", entityId: id,
+      action: isActive ? "ACTIVATE" : "ARCHIVE",
+      oldValue: unitSnap(old), newValue: unitSnap({ ...old, isActive }),
+    });
   });
-  if (res.count === 0) throw new Error("Unit not found.");
 }
 
 // Permanent. Refused while items use the unit, so no item loses its measurement.
-export async function deleteUnit(companyId: string, id: string) {
+export async function deleteUnit(companyId: string, id: string, userId: string) {
   const client = db(companyId);
+  const unit = await client.unit.findFirst({ where: { id } });
+  if (!unit) throw new Error("Unit not found.");
   const inUse = await client.item.count({ where: { unitId: id } });
   if (inUse > 0) {
     throw new Error(
       `This unit is used by ${inUse} ${inUse === 1 ? "item" : "items"}. Archive it instead.`
     );
   }
-  const res = await client.unit.deleteMany({ where: { id } });
-  if (res.count === 0) throw new Error("Unit not found.");
+  await client.$transaction(async (tx) => {
+    const res = await tx.unit.deleteMany({ where: { id } });
+    if (res.count === 0) throw new Error("Unit not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Unit",
+      entityId: id,
+      action: "DELETE",
+      oldValue: { name: unit.name },
+    });
+  });
 }

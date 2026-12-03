@@ -138,7 +138,7 @@ export function ContactForm({
             </FormField>
             {values.type !== "SUPPLIER" && (
               <>
-                <FormField label="Customer group (optional)">
+                <FormField label="Segment (optional, e.g. dealer, retail, project)">
                   <Input
                     id="segment"
                     value={values.segment}

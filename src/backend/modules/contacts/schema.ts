@@ -32,7 +32,7 @@ export const contactSchema = z.object({
     )
     .default(""),
   taxId: z.string().trim().max(40, "GSTIN / Tax ID is too long").default(""),
-  segment: z.string().trim().max(60, "Group name is too long").default(""),
+  segment: z.string().trim().max(60, "Segment is too long").default(""),
   creditLimit: z.coerce
     .number()
     .min(0, "Credit limit cannot be negative")

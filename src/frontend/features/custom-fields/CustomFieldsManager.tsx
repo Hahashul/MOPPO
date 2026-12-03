@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/frontend/components/ui/button";
@@ -231,9 +231,11 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
   // data (after a write, router.refresh() re-renders this page).
   const [list, setList] = useState<FieldRow[]>(initialFields);
   const router = useRouter();
-  useEffect(() => {
+  const [seenFields, setSeenFields] = useState(initialFields);
+  if (seenFields !== initialFields) {
+    setSeenFields(initialFields);
     setList(initialFields);
-  }, [initialFields]);
+  }
 
   const [tab, setTab] = useState<Entity>("CONTACT");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -514,7 +516,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
     <div className="space-y-6 max-w-[900px]">
       <PageHeader
         title="Custom fields"
-        caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data, or delete it to remove the field and its values for good."
+        caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data. A field can only be deleted when no record has a value in it."
         action={
           <Button onClick={openNew} className="w-full sm:w-auto">
             + Add field
@@ -638,7 +640,7 @@ export function CustomFieldsManager({ fields: initialFields }: Props) {
         title={`Delete "${deleting?.label ?? "this field"}"?`}
         description={`This removes the field from every ${
           deleting?.entity === "ITEM" ? "item" : "contact"
-        } and deletes the values already saved in it. This cannot be undone. Hide the field instead if you only want it out of the way.`}
+        }. It cannot be deleted while any record has a value saved in it; hide it instead in that case. This cannot be undone.`}
         confirmLabel="Delete field"
         pendingLabel="Deleting…"
         pending={deletePending}

@@ -1,4 +1,5 @@
 import { Prisma, type CustomFieldEntity } from "@prisma/client";
+import { writeAudit } from "@/backend/database/audit";
 import { db, prisma } from "@/backend/database/db";
 import {
   createFieldSchema,
@@ -14,6 +15,14 @@ function makeKey(label: string) {
     .replace(/^_+|_+$/g, "");
   return /^[a-z]/.test(base) ? base : `f_${base || "field"}`;
 }
+
+const fieldSnap = (f: {
+  label: string; type: string; options: unknown; isRequired: boolean; showInList: boolean; isActive: boolean;
+}) =>
+  ({
+    label: f.label, type: f.type, options: f.options ?? null,
+    isRequired: f.isRequired, showInList: f.showInList, isActive: f.isActive,
+  }) as Prisma.InputJsonValue;
 
 export async function listFields(
   companyId: string,
@@ -33,14 +42,17 @@ export async function listAllFields(companyId: string) {
   });
 }
 
-export async function createField(companyId: string, input: CreateFieldInput) {
+export async function createField(companyId: string, input: CreateFieldInput, userId: string) {
   const data = createFieldSchema.parse(input);
   const client = db(companyId);
 
   const existing = await client.customFieldDefinition.findMany({
     where: { entity: data.entity },
-    select: { key: true, sortOrder: true },
+    select: { key: true, label: true, sortOrder: true },
   });
+  if (existing.some((f) => f.label.toLowerCase() === data.label.toLowerCase())) {
+    throw new Error("A field with this name already exists.");
+  }
   const taken = new Set(existing.map((f) => f.key));
 
   const base = makeKey(data.label);
@@ -50,7 +62,8 @@ export async function createField(companyId: string, input: CreateFieldInput) {
 
   const sortOrder = existing.reduce((m, f) => Math.max(m, f.sortOrder), -1) + 1;
 
-  return client.customFieldDefinition.create({
+  return client.$transaction(async (tx) => {
+    const field = await tx.customFieldDefinition.create({
     data: {
       companyId,
       entity: data.entity,
@@ -62,13 +75,20 @@ export async function createField(companyId: string, input: CreateFieldInput) {
       showInList: data.showInList,
       sortOrder,
     },
+    });
+    await writeAudit(tx, {
+      companyId, userId, entity: "CustomFieldDefinition", entityId: field.id,
+      action: "CREATE", newValue: fieldSnap(field),
+    });
+    return field;
   });
 }
 
 export async function updateField(
   companyId: string,
   id: string,
-  input: UpdateFieldInput
+  input: UpdateFieldInput,
+  userId: string
 ) {
   const data = updateFieldSchema.parse(input);
   const client = db(companyId);
@@ -78,15 +98,27 @@ export async function updateField(
   if (field.type === "SELECT" && (!data.options || data.options.length === 0)) {
     throw new Error("Add at least one option for a dropdown.");
   }
+  const others = await client.customFieldDefinition.findMany({
+    where: { entity: field.entity, NOT: { id } },
+    select: { label: true },
+  });
+  if (others.some((f) => f.label.toLowerCase() === data.label.toLowerCase())) {
+    throw new Error("A field with this name already exists.");
+  }
 
-  await client.customFieldDefinition.updateMany({
-    where: { id },
-    data: {
-      label: data.label,
-      options: field.type === "SELECT" ? data.options : undefined,
-      isRequired: data.isRequired,
-      showInList: data.showInList,
-    },
+  const changes = {
+    label: data.label,
+    options: field.type === "SELECT" ? data.options : undefined,
+    isRequired: data.isRequired,
+    showInList: data.showInList,
+  };
+  await client.$transaction(async (tx) => {
+    await tx.customFieldDefinition.updateMany({ where: { id }, data: changes });
+    await writeAudit(tx, {
+      companyId, userId, entity: "CustomFieldDefinition", entityId: id, action: "UPDATE",
+      oldValue: fieldSnap(field),
+      newValue: fieldSnap({ ...field, ...changes, options: changes.options ?? field.options }),
+    });
   });
 }
 
@@ -94,32 +126,68 @@ export async function updateField(
 export async function setFieldActive(
   companyId: string,
   id: string,
-  isActive: boolean
+  isActive: boolean,
+  userId: string
 ) {
-  const res = await db(companyId).customFieldDefinition.updateMany({
-    where: { id },
-    data: { isActive },
+  const client = db(companyId);
+  const field = await client.customFieldDefinition.findFirst({ where: { id } });
+  if (!field) throw new Error("Field not found.");
+  if (field.isActive === isActive) return;
+  await client.$transaction(async (tx) => {
+    await tx.customFieldDefinition.updateMany({ where: { id }, data: { isActive } });
+    await writeAudit(tx, {
+      companyId, userId, entity: "CustomFieldDefinition", entityId: id,
+      action: isActive ? "ACTIVATE" : "ARCHIVE",
+      oldValue: fieldSnap(field), newValue: fieldSnap({ ...field, isActive }),
+    });
   });
-  if (res.count === 0) throw new Error("Field not found.");
 }
 
-// Delete a field and every value saved for it in one transaction. Values live
-// as keys in each record's customFields JSON, so they are removed with the
-// definition; leaving them behind would be orphan data with no field to show.
-export async function deleteField(companyId: string, id: string) {
+// Permanent. Refused while any record still has a value saved in the field, so
+// no data is lost; hide the field instead. An empty Yes/No box (false) does not
+// count as a value. Leftover empty keys are cleaned up with the definition.
+export async function deleteField(companyId: string, id: string, userId: string) {
   const field = await db(companyId).customFieldDefinition.findFirst({
     where: { id },
-    select: { entity: true, key: true },
   });
   if (!field) throw new Error("Field not found.");
 
   const table = Prisma.raw(field.entity === "CONTACT" ? '"Contact"' : '"Item"');
 
   await prisma.$transaction(async (tx) => {
+    const used = await tx.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM ${table}
+      WHERE "companyId" = ${companyId}
+        AND "customFields" ->> ${field.key} IS NOT NULL
+        AND "customFields" ->> ${field.key} NOT IN ('false', '')
+    `;
+    const inUse = Number(used[0]?.n ?? 0);
+    if (inUse > 0) {
+      const what = field.entity === "ITEM" ? "item" : "contact";
+      throw new Error(
+        `This field has a value saved on ${inUse} ${inUse === 1 ? what : what + "s"}. Hide it instead.`
+      );
+    }
     const deleted = await tx.customFieldDefinition.deleteMany({
       where: { id, companyId, entity: field.entity },
     });
     if (deleted.count === 0) throw new Error("Field not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "CustomFieldDefinition",
+      entityId: id,
+      action: "DELETE",
+      oldValue: {
+        entity: field.entity,
+        key: field.key,
+        label: field.label,
+        type: field.type,
+        options: (field.options ?? null) as Prisma.InputJsonValue | null,
+        isRequired: field.isRequired,
+        isActive: field.isActive,
+      } as Prisma.InputJsonValue,
+    });
 
     await tx.$executeRaw`
       UPDATE ${table}
