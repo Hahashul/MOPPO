@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/backend/auth/permissions";
+import { requireRole, requireSession } from "@/backend/auth/permissions";
 import { friendlyError } from "@/backend/lib/errors";
 import type { ContactFormValues, ContactResult } from "./schema";
-import { createContact, setContactActive, updateContact } from "./service";
+import { createContact, deleteContact, setContactActive, updateContact } from "./service";
 
 function fail(e: unknown): ContactResult {
   return {
@@ -53,6 +53,18 @@ export async function setContactActiveAction(
   try {
     const s = await requireSession();
     await setContactActive(s.companyId, id, isActive, s.userId);
+    revalidatePath("/contacts");
+    return { ok: true, id };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// Permanent delete: OWNER/ADMIN only, like the other permanent deletes.
+export async function deleteContactAction(id: string): Promise<ContactResult> {
+  try {
+    const s = await requireRole(["OWNER", "ADMIN"]);
+    await deleteContact(s.companyId, id, s.userId);
     revalidatePath("/contacts");
     return { ok: true, id };
   } catch (e) {

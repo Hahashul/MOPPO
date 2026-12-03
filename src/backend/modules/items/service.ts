@@ -298,7 +298,7 @@ export async function updateItem(
   return { ok: true, id };
 }
 
-// Items are archived, never deleted, so old stock and invoices stay intact.
+// Archiving hides an item but keeps it for old records; deleteItem removes it.
 export async function setItemActive(
   companyId: string,
   id: string,
@@ -324,6 +324,36 @@ export async function setItemActive(
       action: isActive ? "ACTIVATE" : "ARCHIVE",
       oldValue: snapshot(existing),
       newValue: snapshot({ ...existing, isActive }),
+    });
+  });
+  return { ok: true, id };
+}
+
+// Permanent, for active and archived items alike. Refused once the item has
+// stock movements (the ledger is append-only); archive it instead. The
+// foreign key also blocks a movement written between the check and the delete.
+export async function deleteItem(
+  companyId: string,
+  id: string,
+  userId: string
+): Promise<ItemResult> {
+  const client = db(companyId);
+  const existing = await client.item.findFirst({ where: { id } });
+  if (!existing) return { errors: ["Item not found."] };
+  if (await client.stockMovement.count({ where: { itemId: id } })) {
+    return { errors: ["This item has stock movements. Archive it instead."] };
+  }
+
+  await client.$transaction(async (tx) => {
+    const res = await tx.item.deleteMany({ where: { id } });
+    if (res.count === 0) throw new Error("Item not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Item",
+      entityId: id,
+      action: "DELETE",
+      oldValue: snapshot(existing),
     });
   });
   return { ok: true, id };

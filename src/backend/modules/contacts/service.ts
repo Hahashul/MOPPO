@@ -210,7 +210,7 @@ export async function updateContact(
   return { ok: true, id };
 }
 
-// Contacts are archived, never deleted, so old invoices and records stay intact.
+// Archiving hides a contact but keeps it for old records; deleteContact removes it.
 export async function setContactActive(
   companyId: string,
   id: string,
@@ -240,6 +240,28 @@ export async function setContactActive(
       action: isActive ? "ACTIVATE" : "ARCHIVE",
       oldValue: snap(existing.isActive),
       newValue: snap(isActive),
+    });
+  });
+}
+
+// Permanent, for active and archived contacts alike. Nothing in the schema
+// references a contact yet; when purchases or sales link to contacts, refuse
+// here while any exist, like deleteItem does for stock movements.
+export async function deleteContact(companyId: string, id: string, userId: string) {
+  const client = db(companyId);
+  const existing = await client.contact.findFirst({ where: { id } });
+  if (!existing) throw new Error("Contact not found.");
+
+  await client.$transaction(async (tx) => {
+    const res = await tx.contact.deleteMany({ where: { id } });
+    if (res.count === 0) throw new Error("Contact not found.");
+    await writeAudit(tx, {
+      companyId,
+      userId,
+      entity: "Contact",
+      entityId: id,
+      action: "DELETE",
+      oldValue: snapshot({ ...existing, address: (existing.address ?? null) as Address | null }),
     });
   });
 }

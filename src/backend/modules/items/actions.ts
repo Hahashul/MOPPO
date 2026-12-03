@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/backend/auth/permissions";
+import { requireRole, requireSession } from "@/backend/auth/permissions";
 import { friendlyError } from "@/backend/lib/errors";
 import type { ItemFormValues, ItemResult } from "./schema";
-import { createItem, setItemActive, updateItem } from "./service";
+import { createItem, deleteItem, setItemActive, updateItem } from "./service";
 
 const PATH = "/items";
 
@@ -55,6 +55,18 @@ export async function setItemActiveAction(
   try {
     const s = await requireSession();
     const res = await setItemActive(s.companyId, id, isActive, s.userId);
+    if ("ok" in res) revalidatePath(PATH);
+    return res;
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// Permanent delete: OWNER/ADMIN only, like the other permanent deletes.
+export async function deleteItemAction(id: string): Promise<ItemResult> {
+  try {
+    const s = await requireRole(["OWNER", "ADMIN"]);
+    const res = await deleteItem(s.companyId, id, s.userId);
     if ("ok" in res) revalidatePath(PATH);
     return res;
   } catch (e) {
