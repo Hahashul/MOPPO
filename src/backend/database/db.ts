@@ -42,12 +42,10 @@ export function db(companyId: string) {
             if (operation === "upsert") {
               a.create = { ...a.create, companyId };
             }
-            // companyId never changes after creation.
+            // companyId never changes after creation; a caller that tries is a bug.
             for (const k of ["data", "update"]) {
-              if (a[k] && typeof a[k] === "object" && !Array.isArray(a[k])) {
-                const copy = { ...a[k] };
-                delete copy.companyId;
-                a[k] = copy;
+              if (a[k]?.companyId !== undefined || a[k]?.company !== undefined) {
+                throw new Error(`${model}.${operation}: companyId cannot be changed.`);
               }
             }
           }
