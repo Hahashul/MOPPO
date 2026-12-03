@@ -1,3 +1,4 @@
+import type { Role, User } from "@prisma/client";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -44,12 +45,15 @@ export const getSession = cache(async () => {
       companyId: string;
       authVersion: number;
     };
-    const m = await prisma.membership.findUnique({
-      where: { userId_companyId: { userId, companyId } },
-      include: { user: true },
-    });
-    if (!m || !m.user.isActive || m.user.authVersion !== authVersion) return null;
-    return { userId, companyId, role: m.role, user: m.user };
+    // One round trip: Prisma 5 sends `include` as two sequential queries.
+    const [row] = await prisma.$queryRaw<(User & { role: Role })[]>`
+      SELECT u.*, m.role
+      FROM "Membership" m JOIN "User" u ON u.id = m."userId"
+      WHERE m."userId" = ${userId} AND m."companyId" = ${companyId}
+    `;
+    if (!row || !row.isActive || row.authVersion !== authVersion) return null;
+    const { role, ...user } = row;
+    return { userId, companyId, role, user };
   } catch {
     return null;
   }
