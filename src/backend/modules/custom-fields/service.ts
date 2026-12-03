@@ -161,9 +161,9 @@ export async function deleteField(companyId: string, id: string, userId: string)
   const table = Prisma.raw(field.entity === "CONTACT" ? '"Contact"' : '"Item"');
 
   await prisma.$transaction(async (tx) => {
-    // Blocks writes to the table until commit, so no value can be saved between
-    // the "in use" count and the key removal below (it would be lost).
-    await tx.$executeRaw`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`;
+    // Waits for this company's open contact/item saves and holds new ones until
+    // commit, so no value lands between the "in use" count and the key removal.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${fieldLock(companyId, field.entity)})`;
     const used = await tx.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM ${table}
       WHERE "companyId" = ${companyId}
@@ -208,6 +208,33 @@ export async function deleteField(companyId: string, id: string, userId: string)
 }
 
 type Tx = Prisma.TransactionClient;
+
+// One lock per company and entity: deleteField holds it alone, saves share it.
+const fieldLock = (companyId: string, entity: CustomFieldEntity) =>
+  Prisma.sql`hashtextextended(${`custom-fields:${companyId}:${entity}`}, 0)`;
+
+/**
+ * Call inside a contact or item write transaction, before the write. Waits for a
+ * running deleteField, then refuses values for a field deleted since they were
+ * validated, so no orphan value is saved (a later field with the same label
+ * would get the same key and show it again).
+ */
+export async function guardCustomValues(
+  tx: Pick<Tx, "$executeRaw" | "$queryRaw">,
+  companyId: string,
+  entity: CustomFieldEntity,
+  values: Record<string, unknown>
+) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${fieldLock(companyId, entity)})`;
+  const defs = await tx.$queryRaw<{ key: string }[]>`
+    SELECT key FROM "CustomFieldDefinition"
+    WHERE "companyId" = ${companyId} AND entity::text = ${entity}
+  `;
+  const known = new Set(defs.map((d) => d.key));
+  if (Object.keys(values).some((k) => !known.has(k))) {
+    throw new Error("A custom field was just deleted. Reload the page and try again.");
+  }
+}
 
 // The saved sort per entity lives in Company.settings.customFieldSort.
 function sortFrom(settings: unknown, entity: CustomFieldEntity): SortKey | null {

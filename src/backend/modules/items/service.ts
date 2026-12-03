@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
-import { validateCustomValues } from "@/backend/modules/custom-fields/service";
+import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
 
 export const PAGE_SIZE = 25;
@@ -198,6 +198,7 @@ export async function createItem(
   };
 
   const created = await client.$transaction(async (tx) => {
+    await guardCustomValues(tx, companyId, "ITEM", cv.values);
     const item = await tx.item.create({ data: { companyId, ...data } });
     await writeAudit(tx, {
       companyId,
@@ -280,6 +281,7 @@ export async function updateItem(
   if (unchanged) return { ok: true, id };
 
   await client.$transaction(async (tx) => {
+    await guardCustomValues(tx, companyId, "ITEM", cv.values);
     const res = await tx.item.updateMany({
       where: { id, companyId },
       data,

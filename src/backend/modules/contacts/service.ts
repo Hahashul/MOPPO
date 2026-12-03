@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
-import { validateCustomValues } from "@/backend/modules/custom-fields/service";
+import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import {
   contactSchema,
   type ContactFormValues,
@@ -126,6 +126,7 @@ export async function createContact(
 
   const data = toData(parsed.data);
   const created = await db(companyId).$transaction(async (tx) => {
+    await guardCustomValues(tx, companyId, "CONTACT", cv.values);
     const contact = await tx.contact.create({
       data: {
         companyId,
@@ -188,6 +189,7 @@ export async function updateContact(
   if (sameJson(before, after)) return { ok: true, id };
 
   await client.$transaction(async (tx) => {
+    await guardCustomValues(tx, companyId, "CONTACT", cv.values);
     const res = await tx.contact.updateMany({
       where: { id },
       data: {
