@@ -85,10 +85,12 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           : await updateItemAction(itemId!, values, custom);
       if ("errors" in res) {
         setErrors(res.errors);
-        if (res.errors.length > 0) toast.error(res.errors[0]);
+        // One id: a new error replaces the last, and a save clears it.
+        if (res.errors.length > 0) toast.error(res.errors[0], { id: "item-form" });
         return;
       }
-      toast.success(mode === "create" ? "Item added." : "Item saved.");
+      setErrors([]);
+      toast.success(mode === "create" ? "Item added." : "Item saved.", { id: "item-form" });
       router.push(`/items/${res.id}`);
     });
   }

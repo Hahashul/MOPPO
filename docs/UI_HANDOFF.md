@@ -250,7 +250,10 @@ shadcn `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell`/`T
 `Label` + control slot (`Input`/`Select`/`Textarea`/`Checkbox`/`Switch`) + error text `text-xs` `text-destructive` directly under the field (12 px); required asterisk `*` in `destructive`. One wrapper for every form field so labels and errors are uniform.
 
 ### ConfirmDialog
-shadcn `Dialog`: title, description, `Button` destructive ("Archive contact") + `Button` outline ("Cancel").
+shadcn `Dialog`: title, description, `Button` destructive ("Archive contact") + `Button` outline ("Cancel"). Keeps its last title and description while it animates closed, so callers may clear the record it names on close.
+
+### Error screen
+`src/app/(app)/error.tsx` (inside the shell) and `src/app/error.tsx` (errors in the `(app)` layout itself, e.g. the session check): `EmptyState` with a warning icon, "Something went wrong loading this page.", `Button` "Try again" (refetches the page, then `reset()`) and `Button` outline "Go to Dashboard". No error details are shown.
 
 ## 5. Variant / size matrix
 
@@ -436,6 +439,7 @@ Applied via `shadow-[elevation]` utilities or `data-[state=open]:shadow-elevatio
 - Error: red icon, `bg-destructive text-destructive-foreground`, 5000 ms, action "Dismiss".
 - Warning: amber icon, `bg-warning text-warning-foreground`, 4000 ms.
 - Loading: spinner icon, `bg-muted text-muted-foreground`, indefinite.
+- Contact and item forms give their toasts one id per form (`contact-form`, `item-form`): a new error replaces the last one, and the success toast replaces any error left from an earlier try.
 
 ### 10.5 Re-spec of Four Screens — Exact Changes (BLUE-LED REVISION)
 

@@ -139,7 +139,8 @@ export function CustomFieldsManager({ fields, sorts }: { fields: FieldRow[]; sor
   }
 
   function closeDialog() {
-    setDialog({ open: false, field: null });
+    // Keep the field so the title stays "Edit field" while the dialog animates closed.
+    setDialog((d) => ({ ...d, open: false }));
     setError(null);
   }
 
@@ -289,7 +290,7 @@ export function CustomFieldsManager({ fields, sorts }: { fields: FieldRow[]; sor
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && !deletePending && setDeleting(null)}
-        title={`Delete "${deleting?.label ?? "this field"}"?`}
+        title={`Delete "${deleting?.label ?? ""}"?`}
         description={`This removes the field from every ${
           deleting?.entity === "ITEM" ? "item" : "contact"
         }. It cannot be deleted while any record has a value saved in it; hide it instead in that case. This cannot be undone.`}

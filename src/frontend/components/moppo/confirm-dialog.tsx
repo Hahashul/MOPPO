@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import {
   Dialog,
@@ -36,12 +37,18 @@ function ConfirmDialog({
   destructive = true,
   onConfirm,
 }: ConfirmDialogProps) {
+  // Keep the last text while the dialog animates closed: callers often clear what it names on close.
+  const [shown, setShown] = useState({ title, description })
+  if (open && (shown.title !== title || shown.description !== description)) {
+    setShown({ title, description })
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-6 sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
+          <DialogTitle>{shown.title}</DialogTitle>
+          {shown.description ? <DialogDescription>{shown.description}</DialogDescription> : null}
         </DialogHeader>
         <DialogFooter className="-mx-6 -mb-6 px-6 py-4">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>

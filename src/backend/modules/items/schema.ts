@@ -36,10 +36,10 @@ export const itemSchema = z.object({
     .refine(atMostDecimals(2), "Tax rate can have at most 2 decimals")
     .default(0),
   salePrice: z.coerce
-    .number({ message: "Enter a valid sale price" })
-    .min(0, "Sale price cannot be negative")
-    .max(100000000000, "Sale price is too large")
-    .refine(atMostDecimals(2), "Sale price can have at most 2 decimals")
+    .number({ message: "Enter a valid selling price" })
+    .min(0, "Selling price cannot be negative")
+    .max(100000000000, "Selling price is too large")
+    .refine(atMostDecimals(2), "Selling price can have at most 2 decimals")
     .default(0),
   costPrice: z.coerce
     .number({ message: "Enter a valid cost price" })

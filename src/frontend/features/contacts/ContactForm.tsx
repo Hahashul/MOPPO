@@ -52,10 +52,12 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
           : await updateContactAction(contactId!, values, custom);
       if ("errors" in res) {
         setErrors(res.errors);
-        if (res.errors.length > 0) toast.error(res.errors[0]);
+        // One id: a new error replaces the last, and a save clears it.
+        if (res.errors.length > 0) toast.error(res.errors[0], { id: "contact-form" });
         return;
       }
-      toast.success(mode === "create" ? "Contact added." : "Contact saved.");
+      setErrors([]);
+      toast.success(mode === "create" ? "Contact added." : "Contact saved.", { id: "contact-form" });
       router.push(`/contacts/${res.id}`);
     });
   }
