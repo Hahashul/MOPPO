@@ -247,6 +247,13 @@ async function applySort(
     orderBy: sortOrderBy(sort, "label"),
     select: { id: true, label: true, sortOrder: true },
   });
+  // Labels sort case-insensitively (alpha, Bravo); the column itself sorts byte-wise.
+  if (sort === "name_asc" || sort === "name_desc") {
+    const dir = sort === "name_asc" ? 1 : -1;
+    fields.sort((a, b) =>
+      dir * (a.label.localeCompare(b.label, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : 1))
+    );
+  }
   const moved = fields.flatMap((f, pos) => (f.sortOrder === pos ? [] : [{ f, pos }]));
   if (moved.length === 0) return;
 
