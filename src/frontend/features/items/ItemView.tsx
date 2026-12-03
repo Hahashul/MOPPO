@@ -1,0 +1,145 @@
+import Link from "next/link";
+import type { RecordActivity } from "@/backend/database/audit";
+import { setItemActiveAction } from "@/backend/modules/items/actions";
+import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
+import { Button } from "@/frontend/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { ArchiveButton } from "@/frontend/components/moppo/archive-button";
+import { DetailList } from "@/frontend/components/moppo/detail-list";
+import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordName } from "@/frontend/components/moppo/record-name";
+import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
+import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
+import { formatMoney } from "./format";
+
+type Item = {
+  id: string;
+  name: string;
+  sku: string;
+  hsn: string | null;
+  kindId: string;
+  unit: string;
+  taxRate: { toString(): string };
+  salePrice: { toString(): string };
+  costPrice: { toString(): string };
+  reorderLevel: { toString(): string };
+  customFields: unknown;
+  isActive: boolean;
+};
+
+type Props = {
+  item: Item;
+  kinds: { id: string; name: string }[];
+  fields: CustomFieldDef[];
+  activity: RecordActivity[];
+  canArchive: boolean;
+};
+
+export function ItemView({ item, kinds, fields, activity, canArchive }: Props) {
+  const custom = (item.customFields ?? {}) as Record<string, unknown>;
+  const kindNames = Object.fromEntries(kinds.map((k) => [k.id, k.name]));
+  const kindName = kindNames[item.kindId] ?? null;
+
+  return (
+    <div className="space-y-6">
+      <RecordName name={item.name} />
+      <PageHeader
+        title={item.name}
+        caption={[kindName, item.sku].filter(Boolean).join(" · ")}
+        action={
+          <>
+            <Button nativeButton={false} render={<Link href={`/items/${item.id}/edit`} />}>
+              Edit
+            </Button>
+            {canArchive && (
+              <ArchiveButton
+                id={item.id}
+                name={item.name}
+                noun="item"
+                isActive={item.isActive}
+                action={setItemActiveAction}
+              />
+            )}
+          </>
+        }
+      />
+
+      {!item.isActive && (
+        <Alert>
+          <AlertDescription>This item is archived.</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  { label: "SKU", value: item.sku },
+                  { label: "Type", value: kindName },
+                  { label: "Unit", value: item.unit },
+                  { label: "HSN", value: item.hsn },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          {fields.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Custom fields</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DetailList
+                  items={fields.map((f) => ({ label: f.label, value: formatCustomValue(f, custom[f.key]) }))}
+                />
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  { label: "Selling price", value: formatMoney(item.salePrice) },
+                  { label: "Cost price", value: formatMoney(item.costPrice) },
+                  { label: "GST rate", value: `${item.taxRate.toString()}%` },
+                  { label: "Reorder level", value: `${item.reorderLevel.toString()} ${item.unit}` },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <RecentActivity
+            entries={activity}
+            vocab={{
+              noun: "item",
+              labels: {
+                name: "Name",
+                sku: "SKU",
+                hsn: "HSN",
+                kindId: "Type",
+                unit: "Unit",
+                taxRate: "GST rate",
+                salePrice: "Selling price",
+                costPrice: "Cost price",
+                reorderLevel: "Reorder level",
+              },
+              money: ["salePrice", "costPrice"],
+              values: { kindId: kindNames },
+              suffix: { taxRate: "%" },
+              customLabels: Object.fromEntries(fields.map((f) => [f.key, f.label])),
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

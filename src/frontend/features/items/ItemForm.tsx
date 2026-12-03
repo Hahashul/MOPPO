@@ -4,18 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  createItemAction,
-  updateItemAction,
-} from "@/backend/modules/items/actions";
+import { createItemAction, updateItemAction } from "@/backend/modules/items/actions";
 import type { ItemFormValues } from "@/backend/modules/items/schema";
 import { Button } from "@/frontend/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import {
   Select,
@@ -24,15 +15,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/frontend/components/ui/select";
+import { FormField } from "@/frontend/components/moppo/form-field";
+import { FormLayout, FormSection } from "@/frontend/components/moppo/form-layout";
 import { CustomFieldInputs } from "@/frontend/features/custom-fields/CustomFieldInputs";
 import type { CustomFieldDef, CustomValues } from "@/frontend/features/custom-fields/defs";
-import { FormField } from "@/frontend/components/moppo/form-field";
 
 const GST_SLABS = [0, 5, 12, 18, 28];
 
-function Help({ children }: { children: React.ReactNode }) {
-  return <p className="text-xs text-muted-foreground">{children}</p>;
-}
+type Option = { id: string; name: string };
 
 type Props = {
   mode: "create" | "edit";
@@ -40,31 +30,49 @@ type Props = {
   initial: ItemFormValues;
   initialCustom: CustomValues;
   customFields: CustomFieldDef[];
-  kinds: { id: string; name: string }[];
-  units: { id: string; name: string }[];
-  archiveAction?: React.ReactNode;
+  kinds: Option[];
+  units: Option[];
 };
 
-export function ItemForm({
-  mode,
-  itemId,
-  initial,
-  initialCustom,
-  customFields,
-  kinds,
-  units,
-  archiveAction,
-}: Props) {
+function OptionSelect({
+  id,
+  value,
+  options,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  options: Option[];
+  placeholder: string;
+  onChange: (v: string) => void;
+}) {
+  const names = Object.fromEntries(options.map((o) => [o.id, o.name]));
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v ?? "")} disabled={options.length === 0}>
+      <SelectTrigger id={id} className="h-9 w-full" size="default">
+        <SelectValue placeholder={placeholder}>{(v: string) => names[v] ?? placeholder}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.id} value={o.id}>
+            {o.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function ItemForm({ mode, itemId, initial, initialCustom, customFields, kinds, units }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<ItemFormValues>(initial);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+  const backHref = itemId ? `/items/${itemId}` : "/items";
 
-  function set<K extends keyof ItemFormValues>(
-    key: K,
-    value: ItemFormValues[K]
-  ) {
+  function set<K extends keyof ItemFormValues>(key: K, value: ItemFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
   }
 
@@ -81,229 +89,112 @@ export function ItemForm({
         return;
       }
       toast.success(mode === "create" ? "Item added." : "Item saved.");
-      router.push("/items");
+      router.push(`/items/${res.id}`);
     });
   }
 
+  const setupLink = (
+    <Link href="/settings/item-setup" className="text-primary underline-offset-4 hover:underline">
+      Set them up first.
+    </Link>
+  );
+
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <Card className="shadow-elevation-1">
-        <CardHeader>
-          <CardTitle className="text-xl">Basic</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Name" required id="name">
-              <Input
-                id="name"
-                value={values.name}
-                onChange={(e) => set("name", e.target.value)}
-                required
-                autoFocus
-                className="h-9"
-              />
-            </FormField>
-
-            <FormField label="Type" required id="kindId">
-              <Select
-                value={values.kindId}
-                onValueChange={(v) => set("kindId", v ?? "")}
-                disabled={kinds.length === 0}
-              >
-                <SelectTrigger id="kindId" className="h-9 w-full" size="default">
-                  <SelectValue placeholder="Choose a type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {kinds.map((k) => (
-                    <SelectItem key={k.id} value={k.id}>
-                      {k.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {kinds.length === 0 && (
-                <Help>
-                  No item types yet.{" "}
-                  <Link href="/settings/item-setup" className="underline">
-                    Set up item types first.
-                  </Link>
-                </Help>
-              )}
-            </FormField>
-
-            <FormField label="SKU" required id="sku">
-              <Input
-                id="sku"
-                value={values.sku}
-                onChange={(e) => set("sku", e.target.value)}
-                placeholder="e.g. LED-BULB-12W"
-                required
-                className="h-9 font-mono"
-              />
-              <Help>Letters, numbers and dashes - unique per company.</Help>
-            </FormField>
-
-            <FormField label="Unit" required id="unitId">
-              <Select
-                value={values.unitId}
-                onValueChange={(v) => set("unitId", v ?? "")}
-                disabled={units.length === 0}
-              >
-                <SelectTrigger id="unitId" className="h-9 w-full" size="default">
-                  <SelectValue placeholder="Choose a unit" />
-                </SelectTrigger>
-                <SelectContent>
-                  {units.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {units.length === 0 && (
-                <Help>
-                  No units yet.{" "}
-                  <Link href="/settings/item-setup" className="underline">
-                    Set up units first.
-                  </Link>
-                </Help>
-              )}
-            </FormField>
-
-            <FormField label="HSN" id="hsn">
-              <Input
-                id="hsn"
-                value={values.hsn}
-                onChange={(e) => set("hsn", e.target.value)}
-                placeholder="e.g. 8539"
-                inputMode="numeric"
-                className="h-9 font-mono"
-              />
-              <Help>4 to 8 digits.</Help>
-            </FormField>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-elevation-1">
-        <CardHeader>
-          <CardTitle className="text-xl">Pricing and tax</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="GST rate (%)" id="taxRate">
-              <Input
-                id="taxRate"
-                value={values.taxRate}
-                onChange={(e) => set("taxRate", e.target.value)}
-                inputMode="decimal"
-                className="h-9 font-mono"
-              />
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {GST_SLABS.map((slab) => (
-                  <Button
-                    key={slab}
-                    type="button"
-                    size="sm"
-                    variant={
-                      values.taxRate === String(slab) ? "default" : "outline"
-                    }
-                    onClick={() => set("taxRate", String(slab))}
-                  >
-                    {slab}%
-                  </Button>
-                ))}
-              </div>
-              <Help>Any rate is allowed; these are the usual GST slabs.</Help>
-            </FormField>
-
-            <div className="space-y-4">
-              <FormField label="Selling price" id="salePrice">
-                <Input
-                  id="salePrice"
-                  value={values.salePrice}
-                  onChange={(e) => set("salePrice", e.target.value)}
-                  inputMode="decimal"
-                  className="h-9 font-mono"
-                />
-                <Help>Amount in ₹, up to 2 decimals.</Help>
-              </FormField>
-
-              <FormField label="Cost price" id="costPrice">
-                <Input
-                  id="costPrice"
-                  value={values.costPrice}
-                  onChange={(e) => set("costPrice", e.target.value)}
-                  inputMode="decimal"
-                  className="h-9 font-mono"
-                />
-                <Help>Amount in ₹, up to 4 decimals.</Help>
-              </FormField>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-elevation-1">
-        <CardHeader>
-          <CardTitle className="text-xl">Stock</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Reorder level" id="reorderLevel">
-            <Input
-              id="reorderLevel"
-              value={values.reorderLevel}
-              onChange={(e) => set("reorderLevel", e.target.value)}
-              inputMode="decimal"
-              className="h-9 font-mono"
-            />
-            <Help>Warn when stock on hand falls to this quantity.</Help>
+    <form onSubmit={submit}>
+      <FormLayout
+        summary={[
+          { label: "Name", value: values.name.trim() || null, wide: true },
+          { label: "Type", value: kinds.find((k) => k.id === values.kindId)?.name ?? null, wide: true },
+          { label: "SKU", value: values.sku.trim() || null, wide: true },
+          { label: "Selling price", value: values.salePrice ? `₹${values.salePrice}` : null, wide: true },
+        ]}
+      >
+        <FormSection title="Details">
+          <FormField label="Name" required id="name">
+            <Input id="name" value={values.name} onChange={(e) => set("name", e.target.value)} required autoFocus className="h-9" />
           </FormField>
-        </CardContent>
-      </Card>
+          <FormField
+            label="Type"
+            required
+            id="kindId"
+            hint={kinds.length === 0 ? <>No item types yet. {setupLink}</> : undefined}
+          >
+            <OptionSelect id="kindId" value={values.kindId} options={kinds} placeholder="Choose a type" onChange={(v) => set("kindId", v)} />
+          </FormField>
+          <FormField label="SKU" required id="sku" hint="Letters, numbers and dashes; unique in your company.">
+            <Input id="sku" value={values.sku} onChange={(e) => set("sku", e.target.value)} required className="h-9 font-mono" />
+          </FormField>
+          <FormField
+            label="Unit"
+            required
+            id="unitId"
+            hint={units.length === 0 ? <>No units yet. {setupLink}</> : undefined}
+          >
+            <OptionSelect id="unitId" value={values.unitId} options={units} placeholder="Choose a unit" onChange={(v) => set("unitId", v)} />
+          </FormField>
+          <FormField label="HSN" optional id="hsn" hint="4 to 8 digits.">
+            <Input id="hsn" value={values.hsn} onChange={(e) => set("hsn", e.target.value)} inputMode="numeric" className="h-9 font-mono" />
+          </FormField>
+        </FormSection>
 
-      {customFields.length > 0 && (
-        <Card className="shadow-elevation-1">
-          <CardHeader>
-            <CardTitle className="text-xl">Extra details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <FormSection title="Pricing and tax">
+          <FormField label="Selling price" id="salePrice" hint="Amount in ₹, up to 2 decimals.">
+            <Input id="salePrice" value={values.salePrice} onChange={(e) => set("salePrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
+          </FormField>
+          <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 4 decimals.">
+            <Input id="costPrice" value={values.costPrice} onChange={(e) => set("costPrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
+          </FormField>
+          <FormField label="GST rate (%)" id="taxRate" hint="Any rate is allowed; these are the usual GST slabs." wide>
+            <Input id="taxRate" value={values.taxRate} onChange={(e) => set("taxRate", e.target.value)} inputMode="decimal" className="h-9 tabular-nums sm:w-40" />
+            <div className="flex flex-wrap gap-2">
+              {GST_SLABS.map((slab) => (
+                <Button
+                  key={slab}
+                  type="button"
+                  size="sm"
+                  variant={values.taxRate === String(slab) ? "secondary" : "outline"}
+                  aria-pressed={values.taxRate === String(slab)}
+                  onClick={() => set("taxRate", String(slab))}
+                >
+                  {slab}%
+                </Button>
+              ))}
+            </div>
+          </FormField>
+        </FormSection>
+
+        <FormSection title="Stock">
+          <FormField label="Reorder level" id="reorderLevel" hint="Warn when stock on hand falls to this quantity.">
+            <Input id="reorderLevel" value={values.reorderLevel} onChange={(e) => set("reorderLevel", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
+          </FormField>
+        </FormSection>
+
+        {customFields.length > 0 && (
+          <FormSection title="Custom fields">
             <CustomFieldInputs
               fields={customFields}
               values={custom}
               onChange={(key, value) => setCustom((c) => ({ ...c, [key]: value }))}
             />
-          </CardContent>
-        </Card>
-      )}
+          </FormSection>
+        )}
+      </FormLayout>
 
       {errors.length > 0 && (
-        <ul className="space-y-1 text-xs text-destructive">
+        <ul role="alert" className="mt-6 space-y-1 text-xs text-destructive">
           {errors.map((e) => (
             <li key={e}>{e}</li>
           ))}
         </ul>
       )}
 
-      <div className="flex flex-col gap-3 border-t border-border bg-background/95 pb-4 pt-4 sm:flex-row sm:items-center sm:justify-between sticky bottom-0 backdrop-blur-sm">
-        <div className="flex gap-2">
-          <Button type="submit" disabled={pending}>
-            {pending
-              ? "Saving…"
-              : mode === "create"
-                ? "Add item"
-                : "Save changes"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => router.push("/items")}
-          >
-            Cancel
-          </Button>
-        </div>
-        {archiveAction ?? null}
+      <div className="mt-6 flex justify-end gap-3 border-t pt-4">
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(backHref)}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : mode === "create" ? "Add item" : "Save changes"}
+        </Button>
       </div>
     </form>
   );

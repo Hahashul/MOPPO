@@ -14,7 +14,7 @@ export function CustomFieldInputs({ fields, values, onChange }: Props) {
   if (fields.length === 0) return null;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <>
       {fields.map((f) => {
         const id = `cf-${f.key}`;
         const v = values[f.key];
@@ -70,6 +70,6 @@ export function CustomFieldInputs({ fields, values, onChange }: Props) {
           </div>
         );
       })}
-    </div>
+    </>
   );
 }

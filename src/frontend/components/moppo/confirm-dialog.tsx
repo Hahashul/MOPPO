@@ -19,6 +19,8 @@ interface ConfirmDialogProps {
   pendingLabel?: string
   cancelLabel?: string
   pending?: boolean
+  /** Red action for deletes; archive and other reversible actions use the default button. */
+  destructive?: boolean
   onConfirm: () => void
 }
 
@@ -31,6 +33,7 @@ function ConfirmDialog({
   pendingLabel = "Working…",
   cancelLabel = "Cancel",
   pending = false,
+  destructive = true,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -44,7 +47,7 @@ function ConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={pending}>
+          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={pending}>
             {pending ? pendingLabel : confirmLabel}
           </Button>
         </DialogFooter>

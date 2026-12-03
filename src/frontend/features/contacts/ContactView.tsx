@@ -1,0 +1,168 @@
+import Link from "next/link";
+import type { RecordActivity } from "@/backend/database/audit";
+import { setContactActiveAction } from "@/backend/modules/contacts/actions";
+import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
+import { Button } from "@/frontend/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { ArchiveButton } from "@/frontend/components/moppo/archive-button";
+import { DetailList } from "@/frontend/components/moppo/detail-list";
+import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordName } from "@/frontend/components/moppo/record-name";
+import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
+import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
+import { CONTACT_TYPE_LABELS } from "./labels";
+
+type Contact = {
+  id: string;
+  type: keyof typeof CONTACT_TYPE_LABELS;
+  name: string;
+  code: string | null;
+  phone: string | null;
+  email: string | null;
+  taxId: string | null;
+  segment: string | null;
+  creditLimit: { toString(): string };
+  address: unknown;
+  customFields: unknown;
+  isActive: boolean;
+};
+
+type Props = {
+  contact: Contact;
+  fields: CustomFieldDef[];
+  activity: RecordActivity[];
+  canArchive: boolean;
+};
+
+function formatRupees(value: { toString(): string }) {
+  return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
+export function ContactView({ contact, fields, activity, canArchive }: Props) {
+  const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
+  const custom = (contact.customFields ?? {}) as Record<string, unknown>;
+  const typeLabel = CONTACT_TYPE_LABELS[contact.type];
+
+  return (
+    <div className="space-y-6">
+      <RecordName name={contact.name} />
+      <PageHeader
+        title={contact.name}
+        caption={[typeLabel, contact.code].filter(Boolean).join(" · ")}
+        action={
+          <>
+            <Button nativeButton={false} render={<Link href={`/contacts/${contact.id}/edit`} />}>
+              Edit
+            </Button>
+            {canArchive && (
+              <ArchiveButton
+                id={contact.id}
+                name={contact.name}
+                noun="contact"
+                isActive={contact.isActive}
+                action={setContactActiveAction}
+              />
+            )}
+          </>
+        }
+      />
+
+      {!contact.isActive && (
+        <Alert>
+          <AlertDescription>This contact is archived.</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  { label: "Type", value: typeLabel },
+                  { label: "Code", value: contact.code },
+                  { label: "Phone", value: contact.phone },
+                  { label: "Email", value: contact.email },
+                  { label: "GSTIN / Tax ID", value: contact.taxId },
+                  { label: "Segment", value: contact.segment },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Address</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  { label: "Street address", value: addr.line1 ?? null, wide: true },
+                  { label: "City", value: addr.city ?? null },
+                  { label: "State", value: addr.state ?? null },
+                  { label: "Pincode", value: addr.pincode ?? null },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          {fields.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Custom fields</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DetailList
+                  items={fields.map((f) => ({ label: f.label, value: formatCustomValue(f, custom[f.key]) }))}
+                />
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  {
+                    label: "Credit limit",
+                    value: contact.type === "SUPPLIER" ? null : formatRupees(contact.creditLimit),
+                    wide: true,
+                  },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <RecentActivity
+            entries={activity}
+            vocab={{
+              noun: "contact",
+              labels: {
+                type: "Type",
+                name: "Name",
+                code: "Code",
+                phone: "Phone",
+                email: "Email",
+                taxId: "GSTIN / Tax ID",
+                segment: "Segment",
+                creditLimit: "Credit limit",
+                "address.line1": "Street address",
+                "address.city": "City",
+                "address.state": "State",
+                "address.pincode": "Pincode",
+              },
+              money: ["creditLimit"],
+              values: { type: CONTACT_TYPE_LABELS },
+              customLabels: Object.fromEntries(fields.map((f) => [f.key, f.label])),
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

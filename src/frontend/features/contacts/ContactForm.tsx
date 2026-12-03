@@ -9,7 +9,6 @@ import {
 } from "@/backend/modules/contacts/actions";
 import type { ContactFormValues } from "@/backend/modules/contacts/schema";
 import { Button } from "@/frontend/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import {
   Select,
@@ -18,9 +17,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/frontend/components/ui/select";
+import { FormField } from "@/frontend/components/moppo/form-field";
+import { FormLayout, FormSection } from "@/frontend/components/moppo/form-layout";
 import { CustomFieldInputs } from "@/frontend/features/custom-fields/CustomFieldInputs";
 import type { CustomFieldDef, CustomValues } from "@/frontend/features/custom-fields/defs";
-import { FormField } from "@/frontend/components/moppo/form-field";
 import { CONTACT_TYPE_LABELS } from "./labels";
 
 type Props = {
@@ -31,23 +31,15 @@ type Props = {
   customFields: CustomFieldDef[];
 };
 
-export function ContactForm({
-  mode,
-  contactId,
-  initial,
-  initialCustom,
-  customFields,
-}: Props) {
+export function ContactForm({ mode, contactId, initial, initialCustom, customFields }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<ContactFormValues>(initial);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+  const backHref = contactId ? `/contacts/${contactId}` : "/contacts";
 
-  function set<K extends keyof ContactFormValues>(
-    key: K,
-    value: ContactFormValues[K]
-  ) {
+  function set<K extends keyof ContactFormValues>(key: K, value: ContactFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
   }
 
@@ -61,176 +53,115 @@ export function ContactForm({
       if ("errors" in res) {
         setErrors(res.errors);
         if (res.errors.length > 0) toast.error(res.errors[0]);
-      } else {
-        toast.success(mode === "create" ? "Contact added." : "Contact saved.");
-        router.push("/contacts");
+        return;
       }
+      toast.success(mode === "create" ? "Contact added." : "Contact saved.");
+      router.push(`/contacts/${res.id}`);
     });
   }
 
-  return (
-    <form onSubmit={submit} className="space-y-6">
-      <Card className="shadow-elevation-1">
-        <CardHeader>
-          <CardTitle className="text-xl">Basic details</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Type" required>
-              <Select
-                value={values.type}
-                onValueChange={(v) => set("type", v as ContactFormValues["type"])}
-              >
-                <SelectTrigger className="h-9 w-full" size="default">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(CONTACT_TYPE_LABELS).map(([k, label]) => (
-                    <SelectItem key={k} value={k}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-            <FormField label="Name" required>
-              <Input
-                id="name"
-                value={values.name}
-                onChange={(e) => set("name", e.target.value)}
-                required
-                autoFocus
-                className="h-9"
-              />
-            </FormField>
-            <FormField label="Phone">
-              <Input
-                id="phone"
-                value={values.phone}
-                onChange={(e) => set("phone", e.target.value)}
-                className="h-9"
-              />
-            </FormField>
-            <FormField label="Email">
-              <Input
-                id="email"
-                type="email"
-                value={values.email}
-                onChange={(e) => set("email", e.target.value)}
-                className="h-9"
-              />
-            </FormField>
-            <FormField label="GSTIN / Tax ID">
-              <Input
-                id="taxId"
-                value={values.taxId}
-                onChange={(e) => set("taxId", e.target.value)}
-                className="h-9"
-              />
-            </FormField>
-            <FormField label="Code (optional)">
-              <Input
-                id="code"
-                value={values.code}
-                onChange={(e) => set("code", e.target.value)}
-                placeholder="e.g. DLR-001"
-                className="h-9"
-              />
-            </FormField>
-            {values.type !== "SUPPLIER" && (
-              <>
-                <FormField label="Segment (optional, e.g. dealer, retail, project)">
-                  <Input
-                    id="segment"
-                    value={values.segment}
-                    onChange={(e) => set("segment", e.target.value)}
-                    placeholder="e.g. Dealer"
-                    className="h-9"
-                  />
-                </FormField>
-                <FormField label="Credit limit">
-                  <Input
-                    id="creditLimit"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={values.creditLimit}
-                    onChange={(e) => set("creditLimit", e.target.value)}
-                    className="h-9"
-                  />
-                </FormField>
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+  const isCustomer = values.type !== "SUPPLIER";
 
-      <Card className="shadow-elevation-1">
-        <CardHeader>
-          <CardTitle className="text-xl">Address</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <FormField label="Street address">
+  return (
+    <form onSubmit={submit}>
+      <FormLayout
+        summary={[
+          { label: "Name", value: values.name.trim() || null, wide: true },
+          { label: "Type", value: CONTACT_TYPE_LABELS[values.type], wide: true },
+          ...(isCustomer
+            ? [{ label: "Credit limit", value: values.creditLimit ? `₹${values.creditLimit}` : null, wide: true }]
+            : []),
+        ]}
+      >
+        <FormSection title="Details">
+          <FormField label="Type" required id="type">
+            <Select value={values.type} onValueChange={(v) => set("type", v as ContactFormValues["type"])}>
+              <SelectTrigger id="type" className="h-9 w-full" size="default">
+                <SelectValue>{(v: keyof typeof CONTACT_TYPE_LABELS) => CONTACT_TYPE_LABELS[v]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(CONTACT_TYPE_LABELS).map(([k, label]) => (
+                  <SelectItem key={k} value={k}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
+          <FormField label="Name" required id="name">
+            <Input id="name" value={values.name} onChange={(e) => set("name", e.target.value)} required autoFocus className="h-9" />
+          </FormField>
+          <FormField label="Phone" id="phone">
+            <Input id="phone" type="tel" value={values.phone} onChange={(e) => set("phone", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="Email" id="email">
+            <Input id="email" type="email" value={values.email} onChange={(e) => set("email", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="GSTIN / Tax ID" id="taxId">
+            <Input id="taxId" value={values.taxId} onChange={(e) => set("taxId", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="Code" optional id="code" hint="Your own reference, e.g. DLR-001.">
+            <Input id="code" value={values.code} onChange={(e) => set("code", e.target.value)} className="h-9" />
+          </FormField>
+          {isCustomer && (
+            <>
+              <FormField label="Segment" optional id="segment" hint="For example dealer, retail or project.">
+                <Input id="segment" value={values.segment} onChange={(e) => set("segment", e.target.value)} className="h-9" />
+              </FormField>
+              <FormField label="Credit limit" id="creditLimit" hint="Amount in ₹, up to 2 decimals.">
                 <Input
-                  id="addressLine"
-                  value={values.addressLine}
-                  onChange={(e) => set("addressLine", e.target.value)}
-                  className="h-9"
+                  id="creditLimit"
+                  inputMode="decimal"
+                  value={values.creditLimit}
+                  onChange={(e) => set("creditLimit", e.target.value)}
+                  className="h-9 tabular-nums"
                 />
               </FormField>
-            </div>
-            <FormField label="City">
-              <Input id="city" value={values.city} onChange={(e) => set("city", e.target.value)} className="h-9" />
-            </FormField>
-            <FormField label="State">
-              <Input id="state" value={values.state} onChange={(e) => set("state", e.target.value)} className="h-9" />
-            </FormField>
-            <FormField label="Pincode">
-              <Input id="pincode" value={values.pincode} onChange={(e) => set("pincode", e.target.value)} className="h-9" />
-            </FormField>
-          </div>
-        </CardContent>
-      </Card>
+            </>
+          )}
+        </FormSection>
 
-      {customFields.length > 0 && (
-        <Card className="shadow-elevation-1">
-          <CardHeader>
-            <CardTitle className="text-xl">Extra details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <FormSection title="Address">
+          <FormField label="Street address" id="addressLine" wide>
+            <Input id="addressLine" value={values.addressLine} onChange={(e) => set("addressLine", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="City" id="city">
+            <Input id="city" value={values.city} onChange={(e) => set("city", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="State" id="state">
+            <Input id="state" value={values.state} onChange={(e) => set("state", e.target.value)} className="h-9" />
+          </FormField>
+          <FormField label="Pincode" id="pincode">
+            <Input id="pincode" inputMode="numeric" value={values.pincode} onChange={(e) => set("pincode", e.target.value)} className="h-9" />
+          </FormField>
+        </FormSection>
+
+        {customFields.length > 0 && (
+          <FormSection title="Custom fields">
             <CustomFieldInputs
               fields={customFields}
               values={custom}
               onChange={(key, value) => setCustom((c) => ({ ...c, [key]: value }))}
             />
-          </CardContent>
-        </Card>
-      )}
+          </FormSection>
+        )}
+      </FormLayout>
 
       {errors.length > 0 && (
-        <ul className="space-y-1 text-xs text-destructive">
+        <ul role="alert" className="mt-6 space-y-1 text-xs text-destructive">
           {errors.map((e) => (
             <li key={e}>{e}</li>
           ))}
         </ul>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sticky bottom-0 bg-background/95 backdrop-blur-sm pb-4 mt-6 border-t border-border">
-        <div className="flex gap-2">
-          <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : mode === "create" ? "Add contact" : "Save changes"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => router.push("/contacts")}
-          >
-            Cancel
-          </Button>
-        </div>
+      <div className="mt-6 flex justify-end gap-3 border-t pt-4">
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(backHref)}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : mode === "create" ? "Add contact" : "Save changes"}
+        </Button>
       </div>
     </form>
   );

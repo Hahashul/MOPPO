@@ -55,6 +55,7 @@ import {
   ChevronDownIcon,
 } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
+import { RecordNameProvider, useRecordName } from "@/frontend/components/moppo/record-name";
 
 const navigation = [
   {
@@ -155,43 +156,34 @@ export function AppSidebar() {
   );
 }
 
-interface BreadcrumbItemType {
-  label: string;
-  href?: string;
-}
+const SEGMENT_LABELS: Record<string, string> = {
+  dashboard: "Dashboard",
+  contacts: "Contacts",
+  items: "Items",
+  settings: "Settings",
+  "custom-fields": "Custom fields",
+  "item-setup": "Item types & units",
+  edit: "Edit",
+};
 
-function computeBreadcrumbs(pathname: string): BreadcrumbItemType[] {
+// Segments with no page of their own are shown as plain text.
+const NO_PAGE = new Set(["settings", "edit"]);
+
+function computeBreadcrumbs(pathname: string, recordName: string | null) {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length === 0) return [];
-  
-  const items: BreadcrumbItemType[] = [];
-  let currentPath = "";
-  
+  const items: { label: string; href?: string }[] = [];
+  let path = "";
   for (const segment of segments) {
-    currentPath += `/${segment}`;
-    let label = segment.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-    
-    // Special cases
-    if (segment === "custom-fields") label = "Custom fields";
-    else if (segment === "item-setup") label = "Item types & units";
-    else if (segment === "dashboard") label = "Dashboard";
-    else if (segment === "contacts") label = "Contacts";
-    else if (segment === "new") label = segments[0] === "items" ? "Add item" : "Add contact";
-    else if (segment === "settings") label = "Settings";
-    else if (segment === "custom-fields") label = "Custom fields";
-    else if (segment === "item-setup") label = "Item types & units";
-    else if (segment === "company") label = "Company";
-    else if (segment === "customer-groups") label = "Customer groups & pricing";
-    else if (segment === "team") label = "Team & roles";
-    else if (segment === "tax") label = "Tax";
-    else if (segment === "profile") label = "Profile";
-    else if (segment === "account") label = "Account";
-    // Record ids (cuid) should never leak into the breadcrumb.
-    else if (/^c[a-z0-9]{20,}$/.test(segment)) label = "Details";
-    
-    items.push({ label, href: currentPath });
+    path += `/${segment}`;
+    let label = SEGMENT_LABELS[segment];
+    if (segment === "new") label = segments[0] === "items" ? "Add item" : "Add contact";
+    // A record id never shows; its page supplies the name.
+    if (!label && /^c[a-z0-9]{20,}$/.test(segment)) {
+      if (!recordName) continue;
+      label = recordName;
+    }
+    items.push({ label: label ?? segment, href: NO_PAGE.has(segment) ? undefined : path });
   }
-  
   return items;
 }
 
@@ -201,7 +193,7 @@ interface TopBarProps {
 
 export function TopBar({ user }: TopBarProps) {
   const pathname = usePathname();
-  const breadcrumbItems = computeBreadcrumbs(pathname);
+  const breadcrumbItems = computeBreadcrumbs(pathname, useRecordName());
   
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
@@ -212,10 +204,10 @@ export function TopBar({ user }: TopBarProps) {
             <BreadcrumbItem>
               <BreadcrumbLink href="/dashboard">Home</BreadcrumbLink>
             </BreadcrumbItem>
-            {breadcrumbItems.map((item) => (
-              <BreadcrumbItem key={item.label}>
+            {breadcrumbItems.map((item, i) => (
+              <BreadcrumbItem key={i}>
                 <BreadcrumbSeparator />
-                {item.href ? (
+                {item.href && i < breadcrumbItems.length - 1 ? (
                   <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
                 ) : (
                   <BreadcrumbPage>{item.label}</BreadcrumbPage>
@@ -276,13 +268,15 @@ export function AppShell({ children, user }: {
 }) {
   return (
     <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset>
-        <TopBar user={user} />
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
-          {children}
-        </main>
-      </SidebarInset>
+      <RecordNameProvider>
+        <AppSidebar />
+        <SidebarInset>
+          <TopBar user={user} />
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
+            {children}
+          </main>
+        </SidebarInset>
+      </RecordNameProvider>
     </SidebarProvider>
   );
 }
