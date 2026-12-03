@@ -24,7 +24,7 @@ export function PasswordInput({ id, className, onKeyDown, onKeyUp, onBlur, ...pr
     .join(" ");
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       <div className="relative">
         <Input
           {...props}

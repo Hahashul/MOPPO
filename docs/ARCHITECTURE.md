@@ -9,7 +9,7 @@ Every business table carries `companyId`. A coder never writes tenant data with 
 Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global.
 
 - Services take `companyId: string` first and pass it to `db()`. A read without it fails review.
-- Raw SQL bypasses the extension. New raw SQL must add `AND "companyId" = ${companyId}` by hand, like `reorderFields()` does today.
+- Raw SQL bypasses the extension. New raw SQL must add `AND "companyId" = ${companyId}` by hand, like the custom-field sort does today (`setFieldSortAction` saves the choice in `Company.settings.customFieldSort` and rewrites `sortOrder`; contact and item forms follow that order).
 - Actions start with `requireSession()` or `requireRole(allowed)` (`src/backend/auth/permissions.ts`). `getSession()` verifies the JWT and re-checks the Membership row, `user.isActive`, and the JWT `authVersion`.
 
 ## 2. Custom fields

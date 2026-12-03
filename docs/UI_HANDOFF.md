@@ -106,7 +106,7 @@ Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square
 
 ### O11. OPEN
 
-- OPEN-48 (owner): auth left panel neutral `bg-muted` (this spec) vs. keep a blue panel.
+- OPEN-48 (owner): resolved — neutral `bg-muted` auth panel, as built.
 - OPEN-49 (Backend): "Recent activity" filters `AuditLog` by `entity`+`entityId`; the only index is `[companyId, createdAt]` — add `[companyId, entity, entityId, createdAt]` if slow.
 - OPEN-50: dark values defined, not shipped (continues OPEN-35).
 
