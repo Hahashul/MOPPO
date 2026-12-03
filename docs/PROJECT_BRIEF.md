@@ -39,7 +39,7 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 ## 5. Risks
 
 1. **GST correctness** — rates, HSN and invoice layout need the accountant before the pilot.
-2. **Login security** — session and timing protection to replace; rate limiting not built.
+2. **Login security** — rate limiting not built.
 3. **No tests yet** — stock, recipe and pricing logic get tests as they are built.
 4. **Scope creep** — build the 13 in order; no polish until V1 runs.
 5. **India-only** — GSTIN and INR; another country is an owner-approved scope change.
