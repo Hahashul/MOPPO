@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "motion/react";
-import { Eye, EyeOff, GripVertical, Pencil, Trash2 } from "lucide-react";
+import { Check, GripVertical, ListPlus, Plus } from "lucide-react";
 import { cn } from "cn";
-import { Badge } from "@/frontend/components/ui/badge";
 import { Button } from "@/frontend/components/ui/button";
-import { CardContent } from "@/frontend/components/ui/card";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import {
   Collapsible,
@@ -27,6 +24,8 @@ import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RowMenu } from "@/frontend/components/moppo/row-menu";
 import { EntityDialog } from "@/frontend/features/settings/EntityDialog";
 import { useOptimisticList } from "@/frontend/features/settings/use-optimistic-list";
 import {
@@ -103,6 +102,12 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [announce, setAnnounce] = useState("");
+
+  const addButton = (
+    <Button onClick={() => openDialog(null)}>
+      <Plus className="size-4" /> Add field
+    </Button>
+  );
 
   const mine = list.filter((f) => f.entity === tab);
   const active = mine.filter((f) => f.isActive);
@@ -204,91 +209,76 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
     }
   }
 
-  function renderRow(f: FieldRow, i: number) {
-    const lifted = dragId === f.id;
-    return (
-      <motion.div
-        key={f.id}
-        layout
-        onDragOver={(e) => {
-          if (!dragId) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setOverIndex(i);
+  const nameColumn: RecordColumn<FieldRow> = { key: "label", header: "Name", primary: true, cell: (f) => f.label };
+  const typeColumn: RecordColumn<FieldRow> = { key: "type", header: "Type", cell: (f) => TYPE_LABELS[f.type] };
+  const flagColumns: RecordColumn<FieldRow>[] = [
+    { key: "required", header: "Required", cell: (f) => (f.isRequired ? <Check className="size-4" aria-label="Yes" /> : null) },
+    { key: "showInList", header: "Shown in list", cell: (f) => (f.showInList ? <Check className="size-4" aria-label="Yes" /> : null) },
+  ];
+  const gripColumn: RecordColumn<FieldRow> = {
+    key: "grip",
+    header: <span className="sr-only">Reorder</span>,
+    className: "relative z-10 w-8 pr-0 pl-2",
+    cell: (f) => (
+      <button
+        type="button"
+        draggable
+        aria-label={`Drag to reorder ${f.label}`}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", f.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDragId(f.id);
         }}
-        onDrop={handleDrop}
-        onKeyDown={(e) => handleRowKeyDown(e, i)}
-        className={cn(
-          "group relative rounded-xl border bg-card shadow-elevation-1",
-          lifted && "z-50 scale-[1.01] opacity-90 border-primary/20 shadow-elevation-2"
-        )}
+        onDragEnd={() => {
+          setDragId(null);
+          setOverIndex(null);
+        }}
+        className="flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(hover:none)]:opacity-100"
       >
-        {dragId !== null && overIndex === i && dragId !== f.id && (
-          <div className="pointer-events-none absolute -top-px inset-x-0 h-px bg-primary">
-            <span className="absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full bg-primary" />
-          </div>
-        )}
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 pl-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              draggable
-              aria-label={`Drag to reorder ${f.label}`}
-              onDragStart={(e) => {
-                e.dataTransfer.setData("text/plain", f.id);
-                e.dataTransfer.effectAllowed = "move";
-                setDragId(f.id);
-              }}
-              onDragEnd={() => {
-                setDragId(null);
-                setOverIndex(null);
-              }}
-              className="flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:cursor-grabbing group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-            >
-              <GripVertical className="size-4" />
-            </button>
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">{f.label}</p>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary">{TYPE_LABELS[f.type]}</Badge>
-                {f.isRequired && <Badge variant="destructive">Required</Badge>}
-                {f.showInList && <Badge variant="secondary">In list</Badge>}
-              </div>
-            </div>
-          </div>
-          <div className="flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            <Button size="icon-sm" variant="ghost" onClick={() => openDialog(f)} aria-label={`Edit ${f.label}`} title="Edit field">
-              <Pencil className="size-4" />
-            </Button>
-            <Button size="icon-sm" variant="ghost" onClick={() => setActive(f.id, false)} aria-label={`Hide ${f.label}`} title="Hide field">
-              <EyeOff className="size-4" />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => setDeleting(f)}
-              aria-label={`Delete ${f.label}`}
-              title="Delete field"
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        </CardContent>
-      </motion.div>
+        <GripVertical className="size-4" />
+      </button>
+    ),
+  };
+
+  function rowMenu(f: FieldRow) {
+    return (
+      <RowMenu
+        label={`Actions for ${f.label}`}
+        items={[
+          { label: "Edit", onSelect: () => openDialog(f) },
+          f.isActive
+            ? { label: "Hide", onSelect: () => setActive(f.id, false) }
+            : { label: "Show", onSelect: () => setActive(f.id, true) },
+          { label: "Delete", destructive: true, onSelect: () => setDeleting(f) },
+        ]}
+      />
     );
+  }
+
+  function dragRowProps(f: FieldRow, i: number): React.HTMLAttributes<HTMLTableRowElement> {
+    const showLine = dragId !== null && overIndex === i && dragId !== f.id;
+    return {
+      onDragOver: (e) => {
+        if (!dragId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOverIndex(i);
+      },
+      onDrop: handleDrop,
+      onKeyDown: (e) => handleRowKeyDown(e, i),
+      className: cn(
+        dragId === f.id && "bg-muted opacity-90",
+        showLine && "[&>td]:shadow-[inset_0_1px_0_var(--color-primary)]"
+      ),
+    };
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Custom fields"
-        caption="Add your own boxes to contact and item forms. Hide a field to keep its saved data. A field can only be deleted when no record has a value in it."
-        action={
-          <Button onClick={() => openDialog(null)} className="w-full sm:w-auto">
-            + Add field
-          </Button>
-        }
+        caption="Add your own fields to contact and item forms. Hidden fields keep their saved data."
+        action={active.length > 0 ? addButton : undefined}
       />
       <Tabs
         value={tab}
@@ -305,12 +295,26 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
           ))}
         </TabsList>
         {ENTITIES.map((e) => (
-          <TabsContent key={e.value} value={e.value} className="space-y-5">
+          <TabsContent key={e.value} value={e.value} className="mt-4 space-y-4">
             {error && !dialog.open && <p className="text-xs text-destructive">{error}</p>}
-            {active.length === 0 ? (
-              <EmptyState title={`No custom fields for ${e.label.toLowerCase()} yet.`} />
-            ) : (
-              <div className="space-y-3">{active.map(renderRow)}</div>
+            <RecordTable
+              columns={[gripColumn, nameColumn, typeColumn, ...flagColumns]}
+              rows={active}
+              getKey={(f) => f.id}
+              onRowClick={openDialog}
+              menu={rowMenu}
+              rowProps={dragRowProps}
+              empty={
+                <EmptyState
+                  icon={ListPlus}
+                  title={`No custom fields for ${e.label.toLowerCase()} yet`}
+                  description="Add a field and it appears on every form."
+                  action={addButton}
+                />
+              }
+            />
+            {active.length > 1 && (
+              <p className="text-xs text-muted-foreground/60 [@media(hover:none)]:hidden">Alt+↑/↓ to reorder</p>
             )}
           </TabsContent>
         ))}
@@ -325,34 +329,14 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
           <CollapsibleTrigger className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
             Hidden fields ({hidden.length})
           </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="mt-3 space-y-2">
-              {hidden.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-sm"
-                >
-                  <span className="text-muted-foreground">
-                    {f.label} · {TYPE_LABELS[f.type]}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="outline" onClick={() => setActive(f.id, true)}>
-                      <Eye className="size-4" /> Show
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      onClick={() => setDeleting(f)}
-                      aria-label={`Delete ${f.label}`}
-                      title="Delete field"
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <CollapsibleContent className="mt-3">
+            <RecordTable
+              columns={[nameColumn, typeColumn, ...flagColumns]}
+              rows={hidden}
+              getKey={(f) => f.id}
+              onRowClick={openDialog}
+              menu={rowMenu}
+            />
           </CollapsibleContent>
         </Collapsible>
       )}

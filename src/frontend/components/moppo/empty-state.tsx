@@ -1,25 +1,23 @@
-import type { ReactNode } from "react"
-import { Card, CardContent } from "@/frontend/components/ui/card"
+import type { ComponentType, ReactNode } from "react"
 
 interface EmptyStateProps {
+  icon: ComponentType<{ className?: string }>
   title: string
   description?: string
   action?: ReactNode
 }
 
-function EmptyState({ title, description, action }: EmptyStateProps) {
+/** Sits inside the RecordTable wrapper when a list has no rows. */
+function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <Card size="sm" className="border border-dashed">
-      <CardContent className="flex flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-        <div className="flex flex-col items-center gap-1">
-          <p className="text-sm text-muted-foreground">{title}</p>
-          {description ? (
-            <p className="text-sm text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
-        {action ? <div className="flex justify-center">{action}</div> : null}
-      </CardContent>
-    </Card>
+    <div className="flex flex-col items-center px-6 py-16 text-center">
+      <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <Icon className="size-[18px]" />
+      </div>
+      <p className="mt-4 text-sm font-medium text-foreground">{title}</p>
+      {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
   )
 }
 

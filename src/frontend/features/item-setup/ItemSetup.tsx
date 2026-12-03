@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { Badge } from "@/frontend/components/ui/badge";
+import { Check, Plus, Ruler, Shapes } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/frontend/components/ui/collapsible";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { Switch } from "@/frontend/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/frontend/components/moppo/data-table";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RowMenu } from "@/frontend/components/moppo/row-menu";
 import { EntityDialog } from "@/frontend/features/settings/EntityDialog";
 import { useOptimisticList } from "@/frontend/features/settings/use-optimistic-list";
 import {
@@ -42,20 +47,23 @@ type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom">;
 
 const NO_FLAGS: Flags = { tracksStock: false, canBuy: false, canSell: false, canBeInBom: false };
 
-const FLAG_LABELS: [keyof Flags, string][] = [
-  ["tracksStock", "Tracks stock"],
-  ["canBuy", "Can be bought"],
-  ["canSell", "Can be sold"],
-  ["canBeInBom", "Can be in a recipe (BOM)"],
+const FLAGS: { key: keyof Flags; column: string; label: string }[] = [
+  { key: "tracksStock", column: "Tracks stock", label: "Tracks stock" },
+  { key: "canBuy", column: "Can buy", label: "Can be bought" },
+  { key: "canSell", column: "Can sell", label: "Can be sold" },
+  { key: "canBeInBom", column: "Used in recipes", label: "Can be in a recipe (BOM)" },
 ];
 
-function flagBadge(value: boolean) {
-  return <Badge variant={value ? "default" : "secondary"}>{value ? "Yes" : "No"}</Badge>;
-}
+const nameColumn: RecordColumn<{ name: string }> = { key: "name", header: "Name", primary: true, cell: (r) => r.name };
 
-function activeBadge(value: boolean) {
-  return <Badge variant={value ? "default" : "secondary"}>{value ? "Active" : "Archived"}</Badge>;
-}
+const kindColumns: RecordColumn<KindRow>[] = [
+  nameColumn,
+  ...FLAGS.map((f) => ({
+    key: f.key,
+    header: f.column,
+    cell: (k: KindRow) => (k[f.key] ? <Check className="size-4" aria-label="Yes" /> : null),
+  })),
+];
 
 export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow[]; units: UnitRow[] }) {
   const kinds = useOptimisticList(kindRows);
@@ -135,86 +143,86 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
     setDeleting(null);
   }
 
-  function rowActions(t: Tab, row: { id: string; name: string; isActive: boolean }, onEdit: () => void, onToggle: () => void) {
+  function menu(t: Tab, row: { id: string; name: string; isActive: boolean }, onEdit: () => void, onToggle: () => void) {
     return (
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={onEdit}>
-          Edit
-        </Button>
-        <Button size="sm" variant="outline" onClick={onToggle}>
-          {row.isActive ? "Archive" : "Restore"}
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={`Delete ${row.name}`}
-          title={t === "KIND" ? "Delete type" : "Delete unit"}
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => setDeleting({ tab: t, id: row.id, name: row.name })}
-        >
-          <Trash2 className="size-4" />
-        </Button>
-      </div>
+      <RowMenu
+        label={`Actions for ${row.name}`}
+        items={[
+          { label: "Edit", onSelect: onEdit },
+          { label: row.isActive ? "Archive" : "Restore", onSelect: onToggle },
+          { label: "Delete", destructive: true, onSelect: () => setDeleting({ tab: t, id: row.id, name: row.name }) },
+        ]}
+      />
     );
   }
 
-  const kindColumns: DataTableColumn<KindRow>[] = [
-    { key: "name", header: "Type" },
-    { key: "tracksStock", header: "Tracks stock", cell: (k) => flagBadge(k.tracksStock) },
-    { key: "canBuy", header: "Can buy", cell: (k) => flagBadge(k.canBuy) },
-    { key: "canSell", header: "Can sell", cell: (k) => flagBadge(k.canSell) },
-    { key: "canBeInBom", header: "In recipe", cell: (k) => flagBadge(k.canBeInBom) },
-    { key: "isActive", header: "Active", cell: (k) => activeBadge(k.isActive) },
-    {
-      key: "actions",
-      header: "Actions",
-      cell: (k) => rowActions("KIND", k, () => openKind(k), () => toggleKind(k.id, !k.isActive)),
-    },
-  ];
+  const kindMenu = (k: KindRow) => menu("KIND", k, () => openKind(k), () => toggleKind(k.id, !k.isActive));
+  const unitMenu = (u: UnitRow) => menu("UNIT", u, () => openUnit(u), () => toggleUnit(u.id, !u.isActive));
 
-  const unitColumns: DataTableColumn<UnitRow>[] = [
-    { key: "name", header: "Unit" },
-    { key: "isActive", header: "Active", cell: (u) => activeBadge(u.isActive) },
-    {
-      key: "actions",
-      header: "Actions",
-      cell: (u) => rowActions("UNIT", u, () => openUnit(u), () => toggleUnit(u.id, !u.isActive)),
-    },
-  ];
+  const activeKinds = kinds.list.filter((k) => k.isActive);
+  const archivedKinds = kinds.list.filter((k) => !k.isActive);
+  const activeUnits = units.list.filter((u) => u.isActive);
+  const archivedUnits = units.list.filter((u) => !u.isActive);
+  const tabRows = tab === "KIND" ? activeKinds : activeUnits;
+
+  const addButton = (
+    <Button onClick={() => (tab === "KIND" ? openKind(null) : openUnit(null))}>
+      <Plus className="size-4" /> {tab === "KIND" ? "Add type" : "Add unit"}
+    </Button>
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Item types and units"
-        caption="Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them — pieces, boxes, metres. Renaming a unit updates every item that uses it."
-        action={
-          <Button
-            onClick={() => (tab === "KIND" ? openKind(null) : openUnit(null))}
-            className="w-full sm:w-auto"
-          >
-            {tab === "KIND" ? "+ Add type" : "+ Add unit"}
-          </Button>
-        }
+        caption="Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them. Renaming a unit updates every item that uses it."
+        action={tabRows.length > 0 ? addButton : undefined}
       />
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList>
           <TabsTrigger value="KIND">Item types</TabsTrigger>
           <TabsTrigger value="UNIT">Units</TabsTrigger>
         </TabsList>
-        <TabsContent value="KIND" className="space-y-5">
+        <TabsContent value="KIND" className="mt-4 space-y-4">
           {kinds.error && !dialog.open && <p className="text-xs text-destructive">{kinds.error}</p>}
-          {kinds.list.length === 0 ? (
-            <EmptyState title="No item types yet. Add your first item type." />
-          ) : (
-            <DataTable columns={kindColumns} data={kinds.list} rowKey="id" />
+          <RecordTable
+            columns={kindColumns}
+            rows={activeKinds}
+            getKey={(k) => k.id}
+            onRowClick={openKind}
+            menu={kindMenu}
+            empty={<EmptyState icon={Shapes} title="No item types yet" description="Add your first item type." action={addButton} />}
+          />
+          {archivedKinds.length > 0 && (
+            <Collapsible>
+              <CollapsibleTrigger className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                Archived types ({archivedKinds.length})
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-3">
+                <RecordTable columns={kindColumns} rows={archivedKinds} getKey={(k) => k.id} onRowClick={openKind} menu={kindMenu} />
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </TabsContent>
-        <TabsContent value="UNIT" className="space-y-5">
+        <TabsContent value="UNIT" className="mt-4 space-y-4">
           {units.error && !dialog.open && <p className="text-xs text-destructive">{units.error}</p>}
-          {units.list.length === 0 ? (
-            <EmptyState title="No units yet. Add your first unit." />
-          ) : (
-            <DataTable columns={unitColumns} data={units.list} rowKey="id" />
+          <RecordTable
+            columns={[nameColumn]}
+            rows={activeUnits}
+            getKey={(u) => u.id}
+            onRowClick={openUnit}
+            menu={unitMenu}
+            empty={<EmptyState icon={Ruler} title="No units yet" description="Add your first unit." action={addButton} />}
+          />
+          {archivedUnits.length > 0 && (
+            <Collapsible>
+              <CollapsibleTrigger className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                Archived units ({archivedUnits.length})
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-3">
+                <RecordTable columns={[nameColumn]} rows={archivedUnits} getKey={(u) => u.id} onRowClick={openUnit} menu={unitMenu} />
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </TabsContent>
       </Tabs>
@@ -242,13 +250,13 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
         </div>
         {dialog.tab === "KIND" && (
           <div className="space-y-3">
-            {FLAG_LABELS.map(([key, label]) => (
-              <div key={key} className="flex items-center justify-between gap-3">
-                <Label htmlFor={`flag-${key}`}>{label}</Label>
+            {FLAGS.map((f) => (
+              <div key={f.key} className="flex items-center justify-between gap-3">
+                <Label htmlFor={`flag-${f.key}`}>{f.label}</Label>
                 <Switch
-                  id={`flag-${key}`}
-                  checked={flags[key]}
-                  onCheckedChange={(c) => setFlags((f) => ({ ...f, [key]: c === true }))}
+                  id={`flag-${f.key}`}
+                  checked={flags[f.key]}
+                  onCheckedChange={(c) => setFlags((prev) => ({ ...prev, [f.key]: c === true }))}
                 />
               </div>
             ))}
@@ -259,10 +267,10 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && !deletePending && setDeleting(null)}
-        title={`Delete the ${deleting?.tab === "UNIT" ? "unit" : "type"} "${deleting?.name ?? ""}"?`}
+        title={`Delete ${deleting?.name ?? ""}?`}
         description={`This removes the ${
           deleting?.tab === "UNIT" ? "unit" : "item type"
-        } for good. One that is still used by an item cannot be deleted — archive it instead.`}
+        } for good. One that is still used by an item cannot be deleted; archive it instead.`}
         confirmLabel={deleting?.tab === "UNIT" ? "Delete unit" : "Delete type"}
         pendingLabel="Deleting…"
         pending={deletePending}

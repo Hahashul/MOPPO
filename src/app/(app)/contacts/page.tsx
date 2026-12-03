@@ -14,7 +14,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Sea
 
   const q = sp.q ?? "";
   const type = sp.type === "customer" || sp.type === "supplier" ? sp.type : "";
-  const status = sp.status === "archived" ? "archived" : "active";
+  const status = sp.status === "archived" || sp.status === "all" ? sp.status : "active";
 
   const [result, fields] = await Promise.all([
     listContacts(session.companyId, { q, type, status, page: Number(sp.page) || 1 }),
@@ -28,6 +28,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Sea
       page={result.page}
       pageCount={result.pageCount}
       fields={toFieldDefs(fields)}
+      canArchive={session.role !== "STAFF"}
       filters={{ q, type, status }}
     />
   );

@@ -15,7 +15,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Search
 
   const q = sp.q ?? "";
   const kind = sp.kind ?? "";
-  const status = sp.status === "archived" ? "archived" : "active";
+  const status = sp.status === "archived" || sp.status === "all" ? sp.status : "active";
 
   const [result, kinds, fields] = await Promise.all([
     listItems(session.companyId, { q, kindId: kind, status, page: Number(sp.page) || 1 }),

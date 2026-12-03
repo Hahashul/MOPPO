@@ -1,21 +1,25 @@
 import Link from "next/link";
-import { Badge } from "@/frontend/components/ui/badge";
+import { Plus, Users } from "lucide-react";
+import { setContactActiveAction } from "@/backend/modules/contacts/actions";
 import { Button } from "@/frontend/components/ui/button";
-import { DataTable, type DataTableColumn } from "@/frontend/components/moppo/data-table";
+import { RecordRowMenu } from "@/frontend/components/moppo/archive-button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListFilters } from "@/frontend/components/moppo/list-filters";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
+import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { customCell } from "@/frontend/features/custom-fields/custom-cell";
+import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
+import { CONTACT_TYPE_LABELS } from "./labels";
 
 type Contact = {
   id: string;
   name: string;
-  type: string;
+  type: keyof typeof CONTACT_TYPE_LABELS;
   phone: string | null;
-  code: string | null;
   creditLimit: { toString(): string };
   customFields: unknown;
+  isActive: boolean;
 };
 
 type Props = {
@@ -24,91 +28,99 @@ type Props = {
   page: number;
   pageCount: number;
   fields: CustomFieldDef[];
+  canArchive: boolean;
   filters: { q: string; type: string; status: string };
 };
 
-function typeBadge(type: string) {
-  switch (type) {
-    case "CUSTOMER":
-      return <Badge variant="default">Customer</Badge>;
-    case "SUPPLIER":
-      return <Badge variant="secondary">Supplier</Badge>;
-    case "BOTH":
-      return <Badge variant="outline">Customer & supplier</Badge>;
-    default:
-      return <Badge variant="secondary">{type}</Badge>;
-  }
-}
-
-export function ContactsList({ contacts, total, page, pageCount, fields, filters }: Props) {
+export function ContactsList({ contacts, total, page, pageCount, fields, canArchive, filters }: Props) {
   const { q, type, status } = filters;
-  const shownFields = fields.filter((f) => f.showInList);
+  const filtered = Boolean(q || type || status !== "active");
+  const addButton = (
+    <Button nativeButton={false} render={<Link href="/contacts/new" />}>
+      <Plus className="size-4" /> Add contact
+    </Button>
+  );
 
-  const columns: DataTableColumn[] = [
-    { key: "name", header: "Name", linkRow: true },
-    { key: "type", header: "Type" },
-    { key: "phone", header: "Phone" },
-    ...shownFields.map((c) => ({ key: c.key, header: c.label })),
-    { key: "creditLimit", header: "Credit limit", align: "right" },
+  const columns: RecordColumn<Contact>[] = [
+    { key: "name", header: "Name", primary: true, cell: (c) => c.name },
+    { key: "type", header: "Type", cell: (c) => CONTACT_TYPE_LABELS[c.type] },
+    { key: "phone", header: "Phone", cell: (c) => c.phone },
+    ...fields
+      .filter((f) => f.showInList)
+      .map((f) => ({
+        key: `cf-${f.key}`,
+        header: f.label,
+        cell: (c: Contact) => customCell(f, c.customFields),
+      })),
+    {
+      key: "creditLimit",
+      header: "Credit limit",
+      align: "right",
+      cell: (c) => (c.type === "SUPPLIER" ? null : `₹${Number(c.creditLimit.toString()).toLocaleString("en-IN")}`),
+    },
+    ...(status === "all"
+      ? [{ key: "status", header: "Status", cell: (c: Contact) => (c.isActive ? null : <span className="text-muted-foreground">Archived</span>) }]
+      : []),
   ];
-
-  const rows = contacts.map((c) => {
-    const custom = (c.customFields ?? {}) as Record<string, unknown>;
-    return {
-      id: c.id,
-      name: c.name,
-      type: typeBadge(c.type),
-      phone: c.phone,
-      code: c.code,
-      creditLimit:
-        c.type === "SUPPLIER" ? "–" : `₹${Number(c.creditLimit).toLocaleString("en-IN")}`,
-      ...Object.fromEntries(shownFields.map((f) => [f.key, formatCustomValue(f, custom[f.key])])),
-      href: `/contacts/${c.id}`,
-    };
-  });
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Contacts"
-        caption={`${total} ${status === "archived" ? "archived" : "active"} ${
-          total === 1 ? "contact" : "contacts"
-        }`}
-        action={
-          <Button nativeButton={false} render={<Link href="/contacts/new" />} className="w-full sm:w-auto">
-            + Add contact
-          </Button>
-        }
-      />
-
-      <ListFilters
-        q={q}
-        searchLabel="Search name, phone, email or code"
-        filter={{
-          param: "type",
-          value: type,
-          label: "Filter by contact type",
-          allLabel: "All contacts",
-          options: [
-            { value: "customer", label: "Customers" },
-            { value: "supplier", label: "Suppliers" },
-          ],
-        }}
-        status={status}
-      />
-
-      {contacts.length === 0 ? (
-        <EmptyState
-          title={
-            q || type || status === "archived"
-              ? "No contacts match your search."
-              : "No contacts yet. Add your first customer or supplier."
+      <PageHeader title="Contacts" action={total > 0 || filtered ? addButton : undefined} />
+      <div>
+        <ListFilters
+          q={q}
+          searchLabel="Search name, phone, email or code"
+          filter={{
+            param: "type",
+            value: type,
+            label: "Filter by contact type",
+            allLabel: "All types",
+            options: [
+              { value: "customer", label: "Customer" },
+              { value: "supplier", label: "Supplier" },
+            ],
+          }}
+          status={status}
+          count={`${total} ${total === 1 ? "contact" : "contacts"}`}
+        />
+        <RecordTable
+          columns={columns}
+          rows={contacts}
+          getKey={(c) => c.id}
+          rowHref={(c) => `/contacts/${c.id}`}
+          menu={(c) => (
+            <RecordRowMenu
+              id={c.id}
+              name={c.name}
+              noun="contact"
+              isActive={c.isActive}
+              action={setContactActiveAction}
+              editHref={`/contacts/${c.id}/edit`}
+              canArchive={canArchive}
+            />
+          )}
+          empty={
+            filtered ? (
+              <EmptyState
+                icon={Users}
+                title="No contacts match these filters."
+                action={
+                  <Button variant="outline" nativeButton={false} render={<Link href="/contacts" />}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={Users}
+                title="No contacts yet"
+                description="Add your first customer or supplier."
+                action={addButton}
+              />
+            )
           }
         />
-      ) : (
-        <DataTable columns={columns} data={rows} rowKey="id" />
-      )}
-
+      </div>
       <ListPager
         basePath="/contacts"
         params={{ q, type, status: status === "active" ? "" : status }}

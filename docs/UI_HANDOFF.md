@@ -116,11 +116,11 @@ Calm, fast, business-like. One accent used sparingly on neutral paper, like a go
 
 ### Motion
 
-Package `motion`, imported from `motion/react`. Gate on `useReducedMotion()` — reduced motion means instant transforms and opacity only.
+CSS transitions and `tw-animate-css` only; the `motion` package was removed in the Dec 2026 overhaul when its last use (card rows) went. Honour `prefers-reduced-motion` — reduced motion means instant transforms and opacity only.
 
 | Element | Trigger | Animation | Duration / easing | Reduced motion |
 |---|---|---|---|---|
-| List reorder | drag / move | x/y spring | stiffness 300, damping 30, mass 1 | instant |
+| List reorder | drag / Alt+↑↓ | row moves at once; 1px primary drop line while dragging | none | instant |
 | Dialog | open | overlay 0→0.5; panel 0.97→1 + fade | 180ms ease-out | instant |
 | Sheet | open | slide x 100%→0 + fade | 200ms ease-out | instant |
 | Row hover | pointer | bg tint to muted | 120ms ease-out | none |
