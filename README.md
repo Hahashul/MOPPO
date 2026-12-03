@@ -16,9 +16,9 @@ npm run dev
 Checks: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
 Deploying: `npx prisma migrate deploy` (uses `DIRECT_URL`), then `npm run build && npm start`.
 
-## Status (2 Dec 2026)
+## Status (3 Dec 2026)
 
-T01–T04 are done and verified in the browser: foundation, custom fields, contacts, item types and units. T05 Items is in progress (backend done, screens being built). The database is at migration `20261202120000_schema_conventions`. There are no automated tests yet; they start with the stock and money logic in T06.
+T01–T04 are done and verified in the browser: foundation, custom fields, contacts, item types and units. T05 Items: backend and screens (list, view, add, edit, archive, delete) are built and browser-tested; the formal T05 acceptance check is still to do. The database is at migration `20261203120000_case_insensitive_name_sort`. There are no automated tests yet; they start with the stock and money logic in T06.
 
 ## Project structure
 
