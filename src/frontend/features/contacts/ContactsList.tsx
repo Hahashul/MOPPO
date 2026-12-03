@@ -68,7 +68,7 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canArch
   return (
     <div className="space-y-6">
       <PageHeader title="Contacts" action={total > 0 || filtered ? addButton : undefined} />
-      <div>
+      <div className="has-data-pending:[&_tbody]:opacity-50 [&_tbody]:transition-opacity">
         <ListFilters
           q={q}
           searchLabel="Search name, phone, email or code"

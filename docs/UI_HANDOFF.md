@@ -36,8 +36,9 @@ Map `--color-success`/`--color-warning` in `@theme inline`.
 
 ### O2. Shell, page header, width rule
 
-- Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`.
-- Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, shows/hides the sidebar on desktop, also Ctrl+B), then the breadcrumb. The root crumb is "Dashboard" (link); on /dashboard it is the only crumb. Examples: "Dashboard › Contacts › Sharma Electricals", "Dashboard › Settings › Custom fields" ("Settings" is plain text).
+- Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`. Collapsed (desktop) it becomes a 64px icon rail (`collapsible="icon"`): 20px icons in 44px buttons, a tooltip with the page name, active item still marked, group labels hidden, wordmark "M". Mobile: a sheet. Nav items live in `moppo/nav.ts` (also used by /settings).
+- Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, switches full sidebar ↔ icon rail on desktop, also Ctrl+B), then the breadcrumb. The root crumb is "Dashboard" (link); on /dashboard it is the only crumb. Examples: "Dashboard › Contacts › Sharma Electricals", "Dashboard › Settings › Custom fields" ("Settings" links to /settings).
+- Account menu: name and email, then Profile (/profile) and Settings (/settings), separator, Sign out (`destructive`, red icon). Nothing is highlighted until hover or keyboard. /profile: edit name; email read-only; change password (current, new, confirm). /settings: the settings sections as a list, future ones disabled.
 - Content: every page `mx-auto w-full max-w-[1440px]` with the page padding above. No per-page narrower caps. Left and right edges equal.
 - `PageHeader`: title + optional one-line description (`max-w-[65ch]`, muted) left; actions right, top-aligned; `mb-6`. Max one primary (`default`) + one `outline`. Button label with `Plus` icon, never a "+" character.
 
@@ -64,6 +65,7 @@ Every list (contacts, items, custom fields, item types, units) has the same tool
 - Contacts, items: search, type and status as above; sort in the URL as `sort` (left out for Name A–Z) and sent to `listContacts`/`listItems`.
 - Item types, units: search by name and sort in the browser; the lists are small and fully loaded. Archived rows follow the same search and sort.
 - Custom fields: search by name in the browser, per tab. Choosing a sort calls `setFieldSortAction(entity, sort)`, which saves it and rewrites the stored order; contact and item forms show fields in that order. Until a sort is chosen the select shows "Custom order".
+- While new rows load (any filter, status or sort change), the choice shows at once, a spinner sits by the count and the rows dim (`data-pending` on the toolbar).
 - Empty search result: a quiet line inside the table wrapper, "No matches for “x”." with a "Clear search" link.
 
 ### O5. View page (`/contacts/[id]`, `/items/[id]`)
@@ -88,7 +90,7 @@ Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square
 
 ### O9. Login and signup
 
-- ≥1024: two equal columns. Left `bg-muted`, `p-10`: wordmark "Moppo" 18/600 top-left; bottom-left one line 14 muted: "Stock, purchases, production and GST billing in one place." No icon, no version badge, no blue fill. Right: form column centred, `w-full max-w-[360px]`, no card. <1024: left column hidden, wordmark above form.
+- ≥1024: two equal columns. Left `bg-muted`, `p-10`: wordmark "Moppo" 18/600 top-left; middle: "Stock, purchases, production and GST billing in one place." 24/32 600, then three lines with 20px Lucide icons in 40px card tiles: "Contacts and items", "Stock and production", "GST billing and payments". Bottom-left ~80px stays empty (Next.js dev button). No logo, no version badge, no blue fill. Right: form column centred, `w-full max-w-[360px]`, no card. <1024: left column hidden, wordmark above form.
 - Login: title "Sign in to Moppo" (24/32 600, once), then fields with `gap-5`, Sign in (`default`, full width, `h-10`). Below, 14 muted: "New to Moppo? [Create an account]" as a link. No "OR" divider, no subtitle.
 - Signup: identical layout; title "Create your account"; fields Your name, Company name, Email, Password; button "Create account"; footer "Already have an account? [Sign in]".
 - No placeholders on email/password. Hints go under the field as captions.
@@ -118,7 +120,7 @@ Calm, fast, business-like. One accent used sparingly on neutral paper, like a go
 ### Code layout
 
 - `src/frontend/components/ui/` — shadcn primitives only, PascalCase exports, only the ones in use.
-- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table`, `row-menu`, `list-filters` (`ListToolbar`, `ListFilters`, `NoMatches`), `list-sort` (sort keys and helpers, no JSX), `list-pager`, `confirm-dialog`, `archive-button`, `page-header`, `empty-state`, `form-field`, `form-layout`, `detail-list`, `record-name`, `password-input`. Kebab-case files.
+- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table`, `row-menu`, `list-filters` (`ListToolbar`, `ListFilters`, `NoMatches`), `list-sort` (sort keys and helpers, no JSX), `nav` (sidebar and settings links, no JSX), `list-pager`, `confirm-dialog`, `archive-button`, `page-header`, `empty-state`, `form-field`, `form-layout`, `detail-list`, `record-name`, `password-input`. Kebab-case files.
 - `src/frontend/features/<feature>/` — screens and feature components, named by feature. Shared settings pieces (`use-optimistic-list`, `EntityDialog`) live in `features/settings/`.
 - Variants: size `{xs, sm, default, lg}`, variant `{default, outline, ghost, secondary, destructive, link}`. No bespoke duplicates of shadcn components, no new colours, no arbitrary spacing.
 

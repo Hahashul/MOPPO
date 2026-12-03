@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { Loader2Icon, Search } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import {
@@ -31,12 +31,14 @@ type ToolbarProps = {
   children?: ReactNode;
   /** Shown before the count, e.g. "Clear filters". */
   clear?: ReactNode;
+  /** New rows are loading: spinner by the count; lists dim their rows via [data-pending]. */
+  pending?: boolean;
 };
 
 /** The toolbar above every list: search, filters, sort, count. */
-export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count, children, clear }: ToolbarProps) {
+export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count, children, clear, pending }: ToolbarProps) {
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
+    <div className="mb-4 flex flex-wrap items-center gap-3" data-pending={pending || undefined} aria-busy={pending || undefined}>
       <div className="relative w-full sm:w-72">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -63,6 +65,7 @@ export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count
       </Select>
       <div className="ml-auto flex items-center gap-3">
         {clear}
+        {pending && <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />}
         <span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
           {count}
         </span>
@@ -116,6 +119,9 @@ const STATUSES = [
 export function ListFilters({ q, searchLabel, filter, status, sort, count }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const [pending, startTransition] = useTransition();
+  // Show the chosen filter, status and sort at once, while the new rows load.
+  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", status, sort });
   const [text, setText] = useState(q);
   // The search text this box last sent to (or took from) the URL.
   const [pushed, setPushed] = useState(q);
@@ -132,16 +138,19 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
   function go(next: { q?: string; filter?: string; status?: string; sort?: SortKey }) {
     const params = new URLSearchParams();
     const nq = next.q ?? text;
-    const nf = next.filter ?? filter?.value ?? "";
-    const ns = next.status ?? status;
-    const nsort = next.sort ?? sort;
+    const nf = next.filter ?? view.filter;
+    const ns = next.status ?? view.status;
+    const nsort = next.sort ?? view.sort;
     if (nq) params.set("q", nq);
     if (filter && nf) params.set(filter.param, nf);
     if (ns !== "active") params.set("status", ns);
     if (nsort !== DEFAULT_SORT) params.set("sort", nsort);
     const query = params.toString();
     setPushed(nq);
-    router.replace(query ? `${pathname}?${query}` : pathname);
+    startTransition(() => {
+      setView({ filter: nf, status: ns, sort: nsort });
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    });
   }
 
   // Search as you type, after a short pause.
@@ -160,9 +169,10 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
       search={text}
       onSearch={setText}
       searchLabel={searchLabel}
-      sort={sort}
+      sort={view.sort}
       onSort={(s) => go({ sort: s })}
       count={count}
+      pending={pending}
       clear={
         filtered && (
           <Button
@@ -179,7 +189,7 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
       }
     >
       {filter && (
-        <Select value={filter.value || "all"} onValueChange={(v) => go({ filter: v === "all" ? "" : (v ?? "") })}>
+        <Select value={view.filter || "all"} onValueChange={(v) => go({ filter: v === "all" ? "" : (v ?? "") })}>
           <SelectTrigger className="h-9 w-44" size="default" aria-label={filter.label}>
             <SelectValue>{(v: string) => (v === "all" ? filter.allLabel : (optionLabels[v] ?? filter.allLabel))}</SelectValue>
           </SelectTrigger>
@@ -193,7 +203,7 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
           </SelectContent>
         </Select>
       )}
-      <Tabs value={status} onValueChange={(v) => go({ status: v as string })}>
+      <Tabs value={view.status} onValueChange={(v) => go({ status: v as string })}>
         <TabsList aria-label="Status">
           {STATUSES.map((s) => (
             <TabsTrigger key={s.value} value={s.value} className="px-3">
