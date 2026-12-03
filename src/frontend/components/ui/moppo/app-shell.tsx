@@ -67,7 +67,7 @@ const navigation = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
       { href: "/contacts", label: "Contacts", icon: UsersIcon },
-      { href: "/items", label: "Items", icon: PackageIcon, disabled: true },
+      { href: "/items", label: "Items", icon: PackageIcon },
       { href: "/stock", label: "Stock", icon: WarehouseIcon, disabled: true },
       { href: "/purchases", label: "Purchases", icon: ShoppingCartIcon, disabled: true },
       { href: "/production", label: "Production", icon: FactoryIcon, disabled: true },
@@ -216,7 +216,7 @@ function computeBreadcrumbs(pathname: string): BreadcrumbItemType[] {
     else if (segment === "item-setup") label = "Item types & units";
     else if (segment === "dashboard") label = "Dashboard";
     else if (segment === "contacts") label = "Contacts";
-    else if (segment === "new") label = "Add contact";
+    else if (segment === "new") label = segments[0] === "items" ? "Add item" : "Add contact";
     else if (segment === "settings") label = "Settings";
     else if (segment === "custom-fields") label = "Custom fields";
     else if (segment === "item-setup") label = "Item types & units";
