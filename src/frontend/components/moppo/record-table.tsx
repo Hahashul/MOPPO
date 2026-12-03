@@ -85,7 +85,9 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                         "px-4 text-sm",
                         c.align === "right" && "text-right tabular-nums",
                         c.primary
-                          ? "sticky left-0 z-10 bg-card font-medium text-foreground group-hover/row:bg-muted group-focus-within/row:bg-muted md:static md:bg-transparent"
+                          ? // Below md the name cell is sticky and needs its own background; it fades with the row.
+                            // From md up it is transparent, so the row's hover shows through as one.
+                            "sticky left-0 z-10 bg-card font-medium text-foreground transition-colors duration-120 max-md:group-hover/row:bg-muted max-md:group-focus-within/row:bg-muted md:static md:bg-transparent"
                           : "text-foreground"
                       )}
                     >

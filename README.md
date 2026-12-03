@@ -20,31 +20,61 @@ Deploying: `npx prisma migrate deploy` (uses `DIRECT_URL`), then `npm run build 
 
 T01–T04 are done and verified in the browser: foundation, custom fields, contacts, item types and units. T05 Items is in progress (backend done, screens being built). The database is at migration `20261202120000_schema_conventions`. There are no automated tests yet; they start with the stock and money logic in T06.
 
-## Folders
+## Project structure
 
 ```text
-src/
-  app/
-    (auth)/            login, signup; layout sends signed-in users to /dashboard
-    (app)/             one layout: session check + AppShell
-      dashboard/
-      contacts/        list, new, [id]
-      items/           list, new, [id]
-      settings/        custom-fields, item-setup
-    layout.tsx, page.tsx, globals.css
-  backend/
-    auth/              session, role gates
-    database/          db(companyId), audit
-    lib/               errors and helpers
-    modules/<name>/    schema.ts, service.ts, actions.ts
-  frontend/
-    components/ui/     shadcn primitives in use
-    components/moppo/  house components (shell, lists, dialogs, form parts)
-    features/<name>/   screens and feature components
-    hooks/
-prisma/                schema and migrations
-docs/                  brief, architecture, UI hand-off
+moppo/
+├── .env.example            template for .env: database URLs and the session signing key (no real values)
+├── .gitattributes          stores every text file with LF line endings
+├── .gitignore              keeps secrets and generated files out of git (list below)
+├── AGENTS.md               note for AI coding agents: read the bundled Next.js docs first (written by next dev)
+├── README.md               this file
+├── components.json         shadcn/ui settings: style, icon set, where its components are placed
+├── eslint.config.mjs       lint rules (Next.js + TypeScript presets)
+├── next.config.ts          Next.js settings (defaults for now)
+├── package.json            dependencies and the dev / build / start / lint scripts
+├── package-lock.json       exact installed versions, so every install is the same
+├── postcss.config.mjs      plugs Tailwind CSS into the build
+├── tsconfig.json           TypeScript settings and the @/ import alias for src/
+├── prisma/
+│   ├── schema.prisma       database tables: companies, users, contacts, items, stock ledger, audit log…
+│   └── migrations/         one folder per database change, applied in order
+├── docs/
+│   ├── PROJECT_BRIEF.md    what Moppo is, who it is for, the 13 build tasks
+│   ├── ARCHITECTURE.md     technical rules: company scoping, module pattern, ledger, deletes
+│   └── UI_HANDOFF.md       design system and screen-by-screen UI rules
+└── src/
+    ├── app/                pages and routes (Next.js App Router); the folder path is the URL
+    │   ├── layout.tsx      outer HTML shell, fonts, toasts
+    │   ├── page.tsx        "/": sends you to the dashboard or to sign in
+    │   ├── globals.css     colours, type sizes and Tailwind setup
+    │   ├── error.tsx       "Something went wrong" screen when even the app frame fails
+    │   ├── (auth)/         sign-in pages, without the app frame
+    │   │   ├── login/      /login
+    │   │   └── signup/     /signup: new user and company
+    │   └── (app)/          signed-in pages; layout.tsx checks the session and draws sidebar + header
+    │       ├── error.tsx   "Something went wrong" screen inside the app frame
+    │       ├── dashboard/  /dashboard: counts of contacts and items
+    │       ├── contacts/   /contacts list, /contacts/new, /contacts/[id] view, /contacts/[id]/edit
+    │       ├── items/      /items list, /items/new, /items/[id] view, /items/[id]/edit
+    │       ├── profile/    /profile: your name and password
+    │       └── settings/   /settings index, custom-fields/, item-setup/ (item types and units)
+    ├── backend/            runs only on the server; the only code that talks to the database
+    │   ├── auth/           session cookie (session.ts) and role checks (permissions.ts)
+    │   ├── database/       db(companyId) that scopes every query to one company, and the audit log writer
+    │   ├── lib/            shared helpers: friendly error text, list filters, JSON compare, decimals
+    │   └── modules/        one folder per area: auth, contacts, custom-fields, item-setup, items
+    │       └── <module>/   schema.ts = input rules (Zod), service.ts = business logic,
+    │                       actions.ts = server actions the screens call (permission check, then service)
+    └── frontend/           what runs in the browser; never imports the database
+        ├── components/
+        │   ├── ui/         shadcn/ui building blocks (button, dialog, table…), kept close to upstream
+        │   └── moppo/      Moppo's own shared pieces: app shell, record table, list toolbar, dialogs, forms
+        ├── features/       screens per area: activity, auth, contacts, custom-fields, item-setup, items, settings
+        └── hooks/          small React hooks (use-mobile: phone-width check)
 ```
+
+Not in git (made on your machine): `.env` (real secrets), `.next/` (build output), `node_modules/` (installed packages), `*.tsbuildinfo` (TypeScript cache), `next-env.d.ts` (generated by Next.js).
 
 ## Read first
 
