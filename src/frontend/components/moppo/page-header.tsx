@@ -11,7 +11,7 @@ function PageHeader({ title, caption, action }: PageHeaderProps) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
+        <h1 className="text-xl font-semibold text-foreground">{title}</h1>
         {caption ? <p className="max-w-[65ch] text-sm text-muted-foreground">{caption}</p> : null}
       </div>
       {action ? (

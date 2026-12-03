@@ -50,7 +50,7 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                 <TableHead
                   key={c.key}
                   className={cn(
-                    "h-10 px-4 text-[13px] font-medium text-muted-foreground",
+                    "h-10 px-4 text-label font-medium text-muted-foreground",
                     c.align === "right" && "text-right",
                     c.primary && "sticky left-0 z-20 bg-card md:static",
                     c.className

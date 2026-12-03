@@ -383,7 +383,7 @@ export function CustomFieldsManager({ fields }: { fields: FieldRow[] }) {
               disabled={dialog.field !== null}
             >
               <SelectTrigger id="field-type" className="h-9 w-full" size="default">
-                <SelectValue />
+                <SelectValue>{(v: CustomFieldType) => TYPE_LABELS[v]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {(Object.keys(TYPE_LABELS) as CustomFieldType[]).map((t) => (

@@ -25,7 +25,7 @@ type Props = {
 export function EntityDialog({ open, title, submitLabel, pending, error, onClose, onSubmit, children }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md shadow-elevation-3">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

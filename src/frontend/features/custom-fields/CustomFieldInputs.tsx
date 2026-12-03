@@ -1,7 +1,16 @@
 "use client";
 
+import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select";
+import { FormField } from "@/frontend/components/moppo/form-field";
 import type { CustomFieldDef, CustomValues } from "./defs";
 
 type Props = {
@@ -21,53 +30,43 @@ export function CustomFieldInputs({ fields, values, onChange }: Props) {
 
         if (f.type === "BOOLEAN") {
           return (
-            <label key={f.key} className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={v === true}
-                onChange={(e) => onChange(f.key, e.target.checked)}
-              />
+            <Label key={f.key} className="flex cursor-pointer items-center gap-2 sm:col-span-2">
+              <Checkbox checked={v === true} onCheckedChange={(c) => onChange(f.key, c === true)} />
               {f.label}
-            </label>
+            </Label>
           );
         }
 
         const text = typeof v === "string" ? v : "";
 
         return (
-          <div key={f.key} className="space-y-2">
-            <Label htmlFor={id}>
-              {f.label}
-              {f.isRequired && <span className="text-destructive"> *</span>}
-            </Label>
+          <FormField key={f.key} label={f.label} required={f.isRequired} id={id}>
             {f.type === "SELECT" ? (
-              <select
-                id={id}
-                value={text}
-                onChange={(e) => onChange(f.key, e.target.value)}
-                required={f.isRequired}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                <option value="">Select...</option>
-                {f.options.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+              <Select value={text || null} onValueChange={(o) => onChange(f.key, o ?? "")} required={f.isRequired}>
+                <SelectTrigger id={id} className="h-9 w-full" size="default">
+                  <SelectValue placeholder="Choose an option" />
+                </SelectTrigger>
+                <SelectContent>
+                  {!f.isRequired && <SelectItem value={null}>None</SelectItem>}
+                  {f.options.map((o) => (
+                    <SelectItem key={o} value={o}>
+                      {o}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : (
               <Input
                 id={id}
-                type={
-                  f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"
-                }
+                type={f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"}
                 step={f.type === "NUMBER" ? "any" : undefined}
                 value={text}
                 onChange={(e) => onChange(f.key, e.target.value)}
                 required={f.isRequired}
+                className="h-9"
               />
             )}
-          </div>
+          </FormField>
         );
       })}
     </>

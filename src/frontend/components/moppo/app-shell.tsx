@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "cn";
 import {
   Sidebar,
   SidebarProvider,
@@ -13,7 +12,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   SidebarTrigger,
   useSidebar,
 } from "@/frontend/components/ui/sidebar";
@@ -21,7 +19,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/frontend/components/ui/dropdown-menu";
 import {
@@ -85,6 +82,10 @@ const navigation = [
   },
 ];
 
+const NAV_ITEM =
+  "gap-3 [&_svg]:size-[18px] data-active:bg-muted data-active:text-foreground data-active:[&_svg]:text-primary " +
+  "data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-primary";
+
 function NavItem({ href, label, icon: Icon, disabled = false }: {
   href: string;
   label: string;
@@ -92,11 +93,12 @@ function NavItem({ href, label, icon: Icon, disabled = false }: {
   disabled?: boolean;
 }) {
   const { setOpenMobile } = useSidebar();
+  const pathname = usePathname();
   if (disabled) {
     return (
       <SidebarMenuItem>
-        <SidebarMenuButton disabled className="text-muted-foreground">
-          <Icon className="size-4 mr-3" />
+        <SidebarMenuButton disabled className="gap-3 text-muted-foreground [&_svg]:size-[18px]">
+          <Icon />
           {label}
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -106,18 +108,14 @@ function NavItem({ href, label, icon: Icon, disabled = false }: {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        isActive={pathname === href || pathname.startsWith(`${href}/`)}
         render={
           <Link href={href} onClick={() => setOpenMobile(false)}>
-            <Icon className="size-4 mr-3" />
+            <Icon />
             {label}
           </Link>
         }
-        className={cn(
-          "data-[state=active]:bg-primary/10 data-[state=active]:text-primary",
-          "data-[state=active]:border-l-3 data-[state=active]:border-primary",
-          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          "w-full justify-start"
-        )}
+        className={NAV_ITEM}
       />
     </SidebarMenuItem>
   );
@@ -133,7 +131,7 @@ export function AppSidebar() {
           <div className="flex-1 overflow-y-auto p-2">
             {navigation.map((section) => (
               <SidebarGroup key={section.group}>
-                <SidebarGroupLabel className="text-xs uppercase font-medium text-muted-foreground px-2 py-1">
+                <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground">
                   {section.group}
                 </SidebarGroupLabel>
                 <SidebarMenu>
@@ -147,7 +145,6 @@ export function AppSidebar() {
                     />
                   ))}
                 </SidebarMenu>
-                <SidebarSeparator />
               </SidebarGroup>
             ))}
           </div>
@@ -235,18 +232,11 @@ export function TopBar({ user }: TopBarProps) {
               </Button>
             }
           />
-          <DropdownMenuContent align="end" className="w-56 shadow-elevation-2">
+          <DropdownMenuContent align="end" className="w-56">
             <div className="px-4 py-2 border-b border-border">
               <p className="text-sm font-medium">{user.name}</p>
               <p className="text-xs text-muted-foreground truncate">{user.email}</p>
             </div>
-            <DropdownMenuItem>
-              <Link href="/settings/profile" className="flex w-full">Profile</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <Link href="/settings/account" className="flex w-full">Settings</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem
               render={<form action={logoutAction} className="w-full" />}
               className="text-destructive focus:text-destructive"
@@ -272,9 +262,9 @@ export function AppShell({ children, user }: {
         <AppSidebar />
         <SidebarInset>
           <TopBar user={user} />
-          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
             {children}
-          </main>
+          </div>
         </SidebarInset>
       </RecordNameProvider>
     </SidebarProvider>
