@@ -82,7 +82,9 @@ Same grid as O5. Left: Cards of fields, `grid sm:grid-cols-2 gap-x-6 gap-y-5`; f
 
 ### O7. Confirm dialog
 
-`Dialog` `max-w-[420px] p-6`. Title 15/500 ("Archive bdf?"), body 14 muted with the consequence ("It disappears from lists. You can restore it from Archived."). Buttons right: Cancel (`outline`, initial focus), action (`destructive` for delete, `default` for archive).
+`Dialog` `max-w-[420px] p-6`. Title 15/500 ("Archive bdf?"), body 14 muted with the consequence ("It disappears from lists. You can restore it from Archived."). Buttons right: Cancel (`outline`, initial focus), action (`destructive` for delete, `default` for archive). A server refusal shows as a `text-destructive` line (`role="alert"`) above the buttons and the dialog stays open.
+
+**Contact and item delete (owner request, 3 Dec 2026):** OWNER/ADMIN only, from the row ⋯ menu (last item, red, after a separator) and a red `Delete` button (`destructive`) after Edit and Archive on the view page; STAFF sees neither. `ConfirmDialog` (`max-w-[480px]` when it has three buttons): title `Delete "<name>" permanently?`, body "This permanently deletes the contact (item) and all its details. It can't be undone. If you only want it out of the way, archive it instead." (the last sentence only while the record is active). Buttons: Cancel (initial focus), `Archive instead` (`outline`, active records only), `Delete permanently` (`destructive`). Success: toast "<name> deleted."; from a view page go to the list, from the list refresh it in place. Refusal (e.g. "This item has stock movements. Archive it instead.") stays in the dialog. Shared logic: `record-actions.tsx` (`RecordButtons`, `RecordRowMenu`).
 
 ### O8. Empty states
 
@@ -120,7 +122,7 @@ Calm, fast, business-like. One accent used sparingly on neutral paper, like a go
 ### Code layout
 
 - `src/frontend/components/ui/` — shadcn primitives only, PascalCase exports, only the ones in use.
-- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table`, `row-menu`, `list-filters` (`ListToolbar`, `ListFilters`, `NoMatches`), `list-sort` (sort keys and helpers, no JSX), `nav` (sidebar and settings links, no JSX), `list-pager`, `confirm-dialog`, `archive-button`, `page-header`, `empty-state`, `form-field`, `form-layout`, `detail-list`, `record-name`, `password-input`. Kebab-case files.
+- `src/frontend/components/moppo/` — house components: `app-shell`, `record-table`, `row-menu`, `list-filters` (`ListToolbar`, `ListFilters`, `NoMatches`), `list-sort` (sort keys and helpers, no JSX), `nav` (sidebar and settings links, no JSX), `list-pager`, `confirm-dialog`, `record-actions` (archive and delete for contacts and items), `page-header`, `empty-state`, `form-field`, `form-layout`, `detail-list`, `record-name`, `password-input`. Kebab-case files.
 - `src/frontend/features/<feature>/` — screens and feature components, named by feature. Shared settings pieces (`use-optimistic-list`, `EntityDialog`) live in `features/settings/`.
 - Variants: size `{xs, sm, default, lg}`, variant `{default, outline, ghost, secondary, destructive, link}`. No bespoke duplicates of shadcn components, no new colours, no arbitrary spacing.
 

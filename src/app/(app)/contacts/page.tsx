@@ -30,7 +30,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Sea
       page={result.page}
       pageCount={result.pageCount}
       fields={toFieldDefs(fields)}
-      canArchive={session.role !== "STAFF"}
+      canManage={session.role !== "STAFF"}
       filters={{ q, type, status, sort }}
     />
   );

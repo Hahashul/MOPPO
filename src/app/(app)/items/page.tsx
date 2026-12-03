@@ -33,7 +33,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Search
       pageCount={result.pageCount}
       fields={toFieldDefs(fields)}
       kinds={kinds.map((k) => ({ id: k.id, name: k.name }))}
-      canArchive={session.role !== "STAFF"}
+      canManage={session.role !== "STAFF"}
       filters={{ q, kind, status, sort }}
     />
   );

@@ -26,7 +26,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       kinds={kinds.map((k) => ({ id: k.id, name: k.name }))}
       fields={toFieldDefs(fields)}
       activity={activity}
-      canArchive={session.role !== "STAFF"}
+      canManage={session.role !== "STAFF"}
     />
   );
 }

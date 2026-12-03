@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { RecordActivity } from "@/backend/database/audit";
-import { setItemActiveAction } from "@/backend/modules/items/actions";
+import { deleteItemAction, setItemActiveAction } from "@/backend/modules/items/actions";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { ArchiveButton } from "@/frontend/components/moppo/archive-button";
+import { RecordButtons } from "@/frontend/components/moppo/record-actions";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
@@ -32,10 +32,10 @@ type Props = {
   kinds: { id: string; name: string }[];
   fields: CustomFieldDef[];
   activity: RecordActivity[];
-  canArchive: boolean;
+  canManage: boolean;
 };
 
-export function ItemView({ item, kinds, fields, activity, canArchive }: Props) {
+export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
   const custom = (item.customFields ?? {}) as Record<string, unknown>;
   const kindNames = Object.fromEntries(kinds.map((k) => [k.id, k.name]));
   const kindName = kindNames[item.kindId] ?? null;
@@ -51,13 +51,15 @@ export function ItemView({ item, kinds, fields, activity, canArchive }: Props) {
             <Button nativeButton={false} render={<Link href={`/items/${item.id}/edit`} />}>
               Edit
             </Button>
-            {canArchive && (
-              <ArchiveButton
+            {canManage && (
+              <RecordButtons
                 id={item.id}
                 name={item.name}
                 noun="item"
+                listHref="/items"
                 isActive={item.isActive}
                 action={setItemActiveAction}
+                deleteAction={deleteItemAction}
               />
             )}
           </>

@@ -23,7 +23,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       contact={contact}
       fields={toFieldDefs(fields)}
       activity={activity}
-      canArchive={session.role !== "STAFF"}
+      canManage={session.role !== "STAFF"}
     />
   );
 }

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { RecordActivity } from "@/backend/database/audit";
-import { setContactActiveAction } from "@/backend/modules/contacts/actions";
+import { deleteContactAction, setContactActiveAction } from "@/backend/modules/contacts/actions";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { ArchiveButton } from "@/frontend/components/moppo/archive-button";
+import { RecordButtons } from "@/frontend/components/moppo/record-actions";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
@@ -31,14 +31,14 @@ type Props = {
   contact: Contact;
   fields: CustomFieldDef[];
   activity: RecordActivity[];
-  canArchive: boolean;
+  canManage: boolean;
 };
 
 function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, canArchive }: Props) {
+export function ContactView({ contact, fields, activity, canManage }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
@@ -54,13 +54,15 @@ export function ContactView({ contact, fields, activity, canArchive }: Props) {
             <Button nativeButton={false} render={<Link href={`/contacts/${contact.id}/edit`} />}>
               Edit
             </Button>
-            {canArchive && (
-              <ArchiveButton
+            {canManage && (
+              <RecordButtons
                 id={contact.id}
                 name={contact.name}
                 noun="contact"
+                listHref="/contacts"
                 isActive={contact.isActive}
                 action={setContactActiveAction}
+                deleteAction={deleteContactAction}
               />
             )}
           </>

@@ -59,12 +59,13 @@ Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` mak
 
 ## 6a. Permanent delete (owner decision, 30 Nov / 1 Dec 2026)
 
-Custom fields, item types and units can be deleted for good from Settings, next to hide/archive. This is the only hard delete in V1.
+Custom fields, item types and units can be deleted for good from Settings, and contacts and items from their lists and view pages (owner request, 3 Dec 2026), next to hide/archive. These are the only hard deletes in V1; OWNER/ADMIN only, after a confirm that offers archiving instead.
 
 - Item types and units are refused while any item uses them.
 - A custom field is refused while any record has a value saved in it (an unticked Yes/No box does not count); hide it instead.
+- An item is refused once it has stock movements; archive it instead. Contacts have no guard yet (nothing references them); add one when purchases or sales link to contacts.
 - Every permanent delete writes a `DELETE` audit row with the old values.
-- Everything else (contacts, items, ledger) stays archive-only.
+- The stock ledger and audit log are never deleted.
 
 ## 7. Schema conventions
 

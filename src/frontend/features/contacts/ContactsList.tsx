@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
-import { setContactActiveAction } from "@/backend/modules/contacts/actions";
+import { deleteContactAction, setContactActiveAction } from "@/backend/modules/contacts/actions";
 import { Button } from "@/frontend/components/ui/button";
-import { RecordRowMenu } from "@/frontend/components/moppo/archive-button";
+import { RecordRowMenu } from "@/frontend/components/moppo/record-actions";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters";
 import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
@@ -29,11 +29,11 @@ type Props = {
   page: number;
   pageCount: number;
   fields: CustomFieldDef[];
-  canArchive: boolean;
+  canManage: boolean;
   filters: { q: string; type: string; status: string; sort: SortKey };
 };
 
-export function ContactsList({ contacts, total, page, pageCount, fields, canArchive, filters }: Props) {
+export function ContactsList({ contacts, total, page, pageCount, fields, canManage, filters }: Props) {
   const { q, type, status, sort } = filters;
   const params = { q, type, status: status === "active" ? "" : status, sort: sort === DEFAULT_SORT ? "" : sort };
   const filtered = Boolean(q || type || status !== "active");
@@ -98,8 +98,9 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canArch
               noun="contact"
               isActive={c.isActive}
               action={setContactActiveAction}
+              deleteAction={deleteContactAction}
               editHref={`/contacts/${c.id}/edit`}
-              canArchive={canArchive}
+              canManage={canManage}
             />
           )}
           empty={

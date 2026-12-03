@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Package, Plus } from "lucide-react";
-import { setItemActiveAction } from "@/backend/modules/items/actions";
+import { deleteItemAction, setItemActiveAction } from "@/backend/modules/items/actions";
 import { Button } from "@/frontend/components/ui/button";
-import { RecordRowMenu } from "@/frontend/components/moppo/archive-button";
+import { RecordRowMenu } from "@/frontend/components/moppo/record-actions";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters";
 import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
@@ -32,11 +32,11 @@ type Props = {
   pageCount: number;
   fields: CustomFieldDef[];
   kinds: { id: string; name: string }[];
-  canArchive: boolean;
+  canManage: boolean;
   filters: { q: string; kind: string; status: string; sort: SortKey };
 };
 
-export function ItemsList({ items, total, page, pageCount, fields, kinds, canArchive, filters }: Props) {
+export function ItemsList({ items, total, page, pageCount, fields, kinds, canManage, filters }: Props) {
   const { q, kind, status, sort } = filters;
   const params = { q, kind, status: status === "active" ? "" : status, sort: sort === DEFAULT_SORT ? "" : sort };
   const filtered = Boolean(q || kind || status !== "active");
@@ -91,8 +91,9 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canArc
               noun="item"
               isActive={i.isActive}
               action={setItemActiveAction}
+              deleteAction={deleteItemAction}
               editHref={`/items/${i.id}/edit`}
-              canArchive={canArchive}
+              canManage={canManage}
             />
           )}
           empty={
