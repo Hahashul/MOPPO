@@ -2,6 +2,7 @@ import { Prisma, type CustomFieldEntity } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db, prisma } from "@/backend/database/db";
 import { sortKeys, sortOrderBy, type SortKey } from "@/backend/lib/filters";
+import { plainDecimal } from "@/backend/lib/numbers";
 import {
   createFieldSchema,
   fieldSortSchema,
@@ -381,7 +382,7 @@ export async function validateCustomValues(
       if (s.length > 500) errors.push(`${f.label} is too long.`);
       else values[f.key] = s;
     } else if (f.type === "NUMBER") {
-      const n = Number(raw);
+      const n = Number(plainDecimal(raw));
       if (!Number.isFinite(n)) errors.push(`${f.label} must be a number.`);
       else values[f.key] = n;
     } else if (f.type === "DATE") {
