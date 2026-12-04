@@ -45,8 +45,8 @@ export async function listItems(companyId: string, f: ItemFilters) {
     client.item.count({ where }),
   ]);
 
-  // On hand = sum of the item's stock movements, for the whole page in one query.
-  const sums = await client.stockMovement.groupBy({
+  // On hand from the stock balance rows, for the whole page in one query.
+  const sums = await client.stockBalance.groupBy({
     by: ["itemId"],
     where: { itemId: { in: items.map((i) => i.id) } },
     _sum: { quantity: true },
@@ -65,7 +65,7 @@ export async function getItem(companyId: string, id: string) {
   const client = db(companyId);
   const [item, stock] = await Promise.all([
     client.item.findFirst({ where: { id } }),
-    client.stockMovement.aggregate({ where: { itemId: id }, _sum: { quantity: true } }),
+    client.stockBalance.aggregate({ where: { itemId: id }, _sum: { quantity: true } }),
   ]);
   if (!item) return null;
   return {

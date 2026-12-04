@@ -260,6 +260,8 @@ export const linePreviewSchema = z.object({
   createdAt: z.string().nullable(), // null in a dry run
 });
 
+export type LinePreview = z.infer<typeof linePreviewSchema>;
+
 export const writeResultSchema = z.object({
   onHandBefore: decimalText,
   onHandAfter: decimalText,
