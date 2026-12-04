@@ -152,8 +152,8 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           >
             <OptionSelect id="unitId" value={values.unitId} options={units} placeholder="Choose a unit" onChange={(v) => set("unitId", v)} />
           </FormField>
-          <FormField label="HSN" optional id="hsn" hint="4 to 8 digits.">
-            <Input id="hsn" value={values.hsn} onChange={(e) => set("hsn", e.target.value)} inputMode="numeric" className="h-9 font-mono" />
+          <FormField label="HSN" optional id="hsn">
+            <Input id="hsn" value={values.hsn} onChange={(e) => set("hsn", e.target.value)} placeholder="e.g. 8539" className="h-9 font-mono" />
           </FormField>
         </FormSection>
 
