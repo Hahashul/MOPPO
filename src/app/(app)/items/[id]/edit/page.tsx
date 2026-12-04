@@ -33,7 +33,7 @@ export default async function EditItemPage({
     .map((k) => ({ id: k.id, name: k.name }));
   const unitOptions = allUnits
     .filter((u) => u.isActive || u.id === item.unitId)
-    .map((u) => ({ id: u.id, name: u.name }));
+    .map((u) => ({ id: u.id, name: u.name, wholeNumbers: u.wholeNumbers }));
 
   const initialCustom = initialCustomValues(defs, item.customFields);
 

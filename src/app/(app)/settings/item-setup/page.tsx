@@ -25,6 +25,7 @@ export default async function ItemSetupPage() {
   const unitRows = units.map((u) => ({
     id: u.id,
     name: u.name,
+    wholeNumbers: u.wholeNumbers,
     isActive: u.isActive,
     createdAt: u.createdAt.toISOString(),
   }));

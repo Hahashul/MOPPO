@@ -43,7 +43,7 @@ type KindRow = {
   createdAt: string;
 };
 
-type UnitRow = { id: string; name: string; isActive: boolean; createdAt: string };
+type UnitRow = { id: string; name: string; wholeNumbers: boolean; isActive: boolean; createdAt: string };
 
 type Tab = "KIND" | "UNIT";
 type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom">;
@@ -68,6 +68,15 @@ const kindColumns: RecordColumn<KindRow>[] = [
   })),
 ];
 
+const unitColumns: RecordColumn<UnitRow>[] = [
+  nameColumn,
+  {
+    key: "wholeNumbers",
+    header: "Whole numbers only",
+    cell: (u) => (u.wholeNumbers ? <Check className="size-4" aria-label="Yes" /> : null),
+  },
+];
+
 export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow[]; units: UnitRow[] }) {
   const kinds = useOptimisticList(kindRows);
   const units = useOptimisticList(unitRows);
@@ -81,6 +90,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
   });
   const [name, setName] = useState("");
   const [flags, setFlags] = useState<Flags>(NO_FLAGS);
+  const [wholeNumbers, setWholeNumbers] = useState(false);
   const [deleting, setDeleting] = useState<{ tab: Tab; id: string; name: string } | null>(null);
   const [deletePending, setDeletePending] = useState(false);
 
@@ -95,6 +105,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
 
   function openUnit(unit: UnitRow | null) {
     setName(unit?.name ?? "");
+    setWholeNumbers(unit?.wholeNumbers ?? false);
     units.setError(null);
     setDialog({ open: true, tab: "UNIT", id: unit?.id ?? null });
   }
@@ -115,9 +126,10 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
         closeDialog
       );
     } else {
+      const input = { name: value, wholeNumbers };
       units.submit(
-        () => (id ? renameUnitAction(id, { name: value }) : createUnitAction({ name: value })),
-        id ? "Unit renamed." : "Unit created.",
+        () => (id ? renameUnitAction(id, input) : createUnitAction(input)),
+        id ? "Unit saved." : "Unit created.",
         closeDialog
       );
     }
@@ -232,7 +244,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
         <TabsContent value="UNIT" className="space-y-4">
           {units.error && !dialog.open && <p className="text-xs text-destructive">{units.error}</p>}
           <RecordTable
-            columns={[nameColumn]}
+            columns={unitColumns}
             rows={activeUnits}
             getKey={(u) => u.id}
             onRowClick={openUnit}
@@ -245,7 +257,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
                 Archived units ({archivedUnits.length})
               </CollapsibleTrigger>
               <CollapsibleContent className="mt-3">
-                <RecordTable columns={[nameColumn]} rows={archivedUnits} getKey={(u) => u.id} onRowClick={openUnit} menu={unitMenu} />
+                <RecordTable columns={unitColumns} rows={archivedUnits} getKey={(u) => u.id} onRowClick={openUnit} menu={unitMenu} />
               </CollapsibleContent>
             </Collapsible>
           )}
@@ -285,6 +297,22 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
                 />
               </div>
             ))}
+          </div>
+        )}
+        {dialog.tab === "UNIT" && (
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="unit-whole">Whole numbers only</Label>
+              <p id="unit-whole-hint" className="text-xs text-muted-foreground">
+                For things you count, like pieces or boxes.
+              </p>
+            </div>
+            <Switch
+              id="unit-whole"
+              aria-describedby="unit-whole-hint"
+              checked={wholeNumbers}
+              onCheckedChange={(c) => setWholeNumbers(c === true)}
+            />
           </div>
         )}
       </EntityDialog>

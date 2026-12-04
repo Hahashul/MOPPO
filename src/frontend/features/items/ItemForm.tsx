@@ -34,7 +34,7 @@ type Props = {
   initialCustom: CustomValues;
   customFields: CustomFieldDef[];
   kinds: Option[];
-  units: Option[];
+  units: (Option & { wholeNumbers: boolean })[];
 };
 
 function OptionSelect({
@@ -75,6 +75,8 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
   const [blank, setBlank] = useState<Partial<Record<keyof ItemFormValues, string>>>({});
   const [pending, startTransition] = useTransition();
   const backHref = itemId ? `/items/${itemId}` : "/items";
+  const unit = units.find((u) => u.id === values.unitId);
+  const wholeUnit = unit?.wholeNumbers ? unit.name : null;
 
   function set<K extends keyof ItemFormValues>(key: K, value: ItemFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -191,8 +193,12 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
         </FormSection>
 
         <FormSection title="Stock">
-          <FormField label="Reorder level" id="reorderLevel" hint="Warn when stock on hand falls to this quantity.">
-            <Input id="reorderLevel" value={values.reorderLevel} onChange={(e) => set("reorderLevel", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
+          <FormField
+            label="Reorder level"
+            id="reorderLevel"
+            hint={`Warn when stock on hand falls to this quantity.${wholeUnit ? ` Whole numbers only for ${wholeUnit}.` : ""}`}
+          >
+            <Input id="reorderLevel" value={values.reorderLevel} onChange={(e) => set("reorderLevel", e.target.value)} inputMode={wholeUnit ? "numeric" : "decimal"} className="h-9 tabular-nums" />
           </FormField>
         </FormSection>
 

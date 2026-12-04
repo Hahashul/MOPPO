@@ -19,7 +19,7 @@ export default async function NewItemPage() {
   const defs = toFieldDefs(fields);
 
   const kindOptions = kinds.map((k) => ({ id: k.id, name: k.name }));
-  const unitOptions = units.map((u) => ({ id: u.id, name: u.name }));
+  const unitOptions = units.map((u) => ({ id: u.id, name: u.name, wholeNumbers: u.wholeNumbers }));
 
   return (
     <div className="space-y-6">
