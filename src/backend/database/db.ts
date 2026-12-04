@@ -11,6 +11,7 @@ const TENANT_MODELS = [
   "Unit",
   "Warehouse",
   "StockMovement",
+  "StockBalance",
   "AuditLog",
   "Membership",
   "CustomFieldDefinition",

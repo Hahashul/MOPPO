@@ -31,6 +31,12 @@ enum MovementType {
   RETURN_OUT
 }
 
+// Who posted a stock line: a person, or the Moppo agent acting for that person.
+enum MovementSource {
+  USER
+  AGENT
+}
+
 enum CustomFieldEntity {
   CONTACT
   ITEM
@@ -60,6 +66,7 @@ model Company {
   units        Unit[]
   warehouses   Warehouse[]
   movements    StockMovement[]
+  balances     StockBalance[]
   audits       AuditLog[]
   customFields CustomFieldDefinition[]
 }
@@ -196,6 +203,7 @@ model Item {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   movements    StockMovement[]
+  balances     StockBalance[]
 
   @@unique([companyId, sku])
   @@index([companyId, kindId])
@@ -211,12 +219,13 @@ model Warehouse {
   isActive  Boolean         @default(true)
   createdAt DateTime        @default(now())
   movements StockMovement[]
+  balances  StockBalance[]
 
   @@unique([companyId, name])
 }
 
-// Append-only. Never update or delete rows; fix mistakes with a new ADJUSTMENT row.
-// Stock on hand = SUM(quantity) per item + warehouse. Positive = in, negative = out.
+// Append-only (a trigger refuses UPDATE, DELETE and TRUNCATE); fix mistakes with a
+// new ADJUSTMENT row. Positive = in, negative = out, never 0 (CHECK).
 model StockMovement {
   id             String       @id @default(cuid())
   companyId      String
@@ -233,12 +242,33 @@ model StockMovement {
   refId          String?
   idempotencyKey String?
   note           String?
-  createdById    String?
+  createdById    String? // always the person, also when source is AGENT
+  source         MovementSource @default(USER)
+  agentId        String? // e.g. "moppo" when source is AGENT
   createdAt      DateTime     @default(now())
 
   @@unique([companyId, idempotencyKey])
-  @@index([companyId, itemId, warehouseId])
+  @@index([companyId, itemId, createdAt, id])
   @@index([companyId, createdAt])
+}
+
+// Stored copy of SUM(StockMovement.quantity) per item and warehouse, written only
+// by the stock service (postMovement and the rebuild). No row means 0 on hand.
+// CHECK (quantity >= 0) backs up the "never below zero" rule.
+model StockBalance {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  itemId         String
+  item           Item      @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  warehouseId    String
+  warehouse      Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  quantity       Decimal   @default(0) @db.Decimal(14, 3)
+  lastMovementAt DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([companyId, itemId, warehouseId])
 }
 
 model AuditLog {
