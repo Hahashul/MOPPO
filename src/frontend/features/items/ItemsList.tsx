@@ -11,7 +11,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { customCell } from "@/frontend/features/custom-fields/custom-cell";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
-import { formatMoney } from "./format";
+import { formatMoney, isLowStock } from "./format";
 
 type Item = {
   id: string;
@@ -20,6 +20,8 @@ type Item = {
   unit: string;
   salePrice: { toString(): string };
   costPrice: { toString(): string };
+  reorderLevel: { toString(): string };
+  onHand: string;
   isActive: boolean;
   kind: { name: string };
   customFields: unknown;
@@ -49,15 +51,26 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
   const columns: RecordColumn<Item>[] = [
     { key: "name", header: "Name", primary: true, cell: (i) => i.name },
     { key: "sku", header: "SKU", cell: (i) => <span className="font-mono">{i.sku}</span> },
-    { key: "kind", header: "Type", cell: (i) => i.kind.name },
-    { key: "unit", header: "Unit", cell: (i) => i.unit },
+    { key: "kind", header: "Type", hideOnMobile: true, cell: (i) => i.kind.name },
+    { key: "unit", header: "Unit", hideOnMobile: true, cell: (i) => i.unit },
     ...fields
       .filter((f) => f.showInList)
       .map((f) => ({ key: `cf-${f.key}`, header: f.label, cell: (i: Item) => customCell(f, i.customFields) })),
     { key: "salePrice", header: "Selling price", align: "right", cell: (i) => formatMoney(i.salePrice) },
-    { key: "costPrice", header: "Cost price", align: "right", cell: (i) => formatMoney(i.costPrice) },
+    { key: "costPrice", header: "Cost price", align: "right", hideOnMobile: true, cell: (i) => formatMoney(i.costPrice) },
+    {
+      key: "onHand",
+      header: "On hand",
+      align: "right",
+      cell: (i) => (
+        <>
+          {isLowStock(i) && <span className="mr-2 text-warning">Low stock</span>}
+          {i.onHand}
+        </>
+      ),
+    },
     ...(status === "all"
-      ? [{ key: "status", header: "Status", cell: (i: Item) => (i.isActive ? null : <span className="text-muted-foreground">Archived</span>) }]
+      ? [{ key: "status", header: "Status", hideOnMobile: true, cell: (i: Item) => (i.isActive ? null : <span className="text-muted-foreground">Archived</span>) }]
       : []),
   ];
 

@@ -18,6 +18,8 @@ export type RecordColumn<T> = {
   align?: "left" | "right";
   /** The column that names the record: 500 weight, sticky on mobile, opens the row. */
   primary?: boolean;
+  /** Hidden below 640px so phones keep the key columns. */
+  hideOnMobile?: boolean;
 };
 
 type Props<T> = {
@@ -50,7 +52,8 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                   className={cn(
                     "h-10 px-4 text-label font-medium text-muted-foreground",
                     c.align === "right" && "text-right",
-                    c.primary && "sticky left-0 z-20 bg-card md:static"
+                    c.primary && "sticky left-0 z-20 bg-card md:static",
+                    c.hideOnMobile && "max-sm:hidden"
                   )}
                 >
                   {c.header}
@@ -88,7 +91,8 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                           ? // Below md the name cell is sticky and needs its own background; it fades with the row.
                             // From md up it is transparent, so the row's hover shows through as one.
                             "sticky left-0 z-10 bg-card font-medium text-foreground transition-colors duration-120 max-md:group-hover/row:bg-muted max-md:group-focus-within/row:bg-muted md:static md:bg-transparent"
-                          : "text-foreground"
+                          : "text-foreground",
+                        c.hideOnMobile && "max-sm:hidden"
                       )}
                     >
                       {c.primary && rowHref ? (

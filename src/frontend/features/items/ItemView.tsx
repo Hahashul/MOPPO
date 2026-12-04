@@ -10,7 +10,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
-import { formatMoney } from "./format";
+import { formatMoney, isLowStock } from "./format";
 
 type Item = {
   id: string;
@@ -23,6 +23,7 @@ type Item = {
   salePrice: { toString(): string };
   costPrice: { toString(): string };
   reorderLevel: { toString(): string };
+  onHand: string;
   customFields: unknown;
   isActive: boolean;
 };
@@ -114,6 +115,15 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
                   { label: "Selling price", value: formatMoney(item.salePrice) },
                   { label: "Cost price", value: formatMoney(item.costPrice) },
                   { label: "GST rate", value: `${item.taxRate.toString()}%` },
+                  {
+                    label: "On hand",
+                    value: (
+                      <>
+                        {item.onHand} {item.unit}
+                        {isLowStock(item) && <span className="ml-2 text-warning">Low stock</span>}
+                      </>
+                    ),
+                  },
                   { label: "Reorder level", value: `${item.reorderLevel.toString()} ${item.unit}` },
                 ]}
               />

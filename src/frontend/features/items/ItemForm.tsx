@@ -22,6 +22,9 @@ import type { CustomFieldDef, CustomValues } from "@/frontend/features/custom-fi
 
 const GST_SLABS = [0, 5, 12, 18, 28];
 
+// Blank required inputs get a message under the field before any save; the server still checks everything.
+const REQUIRED = { name: "Enter a name", sku: "Enter a SKU", taxRate: "Enter a GST rate" } as const;
+
 type Option = { id: string; name: string };
 
 type Props = {
@@ -69,15 +72,30 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
   const [values, setValues] = useState<ItemFormValues>(initial);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
   const [errors, setErrors] = useState<string[]>([]);
+  const [blank, setBlank] = useState<Partial<Record<keyof ItemFormValues, string>>>({});
   const [pending, startTransition] = useTransition();
   const backHref = itemId ? `/items/${itemId}` : "/items";
 
   function set<K extends keyof ItemFormValues>(key: K, value: ItemFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
+    setBlank((b) => ({ ...b, [key]: undefined }));
+  }
+
+  // Props that tie a required input to its message under the field.
+  function invalid(key: keyof typeof REQUIRED) {
+    return blank[key] ? { "aria-invalid": true, "aria-describedby": `${key}-error` } : {};
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    const missing = Object.fromEntries(
+      Object.entries(REQUIRED).filter(([key]) => !values[key as keyof typeof REQUIRED].trim())
+    );
+    if (Object.keys(missing).length > 0) {
+      setBlank(missing);
+      document.getElementById(Object.keys(missing)[0])?.focus();
+      return;
+    }
     startTransition(async () => {
       const res =
         mode === "create"
@@ -102,7 +120,7 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
   );
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} noValidate>
       <FormLayout
         summary={[
           { label: "Name", value: values.name.trim() || null, wide: true },
@@ -111,9 +129,9 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           { label: "Selling price", value: values.salePrice ? `₹${values.salePrice}` : null, wide: true },
         ]}
       >
-        <FormSection title="Details">
-          <FormField label="Name" required id="name">
-            <Input id="name" value={values.name} onChange={(e) => set("name", e.target.value)} required autoFocus className="h-9" />
+        <FormSection title="Basic">
+          <FormField label="Name" required id="name" error={blank.name}>
+            <Input id="name" value={values.name} onChange={(e) => set("name", e.target.value)} required autoFocus className="h-9" {...invalid("name")} />
           </FormField>
           <FormField
             label="Type"
@@ -123,8 +141,8 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           >
             <OptionSelect id="kindId" value={values.kindId} options={kinds} placeholder="Choose a type" onChange={(v) => set("kindId", v)} />
           </FormField>
-          <FormField label="SKU" required id="sku" hint="Letters, numbers and dashes; unique in your company.">
-            <Input id="sku" value={values.sku} onChange={(e) => set("sku", e.target.value)} required className="h-9 font-mono" />
+          <FormField label="SKU" required id="sku" hint="Letters, numbers and dashes; unique in your company." error={blank.sku}>
+            <Input id="sku" value={values.sku} onChange={(e) => set("sku", e.target.value)} required className="h-9 font-mono" {...invalid("sku")} />
           </FormField>
           <FormField
             label="Unit"
@@ -143,11 +161,18 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           <FormField label="Selling price" id="salePrice" hint="Amount in ₹, up to 2 decimals.">
             <Input id="salePrice" value={values.salePrice} onChange={(e) => set("salePrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
           </FormField>
-          <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 4 decimals.">
+          <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 2 decimals.">
             <Input id="costPrice" value={values.costPrice} onChange={(e) => set("costPrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
           </FormField>
-          <FormField label="GST rate (%)" id="taxRate" hint="Any rate is allowed; these are the usual GST slabs." wide>
-            <Input id="taxRate" value={values.taxRate} onChange={(e) => set("taxRate", e.target.value)} inputMode="decimal" className="h-9 tabular-nums sm:w-40" />
+          <FormField
+            label="GST rate (%)"
+            required
+            id="taxRate"
+            hint="0 to 100, up to 2 decimals; these are the usual GST slabs."
+            error={blank.taxRate}
+            wide
+          >
+            <Input id="taxRate" value={values.taxRate} onChange={(e) => set("taxRate", e.target.value)} required inputMode="decimal" className="h-9 tabular-nums sm:w-40" {...invalid("taxRate")} />
             <div className="flex flex-wrap gap-2">
               {GST_SLABS.map((slab) => (
                 <Button

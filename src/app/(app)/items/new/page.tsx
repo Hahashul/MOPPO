@@ -32,7 +32,7 @@ export default async function NewItemPage() {
           hsn: "",
           kindId: kindOptions.length === 1 ? kindOptions[0].id : "",
           unitId: unitOptions.length === 1 ? unitOptions[0].id : "",
-          taxRate: "0",
+          taxRate: "",
           salePrice: "0",
           costPrice: "0",
           reorderLevel: "0",
