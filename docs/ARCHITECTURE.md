@@ -70,7 +70,7 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 ## 7. Schema conventions
 
 - cuid string ids everywhere.
-- Money and quantities are Decimal: (14,2) money, (14,4) unit cost, (14,3) quantity, (5,2) tax rate. Never float.
+- Money and quantities are Decimal: (14,2) money, item cost price included; (14,4) only for `StockMovement.unitCost`; (14,3) quantity; (5,2) tax rate. Never float.
 - `createdAt` everywhere; `updatedAt` only on editable rows; neither on `StockMovement` or `AuditLog`.
 - `isActive` soft delete on business tables.
 - Per-company uniques: Item sku, Contact code, ItemKind/Unit/Warehouse name, CustomFieldDefinition key, Membership user, StockMovement idempotency key.
