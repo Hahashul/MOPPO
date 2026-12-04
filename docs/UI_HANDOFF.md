@@ -36,7 +36,7 @@ Map `--color-success`/`--color-warning` in `@theme inline`.
 
 ### O2. Shell, page header, width rule
 
-- Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`. Collapsed (desktop) it becomes a 64px icon rail (`collapsible="icon"`): 20px icons in 44px buttons, a tooltip with the page name, active item still marked, group labels hidden, wordmark "M". Mobile: a sheet. Nav items live in `moppo/nav.ts` (also used by /settings).
+- Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`. Collapsed (desktop) it becomes a 64px icon rail (`collapsible="icon"`): 20px icons in 44px buttons, a tooltip with the page name, active item still marked, group labels hidden, wordmark "M". Mobile: a sheet. Nav items live in `moppo/nav.ts` (also used by /settings). Grouping, collapsible groups and the rail flyout: O12.
 - Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, switches full sidebar ↔ icon rail on desktop, also Ctrl+B), then the breadcrumb. The root crumb is "Dashboard" (link); on /dashboard it is the only crumb. Examples: "Dashboard › Contacts › Sharma Electricals", "Dashboard › Settings › Custom fields" ("Settings" links to /settings).
 - Account menu: name and email, then Profile (/profile) and Settings (/settings), separator, Sign out (`destructive`, red icon). Nothing is highlighted until hover or keyboard. /profile: edit name; email read-only; change password (current, new, confirm). /settings: the settings sections as a list, future ones disabled.
 - Content: every page `mx-auto w-full max-w-[1440px]` with the page padding above. No per-page narrower caps. Left and right edges equal.
@@ -114,6 +114,123 @@ Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square
 - OPEN-48 (owner): resolved — neutral `bg-muted` auth panel, as built.
 - OPEN-49 (Backend): "Recent activity" filters `AuditLog` by `entity`+`entityId`; the only index is `[companyId, createdAt]` — add `[companyId, entity, entityId, createdAt]` if slow.
 - OPEN-50: dark values defined, not shipped (continues OPEN-35).
+
+### O12. Collapsible sidebar groups (5 Dec 2026, owner-agreed grouping)
+
+Replaces the two flat sections "Work" and "Settings" in the sidebar. Wins over O2 (nav part) and §11.4 (disabled markup) where they conflict. Mobile polish is parked: the sheet shows the same groups with the same rules, nothing more.
+
+**Structure (exact labels and order).** One `SidebarGroup`, one `SidebarMenu`, no `SidebarGroupLabel` ("Work"/"Settings" labels go). Top-level rows are either a single link or a group heading.
+
+| Top row | Kind | Icon (Lucide) | Pages inside, in order (href) |
+|---|---|---|---|
+| Dashboard | link | `LayoutDashboard` | /dashboard |
+| Contacts | link | `Users` | /contacts |
+| Inventory | group | `Package` | Items (/items), Stock (/stock, soon), Production (/production, soon) |
+| Buying | group | `ShoppingCart` | Purchases (/purchases, soon) |
+| Selling | group | `ReceiptText` | Sales (/sales, soon), Payments (/payments, soon), Customer groups & pricing (soon) |
+| Reports | link | `BarChart` (as now) | /reports (soon) |
+| Settings | group | `Settings` | Company (soon), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon), Tax (soon) |
+
+- Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them.
+- "Customer groups & pricing" moves out of Settings into Selling, so the /settings index lists only the five Settings pages. Its href is decided when it is built (recommendation: `/customer-groups`).
+- Group ids (lowercase label: `inventory`, `buying`, `selling`, `settings`) are used for the saved state and, later, for hiding.
+- Data shape in `moppo/nav.ts` (no JSX): one `NAV` array of entries, each either a `NavLink` or `{ id, label, icon, children: NavLink[] }`. `SETTINGS_NAV` stays as the Settings group's `children` for the /settings index. Adding a module later means adding one child; adding a group means adding one entry.
+
+**Mockups** (256px sidebar, 64px rail; `■` = 2px primary bar + `bg-muted`; `·` = active marker on a closed heading, see below).
+
+```
+Expanded (on /items, Buying + Selling closed)     Collapsed group holds the current page
+┌────────────────────────────┐                    (on /settings/custom-fields, Settings closed)
+│ Moppo                      │                    ┌────────────────────────────┐
+├────────────────────────────┤                    │ Moppo                      │
+│  ▣ Dashboard               │                    ├────────────────────────────┤
+│  ◎ Contacts                │                    │  ▣ Dashboard               │
+│  ▤ Inventory             ⌄ │                    │  ◎ Contacts                │
+│   │ ■Items                 │                    │  ▤ Inventory             › │
+│   │  Stock         (muted) │                    │  ⊡ Buying                › │
+│   │  Production    (muted) │                    │  ⊟ Selling               › │
+│  ⊡ Buying                › │                    │  ▥ Reports        (muted)  │
+│  ⊟ Selling               › │                    │■ ⚙ Settings              › │
+│  ▥ Reports        (muted)  │                    └────────────────────────────┘
+│  ⚙ Settings              ⌄ │
+│   │  Company       (muted) │                    Icon rail, flyout open on Inventory
+│   │  Custom fields         │                    ┌──────┐
+│   │  Item types and units  │                    │  M   │
+│   │  Team & roles  (muted) │                    ├──────┤ ┌──────────────────────┐
+│   │  Tax           (muted) │                    │  ▣   │ │ Inventory            │
+└────────────────────────────┘                    │  ◎   │ ├──────────────────────┤
+                                                  │■ ▤  ─┼─│ ■Items               │
+                                                  │  ⊡   │ │  Stock   Coming soon │
+                                                  │  ⊟   │ │  Production   Coming…│
+                                                  │  ▥   │ └──────────────────────┘
+                                                  │  ⚙   │
+                                                  └──────┘
+```
+
+**Group heading.**
+- `Collapsible` wraps one `SidebarMenuItem`; the heading is `SidebarMenuButton` rendered as `CollapsibleTrigger` (a `<button>`), same height, padding, icon size and 14/20 400 text as a link row. It only opens or closes; it never navigates. /settings stays reachable from the breadcrumb ("Dashboard › Settings › …") and the account menu.
+- Arrow: `ChevronRight` 16px, `ml-auto`, `text-muted-foreground`, rotates 90° when open (`data-panel-open` / `aria-expanded`), 150ms ease-out. Right side, because the left holds the group icon and a left arrow would break the icon column.
+- Pages: `CollapsibleContent` → `SidebarMenuSub` → `SidebarMenuSubItem` → `SidebarMenuSubButton` rendered as `Link`, `h-8` (matches top rows; the default `h-7` is too tight), 14/20 text. Panel height animates 0 → `var(--collapsible-panel-height)` in 150ms ease-out; reduced motion: instant.
+- A group whose pages are all "Coming soon" (Buying, Selling today) is still a normal, openable heading, so people can see what is coming.
+- Several groups can be open at once (no accordion).
+
+**Which row shows the current page (one rule: the visible row closest to the page is marked).**
+- Open group: the sub row gets the existing active style (`bg-muted text-foreground`, 2px `bg-primary` left bar); the heading stays plain.
+- Closed group that holds the current page: the heading gets the same active style (bar, `bg-muted`, icon `text-primary`). No dot or badge: it reuses the one marker people already know.
+- Icon rail: the group icon gets the active style; inside the flyout the current page is `bg-muted` 14/500.
+- Active match: `pathname === href` or starts with `href + "/"` (as now). /settings (index) opens Settings and marks no sub row. /profile marks nothing.
+- Breadcrumbs don't include group names (groups are not pages): "Dashboard › Items", not "Dashboard › Inventory › Items".
+
+**Open/closed state.**
+- On each navigation, the group holding the new page opens (and that is saved). Closing it by hand is respected until the next navigation into that group.
+- Saved per browser in a cookie `moppo_nav_groups` (comma-separated group ids, `path=/`, one year), read by the `(app)` layout on the server and passed to `AppShell`, so the first paint is already right (no groups popping open after load). It holds no personal data.
+- First visit (no cookie): Inventory and Settings open (they hold the built pages), Buying and Selling closed — the owner's sketch.
+- Ctrl+B and the "Toggle navigation" trigger keep switching sidebar ↔ icon rail; group state is kept across the switch.
+
+**Unbuilt pages ("Coming soon", replaces §11.4 markup).**
+- Sub row: `SidebarMenuSubButton` rendered as a `<button type="button" aria-disabled="true">` (not `disabled`, so it stays focusable and the tooltip works by keyboard), `text-muted-foreground opacity-50`, `cursor-not-allowed`, no hover or active style, click does nothing. `Tooltip` "Coming soon", side right, 100ms delay, on hover and focus. Same for the top-level Reports row.
+- In the rail flyout: `DropdownMenuItem disabled`, with a 12/16 muted "Coming soon" caption at the right end (tooltips inside menus are unreliable).
+
+**Icon rail (desktop collapsed, 64px).**
+- Single links unchanged: 44px button, 20px icon, `Tooltip` with the page name.
+- A group is one 44px icon button that is a `DropdownMenuTrigger` (`openOnHover`, `delay={100}`, `closeDelay={150}`; click, Enter, Space and ArrowRight open it too). No tooltip on group icons — the flyout's title names the group.
+- Flyout: `DropdownMenuContent side="right" align="start" sideOffset={8}`, `min-w-56`; first a `DropdownMenuLabel` with the group name (13/18 500 muted), then one `DropdownMenuItem` per page rendered as `Link`. Choosing a page closes the flyout. Motion: the existing dropdown row in the Motion table.
+- The `SidebarMenuSub` list is hidden in the rail (shadcn already does this with `group-data-[collapsible=icon]:hidden`).
+
+**Mobile sheet (<768).** The same groups, headings, saved state and markers as the expanded sidebar. Tapping a page closes the sheet (as now); tapping a heading only opens or closes the group. No other phone work in this task.
+
+**Keyboard and screen readers.**
+- The nav list sits in `<nav aria-label="Main">`.
+- Heading: a real `<button>`; Base UI `CollapsibleTrigger` sets `aria-expanded` and `aria-controls`. Its accessible name is the group name only; the chevron is `aria-hidden`.
+- Tab order is visual order: each top row, then the visible pages of an open group. Pages of a closed group are not in the tab order (the panel is hidden). Enter or Space on a heading toggles it; focus stays on the heading. No arrow-key roving in the expanded sidebar (it is a list of links, not a tree).
+- Active page link carries `aria-current="page"`; a closed heading that holds the current page does not (it is not the page).
+- Rail flyout: arrow keys move between items, Esc closes it and returns focus to the group icon (Base UI menu behaviour).
+- Focus ring: the standard `ring-2 ring-ring` on headings, sub rows and rail icons.
+
+**Not in V1 (note only): hiding groups per company.** The group ids above make it a filter on `NAV`. Later a company setting (e.g. a trader with no production hides Production; a shop hides Buying) and the roles module (T12) can hide pages or whole groups; a group with no visible pages disappears; a group left with one page could show as a single link. No setting, schema or UI for this now.
+
+**Acceptance checks (Tester, at 1440 and 375).**
+1. Expanded sidebar shows exactly, in order: Dashboard, Contacts, Inventory, Buying, Selling, Reports, Settings; the labels "Work" and the old Settings section label are gone.
+2. Opening each group shows exactly the pages and order in the table above; "Customer groups & pricing" is under Selling, not Settings, and not on the /settings index page.
+3. Clicking a group heading does not change the URL; it toggles the group, and the chevron points right (closed) or down (open).
+4. Open Inventory and Settings together: both stay open (no accordion).
+5. With no `moppo_nav_groups` cookie, first load of /dashboard shows Inventory and Settings open, Buying and Selling closed.
+6. Close Settings, reload: still closed. Open Selling, reload: still open. A different browser (or a cleared cookie) is back to the defaults.
+7. Close Inventory, then go to /items from the address bar: Inventory is open on load with Items marked; there is no visible jump after the page loads.
+8. On /items/<id>/edit, Items is marked active. Close Inventory while on that page: the Inventory heading shows the active bar and `bg-muted`.
+9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is "Dashboard › Items".
+10. "Coming soon" rows (Stock, Production, Purchases, Sales, Payments, Customer groups & pricing, Reports, Company, Team & roles, Tax) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
+11. Keyboard only: Tab reaches every heading and every visible page in visual order; pages inside a closed group are skipped; Enter and Space toggle a heading and focus stays on it; a screen reader announces the heading as a button, expanded or collapsed.
+12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (the last two disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
+13. 375px: the sheet shows the same groups and saved state; tapping a heading keeps the sheet open, tapping Items navigates and closes it.
+14. With `prefers-reduced-motion: reduce`, groups and the chevron change instantly.
+15. `npx tsc --noEmit` and `npx eslint src` exit 0; no horizontal scroll in the sidebar at 256px ("Customer groups & pricing" fits on one line).
+
+**Open questions for the owner (recommended answer first).**
+- OPEN-51 Buying has one page: keep it a group? **Recommend yes** — the owner chose it knowing Suppliers and Bills will join, and a heading that moves from "single link" to "group" later is more confusing than one short group now.
+- OPEN-52 First-visit defaults: **recommend Inventory and Settings open**, Buying and Selling closed (as sketched). Alternative: only the current page's group open.
+- OPEN-53 Payments sits under Selling, but T10 also covers paying suppliers. **Recommend keep it in Selling for V1**; revisit if a "Money" group (Payments, Bills, Expenses) makes sense once Buying grows.
+- OPEN-54 Unbuilt pages shown in the nav at all? **Recommend keep showing them** ("Coming soon"), as now; the owner can ask to hide them before launch.
 
 ## Design system (folded from the former DESIGN.md)
 
@@ -959,6 +1076,8 @@ All transitions use `motion` (Framer Motion) and respect `prefers-reduced-motion
 - Rule: **The button box is the visible circle plus its 4 px padding — nothing overlapping, minimum 40x40.** Enforced by `min-w-[40px] min-h-[40px] flex items-center justify-center` on the trigger wrapper.
 
 ### 11.4 Sidebar Entry for Unbuilt Pages
+
+> Markup superseded by O12 ("Unbuilt pages"): focusable `aria-disabled` row, not `disabled`.
 
 - Pages in the nav that are not yet implemented (e.g. "Customer groups and pricing", "Team and roles", "Tax") render as **disabled `SidebarMenuItem`** with a muted label and a `Tooltip` "Coming soon" on the label.
 - Markup: `<SidebarMenuItem disabled><SidebarMenuButton disabled>{label}</SidebarMenuButton></SidebarMenuItem>` with a `Tooltip` wrapping the label text.
