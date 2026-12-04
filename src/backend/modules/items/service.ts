@@ -145,6 +145,21 @@ type ParsedRefs =
  * are refused, except the one an item already points at, so an old item can
  * still be saved after its type or unit was hidden.
  */
+// Inside the write transaction: FOR SHARE holds off a switch to whole numbers
+// until this save commits, and waits for one in progress.
+async function checkWholeNumbers(
+  tx: Pick<Prisma.TransactionClient, "$queryRaw">,
+  unitId: string,
+  reorderLevel: Prisma.Decimal
+) {
+  const [unit] = await tx.$queryRaw<{ name: string; wholeNumbers: boolean }[]>`
+    SELECT name, "wholeNumbers" FROM "Unit" WHERE id = ${unitId} FOR SHARE
+  `;
+  if (unit?.wholeNumbers && !reorderLevel.isInteger()) {
+    throw new Error(`Reorder level must be a whole number for ${unit.name}.`);
+  }
+}
+
 async function checkRefs(
   companyId: string,
   kindId: string,
@@ -215,6 +230,7 @@ export async function createItem(
 
   const created = await client.$transaction(async (tx) => {
     await guardCustomValues(tx, companyId, "ITEM", cv.values);
+    await checkWholeNumbers(tx, data.unitId, data.reorderLevel);
     const item = await tx.item.create({ data: { companyId, ...data } });
     await writeAudit(tx, {
       companyId,
@@ -298,6 +314,7 @@ export async function updateItem(
 
   await client.$transaction(async (tx) => {
     await guardCustomValues(tx, companyId, "ITEM", cv.values);
+    await checkWholeNumbers(tx, data.unitId, data.reorderLevel);
     const res = await tx.item.updateMany({
       where: { id, companyId },
       data,

@@ -15,8 +15,9 @@ const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canS
   canBeInBom: k.canBeInBom,
   isActive: k.isActive,
 });
-const unitSnap = (u: { name: string; isActive: boolean }) => ({
+const unitSnap = (u: { name: string; wholeNumbers: boolean; isActive: boolean }) => ({
   name: u.name,
+  wholeNumbers: u.wholeNumbers,
   isActive: u.isActive,
 });
 
@@ -161,7 +162,9 @@ export async function createUnit(companyId: string, input: UnitInput, userId: st
   const sortOrder = existing.reduce((m, u) => Math.max(m, u.sortOrder), -1) + 1;
 
   return client.$transaction(async (tx) => {
-    const unit = await tx.unit.create({ data: { companyId, name: data.name, sortOrder } });
+    const unit = await tx.unit.create({
+      data: { companyId, name: data.name, wholeNumbers: data.wholeNumbers, sortOrder },
+    });
     await writeAudit(tx, {
       companyId, userId, entity: "Unit", entityId: unit.id,
       action: "CREATE", newValue: unitSnap(unit),
@@ -170,8 +173,9 @@ export async function createUnit(companyId: string, input: UnitInput, userId: st
   });
 }
 
-// Rename a unit. Items point to it by ID; the denormalised display name is
-// rewritten in the same transaction so lists never show the old label.
+// Rename a unit and/or switch "whole numbers only". Items point to it by ID; the
+// denormalised display name is rewritten in the same transaction so lists never
+// show the old label.
 export async function renameUnit(
   companyId: string,
   id: string,
@@ -183,7 +187,8 @@ export async function renameUnit(
 
   const unit = await client.unit.findFirst({ where: { id } });
   if (!unit) throw new Error("Unit not found.");
-  if (unit.name === data.name) return;
+  const wholeNumbers = data.wholeNumbers ?? unit.wholeNumbers;
+  if (unit.name === data.name && unit.wholeNumbers === wholeNumbers) return;
 
   const others = await client.unit.findMany({
     where: { NOT: { id } },
@@ -194,11 +199,30 @@ export async function renameUnit(
   }
 
   await client.$transaction(async (tx) => {
-    await tx.unit.updateMany({ where: { id }, data: { name: data.name } });
+    // The update comes first: its row lock makes item saves (which read the unit
+    // FOR SHARE) wait, so the check below sees every committed quantity.
+    await tx.unit.updateMany({ where: { id }, data: { name: data.name, wholeNumbers } });
+    if (wholeNumbers && !unit.wholeNumbers) {
+      const [n] = await tx.$queryRaw<{ items: number; moves: number }[]>`
+        SELECT
+          (SELECT count(*)::int FROM "Item"
+            WHERE "unitId" = ${id} AND "reorderLevel" <> trunc("reorderLevel")) AS items,
+          (SELECT count(*)::int FROM "StockMovement" m JOIN "Item" i ON i.id = m."itemId"
+            WHERE i."unitId" = ${id} AND m.quantity <> trunc(m.quantity)) AS moves
+      `;
+      if (n.items > 0) {
+        throw new Error(
+          `${n.items} ${n.items === 1 ? "item" : "items"} in ${data.name} ${n.items === 1 ? "has" : "have"} a reorder level with decimals. Change ${n.items === 1 ? "it" : "them"} to a whole number first.`
+        );
+      }
+      if (n.moves > 0) {
+        throw new Error(`${data.name} has stock movements with decimal quantities, so it can't be whole numbers only.`);
+      }
+    }
     await tx.item.updateMany({ where: { unitId: unit.id }, data: { unit: data.name } });
     await writeAudit(tx, {
       companyId, userId, entity: "Unit", entityId: id, action: "UPDATE",
-      oldValue: unitSnap(unit), newValue: unitSnap({ ...unit, name: data.name }),
+      oldValue: unitSnap(unit), newValue: unitSnap({ ...unit, name: data.name, wholeNumbers }),
     });
   });
 }

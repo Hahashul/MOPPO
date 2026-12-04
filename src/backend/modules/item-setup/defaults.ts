@@ -30,6 +30,9 @@ export const DEFAULT_UNITS = [
   "Sheet",
 ] as const;
 
+// Counted, never split: these start as whole numbers only.
+const WHOLE_NUMBER_UNITS = new Set<string>(["Piece", "Set", "Box"]);
+
 /**
  * Creates the default types and units for a company. Skips names that already
  * exist, so it is safe to run more than once.
@@ -59,6 +62,8 @@ export async function seedItemSetup(
   let unitOrder = existingUnits.reduce((max, u) => Math.max(max, u.sortOrder), -1) + 1;
   for (const name of DEFAULT_UNITS) {
     if (knownUnits.has(name.toLowerCase())) continue;
-    await tx.unit.create({ data: { companyId, name, sortOrder: unitOrder++ } });
+    await tx.unit.create({
+      data: { companyId, name, wholeNumbers: WHOLE_NUMBER_UNITS.has(name), sortOrder: unitOrder++ },
+    });
   }
 }

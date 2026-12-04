@@ -136,15 +136,16 @@ model ItemKind {
 // Unit of measure, editable by the business (pcs, set, mtr, ...).
 // Hidden, never deleted.
 model Unit {
-  id        String   @id @default(cuid())
-  companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String // short name shown on items, e.g. "pcs"
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  items     Item[]
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String // short name shown on items, e.g. "pcs"
+  wholeNumbers Boolean  @default(false) // every quantity in this unit is a whole number
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  items        Item[]
 
   @@unique([companyId, name])
   @@index([companyId, isActive])
