@@ -216,7 +216,7 @@ export function AppSidebar({ openGroups }: { openGroups: string[] }) {
   }
 
   useEffect(() => {
-    document.cookie = `${NAV_GROUPS_COOKIE}=${open.join(",")}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = `${NAV_GROUPS_COOKIE}=${encodeURIComponent(open.join(","))}; path=/; max-age=31536000; samesite=lax`;
   }, [open]);
 
   return (

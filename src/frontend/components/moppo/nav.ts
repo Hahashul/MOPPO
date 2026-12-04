@@ -63,3 +63,15 @@ export const NAV: (NavLink | NavGroup)[] = [
 /** Open group ids, comma-separated; read by the (app) layout so the first paint is right. */
 export const NAV_GROUPS_COOKIE = "moppo_nav_groups";
 export const DEFAULT_OPEN_GROUPS = ["inventory", "settings"];
+
+/** The saved cookie value as known group ids only; a missing or undecodable value gives the defaults. */
+export function parseOpenGroups(saved: string | undefined): string[] {
+  if (saved === undefined) return DEFAULT_OPEN_GROUPS;
+  let ids: string[];
+  try {
+    ids = decodeURIComponent(saved).split(",");
+  } catch {
+    return DEFAULT_OPEN_GROUPS;
+  }
+  return NAV.flatMap((e) => ("children" in e && ids.includes(e.id) ? [e.id] : []));
+}
