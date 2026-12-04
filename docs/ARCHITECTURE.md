@@ -75,6 +75,7 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 - `isActive` soft delete on business tables.
 - Per-company uniques: Item sku, Contact code, ItemKind/Unit/Warehouse name, CustomFieldDefinition key, Membership user, StockMovement idempotency key.
 - Name checks are case-insensitive in services.
+- Every quantity (item reorder level, stock movements, and purchases, sales and production lines from T06) must be a whole number when its unit has `Unit.wholeNumbers` on; check it inside the write transaction, reading the unit `FOR SHARE`, as `checkWholeNumbers` in items/service.ts does.
 
 Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which added `Membership.createdAt`, `Warehouse.isActive`/`createdAt` and `Unit.updatedAt`; every table now meets the list above.
 
