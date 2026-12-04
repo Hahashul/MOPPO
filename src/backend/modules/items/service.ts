@@ -149,11 +149,13 @@ type ParsedRefs =
 // until this save commits, and waits for one in progress.
 async function checkWholeNumbers(
   tx: Pick<Prisma.TransactionClient, "$queryRaw">,
+  companyId: string,
   unitId: string,
   reorderLevel: Prisma.Decimal
 ) {
   const [unit] = await tx.$queryRaw<{ name: string; wholeNumbers: boolean }[]>`
-    SELECT name, "wholeNumbers" FROM "Unit" WHERE id = ${unitId} FOR SHARE
+    SELECT name, "wholeNumbers" FROM "Unit"
+    WHERE id = ${unitId} AND "companyId" = ${companyId} FOR SHARE
   `;
   if (unit?.wholeNumbers && !reorderLevel.isInteger()) {
     throw new Error(`Reorder level must be a whole number for ${unit.name}.`);
@@ -230,7 +232,7 @@ export async function createItem(
 
   const created = await client.$transaction(async (tx) => {
     await guardCustomValues(tx, companyId, "ITEM", cv.values);
-    await checkWholeNumbers(tx, data.unitId, data.reorderLevel);
+    await checkWholeNumbers(tx, companyId, data.unitId, data.reorderLevel);
     const item = await tx.item.create({ data: { companyId, ...data } });
     await writeAudit(tx, {
       companyId,
@@ -314,7 +316,7 @@ export async function updateItem(
 
   await client.$transaction(async (tx) => {
     await guardCustomValues(tx, companyId, "ITEM", cv.values);
-    await checkWholeNumbers(tx, data.unitId, data.reorderLevel);
+    await checkWholeNumbers(tx, companyId, data.unitId, data.reorderLevel);
     const res = await tx.item.updateMany({
       where: { id, companyId },
       data,

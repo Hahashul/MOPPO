@@ -206,9 +206,11 @@ export async function renameUnit(
       const [n] = await tx.$queryRaw<{ items: number; moves: number }[]>`
         SELECT
           (SELECT count(*)::int FROM "Item"
-            WHERE "unitId" = ${id} AND "reorderLevel" <> trunc("reorderLevel")) AS items,
+            WHERE "companyId" = ${companyId} AND "unitId" = ${id}
+              AND "reorderLevel" <> trunc("reorderLevel")) AS items,
           (SELECT count(*)::int FROM "StockMovement" m JOIN "Item" i ON i.id = m."itemId"
-            WHERE i."unitId" = ${id} AND m.quantity <> trunc(m.quantity)) AS moves
+            WHERE m."companyId" = ${companyId} AND i."unitId" = ${id}
+              AND m.quantity <> trunc(m.quantity)) AS moves
       `;
       if (n.items > 0) {
         throw new Error(
