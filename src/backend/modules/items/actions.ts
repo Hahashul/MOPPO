@@ -13,7 +13,7 @@ function fail(e: unknown): ItemResult {
     errors: [
       friendlyError(e, {
         scope: "items",
-        duplicate: "An item with this SKU already exists.",
+        duplicate: "That SKU is already used by another item.",
       }),
     ],
   };

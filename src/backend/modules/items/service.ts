@@ -202,7 +202,7 @@ export async function createItem(
   ]);
   if (!refs.ok) return { errors: [refs.error] };
   if (nameTaken) return { errors: ["An item with this name already exists."] };
-  if (skuTaken) return { errors: ["An item with this SKU already exists."] };
+  if (skuTaken) return { errors: ["That SKU is already used by another item."] };
 
   // Validated just before the write, as contacts does; reads field definitions.
   const cv = await validateCustomValues(companyId, "ITEM", custom);
@@ -265,7 +265,7 @@ export async function updateItem(
   ]);
   if (!refs.ok) return { errors: [refs.error] };
   if (nameTaken) return { errors: ["An item with this name already exists."] };
-  if (skuTaken) return { errors: ["An item with this SKU already exists."] };
+  if (skuTaken) return { errors: ["That SKU is already used by another item."] };
 
   // Values of hidden fields are kept as they are.
   const cv = await validateCustomValues(
