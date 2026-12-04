@@ -50,12 +50,12 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
 
   const columns: RecordColumn<Item>[] = [
     { key: "name", header: "Name", primary: true, cell: (i) => i.name },
-    { key: "sku", header: "SKU", cell: (i) => <span className="font-mono">{i.sku}</span> },
+    { key: "sku", header: "SKU", hideOnMobile: true, cell: (i) => <span className="font-mono">{i.sku}</span> },
     { key: "kind", header: "Type", hideOnMobile: true, cell: (i) => i.kind.name },
     { key: "unit", header: "Unit", hideOnMobile: true, cell: (i) => i.unit },
     ...fields
       .filter((f) => f.showInList)
-      .map((f) => ({ key: `cf-${f.key}`, header: f.label, cell: (i: Item) => customCell(f, i.customFields) })),
+      .map((f) => ({ key: `cf-${f.key}`, header: f.label, hideOnMobile: true, cell: (i: Item) => customCell(f, i.customFields) })),
     { key: "salePrice", header: "Selling price", align: "right", cell: (i) => formatMoney(i.salePrice) },
     { key: "costPrice", header: "Cost price", align: "right", hideOnMobile: true, cell: (i) => formatMoney(i.costPrice) },
     {
