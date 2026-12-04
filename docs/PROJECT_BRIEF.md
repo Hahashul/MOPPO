@@ -16,7 +16,7 @@ Owner: Harshul. Agreed 20 Nov 2026. Product notes: the original handover is the 
 | T02 | Custom fields | Done |
 | T03 | Contacts: GSTIN, dealer/retail/project segment, credit limit | Done |
 | T04 | Item types and units: four flags, unit rename in one transaction | Done |
-| T05 | Items: SKU unique per company, HSN (optional hint, not checked), GST rate required (0–100%), both prices at 2 decimals, reorder level, on hand | In progress: backend and screens built and browser-tested; formal acceptance check to do |
+| T05 | Items: SKU unique per company, HSN (optional hint, not checked), GST rate required (0–100%), both prices at 2 decimals, reorder level, on hand, whole-number units | Done: accepted by Tester and reviewed by Security, 4 Dec 2026 |
 | T06 | Stock ledger: append-only, on-hand = sum of movements, corrections as adjustments | Planned |
 | T07 | Purchases: supplier bills, one transaction, idempotency key | Planned |
 | T08 | Production: recipes and orders through the ledger | Planned |
@@ -64,7 +64,7 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 
 ## 7. Next gate
 
-Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T04 are done and verified in the browser; T05 (Items) is the active task. Nothing is built without the owner approving the change.
+Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T05 are done and verified in the browser; T06 (Stock ledger) is next. Nothing is built without the owner approving the change.
 
 ## 8. Open items
 
