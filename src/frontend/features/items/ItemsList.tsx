@@ -11,7 +11,8 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { customCell } from "@/frontend/features/custom-fields/custom-cell";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
-import { formatMoney, isLowStock } from "./format";
+import { formatMoney } from "./format";
+import { StockMarker } from "./StockMarker";
 
 type Item = {
   id: string;
@@ -64,7 +65,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
       align: "right",
       cell: (i) => (
         <>
-          {isLowStock(i) && <span className="mr-2 text-warning">Low stock</span>}
+          <StockMarker item={i} className="mr-2" />
           {i.onHand}
         </>
       ),

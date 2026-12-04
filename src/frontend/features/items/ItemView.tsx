@@ -10,7 +10,8 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
-import { formatMoney, isLowStock } from "./format";
+import { formatMoney } from "./format";
+import { StockMarker } from "./StockMarker";
 
 type Item = {
   id: string;
@@ -120,7 +121,7 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
                     value: (
                       <>
                         {item.onHand} {item.unit}
-                        {isLowStock(item) && <span className="ml-2 text-warning">Low stock</span>}
+                        <StockMarker item={item} className="ml-2" />
                       </>
                     ),
                   },
