@@ -19,22 +19,22 @@ export type ItemResult = { ok: true; id: string } | { errors: string[] };
 export const itemSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120, "Name is too long"),
   sku: z.string().trim().min(1, "Enter a SKU").max(40, "SKU is too long"),
-  hsn: z
-    .string()
-    .trim()
-    .refine(
-      (v) => v === "" || /^\d{4,8}$/.test(v),
-      "Enter a 4 to 8 digit HSN code"
-    )
-    .default(""),
+  // A hint only, not checked (owner decision, OPEN-22).
+  hsn: z.string().trim().default(""),
   kindId: z.string().trim().min(1, "Choose an item type"),
   unitId: z.string().trim().min(1, "Choose a unit"),
-  taxRate: z.coerce
-    .number({ message: "Enter a valid tax rate" })
-    .min(0, "Tax rate cannot be negative")
-    .max(100, "Tax rate cannot be more than 100")
-    .refine(atMostDecimals(2), "Tax rate can have at most 2 decimals")
-    .default(0),
+  // Required: a blank must not be saved as 0% GST.
+  taxRate: z
+    .string({ message: "Enter a GST rate" })
+    .trim()
+    .min(1, "Enter a GST rate")
+    .pipe(
+      z.coerce
+        .number<string>({ message: "Enter a valid GST rate" })
+        .min(0, "GST rate cannot be negative")
+        .max(100, "GST rate cannot be more than 100")
+        .refine(atMostDecimals(2), "GST rate can have at most 2 decimals")
+    ),
   salePrice: z.coerce
     .number({ message: "Enter a valid selling price" })
     .min(0, "Selling price cannot be negative")
@@ -44,7 +44,8 @@ export const itemSchema = z.object({
   costPrice: z.coerce
     .number({ message: "Enter a valid cost price" })
     .min(0, "Cost price cannot be negative")
-    .max(9999999999.9999, "Cost price is too large")
+    .max(100000000000, "Cost price is too large")
+    .refine(atMostDecimals(2), "Cost price can have at most 2 decimals")
     .default(0),
   reorderLevel: z.coerce
     .number({ message: "Enter a valid reorder level" })

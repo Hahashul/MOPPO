@@ -187,7 +187,7 @@ model Item {
   hsn          String?
   taxRate      Decimal         @default(0) @db.Decimal(5, 2)
   salePrice    Decimal         @default(0) @db.Decimal(14, 2)
-  costPrice    Decimal         @default(0) @db.Decimal(14, 4)
+  costPrice    Decimal         @default(0) @db.Decimal(14, 2)
   reorderLevel Decimal         @default(0) @db.Decimal(14, 3)
   trackBatch   Boolean         @default(false)
   customFields Json            @default("{}") // template fields: wattage, cct, expiry...

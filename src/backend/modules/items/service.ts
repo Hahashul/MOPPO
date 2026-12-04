@@ -45,8 +45,16 @@ export async function listItems(companyId: string, f: ItemFilters) {
     client.item.count({ where }),
   ]);
 
+  // On hand = sum of the item's stock movements, for the whole page in one query.
+  const sums = await client.stockMovement.groupBy({
+    by: ["itemId"],
+    where: { itemId: { in: items.map((i) => i.id) } },
+    _sum: { quantity: true },
+  });
+  const onHand = new Map(sums.map((s) => [s.itemId, s._sum.quantity?.toString() ?? "0"]));
+
   return {
-    items,
+    items: items.map((i) => ({ ...i, onHand: onHand.get(i.id) ?? "0" })),
     total,
     page,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -54,9 +62,17 @@ export async function listItems(companyId: string, f: ItemFilters) {
 }
 
 export async function getItem(companyId: string, id: string) {
-  const item = await db(companyId).item.findFirst({ where: { id } });
+  const client = db(companyId);
+  const [item, stock] = await Promise.all([
+    client.item.findFirst({ where: { id } }),
+    client.stockMovement.aggregate({ where: { itemId: id }, _sum: { quantity: true } }),
+  ]);
   if (!item) return null;
-  return { ...item, customValues: item.customFields };
+  return {
+    ...item,
+    customValues: item.customFields,
+    onHand: stock._sum.quantity?.toString() ?? "0",
+  };
 }
 
 type Parsed = ReturnType<typeof itemSchema.parse>;
@@ -72,7 +88,7 @@ function toData(p: Parsed, unitName: string) {
     unit: unitName,
     taxRate: new Prisma.Decimal(p.taxRate).toDecimalPlaces(2),
     salePrice: new Prisma.Decimal(p.salePrice).toDecimalPlaces(2),
-    costPrice: new Prisma.Decimal(p.costPrice).toDecimalPlaces(4),
+    costPrice: new Prisma.Decimal(p.costPrice).toDecimalPlaces(2),
     reorderLevel: new Prisma.Decimal(p.reorderLevel).toDecimalPlaces(3),
   };
 }
