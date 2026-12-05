@@ -58,7 +58,7 @@ T06 builds the ledger, manual adjustments, opening stock and reversals. Purchase
 2. reads the unit `FOR SHARE` and checks whole numbers;
 3. reads the balance row for the item and warehouse (0 if none), then refuses if the result would go below zero;
 4. inserts the line;
-5. upserts the balance (`INSERT … ON CONFLICT (companyId, itemId, warehouseId) DO UPDATE SET quantity = quantity + $q, "lastMovementAt" = now()`).
+5. updates the balance row (`quantity = quantity + $q`, `"lastMovementAt" = now()`), or creates it when there is none. Still under the item lock, so no two postings race to create it. Not `INSERT … ON CONFLICT`: Postgres checks `CHECK (quantity >= 0)` on the row it would insert (the negative change alone), so every removal would fail.
 
 Two users taking the last unit: the second waits on the lock, then reads 0 and is refused. Bulk opening locks every row's item in one `… WHERE id = ANY($ids) ORDER BY id FOR UPDATE`, so two saves can't deadlock. P1017 or P2034 returns `RETRY`; resending is safe because of the key.
 
