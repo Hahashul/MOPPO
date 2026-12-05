@@ -1,0 +1,133 @@
+import Link from "next/link";
+import { History } from "lucide-react";
+import type { Ledger } from "@/backend/modules/stock/schema";
+import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
+import { Button } from "@/frontend/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { DetailList } from "@/frontend/components/moppo/detail-list";
+import { EmptyState } from "@/frontend/components/moppo/empty-state";
+import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordName } from "@/frontend/components/moppo/record-name";
+import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
+import { formatDayTime, formatSigned } from "./format";
+import { ReverseLine } from "./ReverseLine";
+
+type Line = Ledger["lines"][number];
+
+const ENTRY_LABELS: Record<Line["entry"], string> = {
+  OPENING: "Opening",
+  ADDED: "Added",
+  REMOVED: "Removed",
+  REVERSAL: "Reversal",
+};
+
+export function StockLedger({ ledger }: { ledger: Ledger }) {
+  const { item, onHand, lines, newerCursor, olderCursor } = ledger;
+  const unit = item.unit;
+  const pageHref = (cursor: string, dir: "newer" | "older") =>
+    `/stock/${item.id}?${new URLSearchParams(dir === "newer" ? { cursor, dir } : { cursor })}`;
+
+  const columns: RecordColumn<Line>[] = [
+    { key: "date", header: "Date", primary: true, cell: (l) => formatDayTime(l.createdAt) },
+    {
+      key: "entry",
+      header: "Entry",
+      hideOnMobile: true,
+      cell: (l) => (
+        <>
+          {ENTRY_LABELS[l.entry]}
+          {l.reversedBy && <span className="block text-xs text-muted-foreground">Reversed</span>}
+        </>
+      ),
+    },
+    { key: "quantity", header: "Quantity", align: "right", cell: (l) => `${formatSigned(l.quantity)} ${unit}` },
+    { key: "balance", header: "Balance", align: "right", cell: (l) => `${l.balance} ${unit}` },
+    {
+      key: "note",
+      header: "Note",
+      hideOnMobile: true,
+      cell: (l) =>
+        l.note && (
+          <span className="block max-w-64 truncate" title={l.note}>
+            {l.note}
+          </span>
+        ),
+    },
+    {
+      key: "by",
+      header: "By",
+      hideOnMobile: true,
+      cell: (l) =>
+        l.by.name && (
+          <>
+            {l.by.name}
+            {l.source === "AGENT" && <span className="block text-xs text-muted-foreground">via Moppo</span>}
+          </>
+        ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <RecordName name={item.name} />
+      <PageHeader title={item.name} caption={`${item.sku} · ${unit}`} />
+
+      {!item.isActive && (
+        <Alert>
+          <AlertDescription>This item is archived.</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4">
+          <RecordTable
+            columns={columns}
+            rows={lines}
+            getKey={(l) => l.id}
+            menu={(l) =>
+              l.reversible ? (
+                <ReverseLine movementId={l.id} itemName={item.name} label={`Actions for the line of ${formatDayTime(l.createdAt)}`} />
+              ) : null
+            }
+            empty={
+              <EmptyState icon={History} title="No movements yet." description="Set opening stock or adjust stock to start." />
+            }
+          />
+          {(newerCursor || olderCursor) && (
+            <nav aria-label="Pages" className="flex justify-end gap-2 text-sm">
+              {newerCursor && (
+                <Button variant="ghost" nativeButton={false} render={<Link href={pageHref(newerCursor, "newer")} />}>
+                  Newer
+                </Button>
+              )}
+              {olderCursor && (
+                <Button variant="ghost" nativeButton={false} render={<Link href={pageHref(olderCursor, "older")} />}>
+                  Older
+                </Button>
+              )}
+            </nav>
+          )}
+        </div>
+
+        <Card className="self-start">
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <DetailList
+              items={[
+                { label: "On hand", value: `${onHand} ${unit}` },
+                { label: "Reorder level", value: `${item.reorderLevel} ${unit}` },
+                { label: "Status", value: stockLevel({ onHand, reorderLevel: item.reorderLevel }) && <StockMarker item={{ onHand, reorderLevel: item.reorderLevel }} /> },
+              ]}
+            />
+            <Link href={`/items/${item.id}`} className="inline-block text-sm text-primary underline-offset-4 hover:underline">
+              View item →
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
