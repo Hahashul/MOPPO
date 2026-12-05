@@ -33,6 +33,8 @@ Transactions only for all-or-nothing writes, and kept short.
 
 Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or `AuditLog`; hard delete (one owner-approved exception below); leak Prisma errors (map P2002 and friends to friendly text); let the frontend import Prisma or `db`.
 
+**Services are the API.** From T06 on, every module's `service.ts` is its only entry point. Each write takes `ctx` (company, user, source, agent), a Zod-checked input and an idempotency key. It accepts `dryRun`, records who did it, and returns `{ ok, data }` or `{ ok: false, error: { code, message } }`. Screens and the Moppo agent call only these functions; neither touches the database.
+
 ## 4a. Folder layout
 
 - `src/app/(auth)/` — login and signup. Its layout redirects a signed-in user to `/dashboard`.
@@ -51,11 +53,15 @@ Covered today: every mutating action in Items, Contacts and Settings (custom fie
 
 ## 6. Stock ledger
 
-`StockMovement` is append-only. On hand = `SUM(quantity)` per item and warehouse; there is no on-hand table. Positive is in, negative is out. Mistakes are new ADJUSTMENT rows.
+`StockMovement` is append-only: a trigger refuses UPDATE, DELETE and TRUNCATE, and `CHECK (quantity <> 0)` refuses empty lines. Positive is in, negative is out. Mistakes are new lines (an adjustment or a reversal).
 
-Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex`.
+`StockBalance` holds on hand per item and warehouse, a stored copy of `SUM(quantity)` (no row = 0, `CHECK (quantity >= 0)`). Only `postMovement` and `rebuildBalances` write it; every on-hand number on screen reads it. `npm run stock:check` compares it with the lines (`-- --fix` rebuilds, with an audit row).
 
-`refType`/`refId` point at the creating record; `createdById` carries the user.
+Every posting goes through `postMovement` (`src/backend/modules/stock/service.ts`), inside one short transaction, in this order: lock the item (`FOR UPDATE`; bulk saves lock all items in one statement, `ORDER BY id`), replay a known key, check the item, read the unit `FOR SHARE` (whole numbers), read the balance, refuse below zero, insert the line, update the balance row (or create it).
+
+Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex` — `OPENING:<itemId>:0`, `ADJUST:<requestId>:0`, `REVERSAL:<movementId>:0`; T07–T09 use their document and line.
+
+`refType`/`refId` point at the creating record; `createdById` is always the person, and `source` (`USER` | `AGENT`) with `agentId` says whether the Moppo agent acted for them.
 
 ## 6a. Permanent delete (owner decision, 30 Nov / 1 Dec 2026)
 
