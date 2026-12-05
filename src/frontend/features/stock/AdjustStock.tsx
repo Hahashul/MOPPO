@@ -22,11 +22,6 @@ import { EntityDialog } from "@/frontend/features/settings/EntityDialog";
 
 export type StockPick = { id: string; name: string; sku: string; unit: string; onHand: string };
 
-// The service checks the note even on a dry run; the preview is about the
-// numbers, so it sends this stand-in until the user has typed a real note.
-// The real note is checked on Save.
-const PREVIEW_NOTE = "Preview";
-
 /** The "Adjust stock" button and its dialog; on a ledger page the item is preset. */
 export function AdjustStockButton({ item, variant }: { item?: StockPick; variant?: "default" | "outline" }) {
   // A new id each time the dialog opens: it keys the dialog (fresh fields) and is the
@@ -99,7 +94,7 @@ function AdjustStockDialog({
         itemId: item.id,
         direction,
         quantity,
-        note: note.trim().length >= 3 ? note : PREVIEW_NOTE,
+        note,
         requestId,
         dryRun: true,
       });
@@ -114,7 +109,7 @@ function AdjustStockDialog({
       stale = true;
       clearTimeout(t);
     };
-    // The note only matters once it is long enough to replace the stand-in.
+    // A dry run doesn't need the note (checked on Save), so typing it doesn't re-run the preview.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey, requestId]);
 
