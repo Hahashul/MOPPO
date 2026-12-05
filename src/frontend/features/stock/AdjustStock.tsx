@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { adjustStockAction, listStockAction } from "@/backend/modules/stock/actions";
@@ -70,6 +70,8 @@ function AdjustStockDialog({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saveError, setSaveError] = useState<StockError | null>(null);
   const [saving, startSave] = useTransition();
+  // Blocks repeat clicks before the re-render disables the button: one request per Save.
+  const sending = useRef(false);
 
   // Item search: active stock items from the service, 300 ms after typing stops.
   useEffect(() => {
@@ -124,10 +126,13 @@ function AdjustStockDialog({
   }
 
   function save() {
+    if (sending.current) return;
+    sending.current = true;
     setSaveError(null);
     startSave(async () => {
       const res = await adjustStockAction({ itemId: item?.id ?? "", direction, quantity, note, requestId });
       if (!res.ok) {
+        sending.current = false;
         setSaveError(res.error);
         return;
       }
