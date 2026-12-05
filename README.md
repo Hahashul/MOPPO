@@ -16,7 +16,7 @@ ERPs such as SAP are designed for large companies. They cost too much and take m
 - **GST and INR are part of the base.** Every contact has a GSTIN and every item has an HSN code and a GST rate. All prices are in rupees. GST sales invoices are planned for V1.
 - **You can trust the stock figures.** A stock entry is never edited or deleted. To fix a mistake, you add a new entry, so the full history stays. Every entry records who made it and why. Stock can never go below zero.
 - **Clear roles.** Owners, admins and staff each have their own role. Only owners and admins can change settings (custom fields, item types and units), enter opening stock, reverse an entry or delete a record permanently.
-- **Coming next: Moppo, an AI assistant inside the app.** It will set up your business, bring in your existing data and teach your team how to use the app. It will always work for a named person, with only that person's permissions.
+- **Planned after V1: Moppo, an AI assistant inside the app.** It will set up your business, bring in your existing data and teach your team how to use the app. It will always work for a named person, with only that person's permissions.
 
 Moppo is built first for an LED lighting factory that buys parts, assembles lights and sells to dealers, shops and project clients.
 
@@ -43,7 +43,7 @@ These modules are planned for V1, in this order:
 | Sales with GST | GST invoices, with the tax rate and HSN code taken from each item | Planned |
 | Payments | Money received and paid, and how much each contact still owes | Planned |
 | Reports | Stock, low stock, sales, receivables and payables | Planned |
-| Team roles | Choose what each person on your team can see and do | Planned |
+| Team roles | Settings and company details for owners and admins only, with the same rules on every screen | Planned |
 | Dashboard | Today's and this month's sales, money owed, low stock and overdue bills | Planned |
 
 ### After V1
@@ -51,6 +51,7 @@ These modules are planned for V1, in this order:
 1. **The Moppo AI assistant.** It will set up your company, import your data and train your staff. The stock system already records whether a person or the assistant made each entry.
 2. **More modules**, including HR: staff records, attendance, leave and later payroll.
 3. **Hardware plugins**, for barcode readers, label printers and weighing scales.
+4. **Editable roles**, where you choose what each person on your team can see and do.
 
 ---
 
