@@ -377,6 +377,62 @@ describe("database guards", () => {
   });
 });
 
+describe("roles (owner, until T12)", () => {
+  const member = async (label: string, role: "ADMIN" | "STAFF"): Promise<Ctx> => {
+    const user = await prisma.user.create({ data: { name: `QA ${label}`, email: `${tag}-${label}@moppo.test`, passwordHash: "x" } });
+    await prisma.membership.create({ data: { userId: user.id, companyId: A.company.id, role } });
+    return { companyId: A.company.id, userId: user.id, source: "USER" };
+  };
+
+  it("STAFF adjusts but can't enter opening stock or reverse, and an agent acting for them can't either", async () => {
+    const staff = await member("staff", "STAFF");
+    const agent: Ctx = { ...staff, source: "AGENT", agentId: "moppo" };
+    const it1 = await A.item();
+    const added = await adjust(staff, it1.id, "IN", "4");
+    expect(added.ok).toBe(true);
+    expect((await adjust(agent, it1.id, "IN", "1")).ok).toBe(true);
+    const id = added.ok ? added.data.line.id! : "";
+
+    const noOpening = { ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can enter opening stock." } };
+    const noReverse = { ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can reverse stock lines." } };
+    const it2 = await A.item();
+    for (const ctx of [staff, agent]) {
+      for (const dryRun of [false, true]) {
+        expect(await postOpeningStock(ctx, { rows: [{ itemId: it2.id, quantity: "1" }], dryRun })).toEqual(noOpening);
+        expect(await reverseMovement(ctx, { movementId: id, dryRun })).toEqual(noReverse);
+      }
+    }
+    expect(await lineCount(it2.id)).toBe(0);
+    expect(await lineCount(it1.id)).toBe(2);
+
+    const none = { opening: false, reverse: false };
+    const list = await listStock(staff, { q: it1.sku });
+    expect(list.ok && list.data.can).toEqual(none);
+    const ledger = await getItemLedger(staff, { itemId: it1.id });
+    expect(ledger.ok && ledger.data.can).toEqual(none);
+    expect(ledger.ok && ledger.data.lines.map((l) => l.reversible)).toEqual([true, true]); // the line could be reversed, by a manager
+    const owner = await getItemLedger(A.ctx, { itemId: it1.id });
+    expect(owner.ok && owner.data.can).toEqual({ opening: true, reverse: true });
+    expect((await reverseMovement(A.ctx, { movementId: id })).ok).toBe(true);
+  });
+
+  it("ADMIN enters opening stock and reverses; a non-member is refused even on reads", async () => {
+    const admin = await member("admin", "ADMIN");
+    const it1 = await A.item();
+    const opened = await postOpeningStock(admin, { rows: [{ itemId: it1.id, quantity: "3" }] });
+    expect(opened.ok).toBe(true);
+    expect((await reverseMovement(admin, { movementId: opened.ok ? opened.data.rows[0].line.id! : "" })).ok).toBe(true);
+
+    const outsider: Ctx = { companyId: A.company.id, userId: B.user.id, source: "USER" };
+    const refused = { ok: false, error: { code: "FORBIDDEN", message: "You are not a member of this company." } };
+    expect(await adjust(outsider, it1.id, "IN", "1")).toEqual(refused);
+    expect(await listStock(outsider, {})).toEqual(refused);
+    expect(await getItemLedger(outsider, { itemId: it1.id })).toEqual(refused);
+    expect(await getOnHand(outsider, [it1.id])).toEqual(refused);
+    expect(await lineCount(it1.id)).toBe(2);
+  });
+});
+
 describe("parallel writes", () => {
   it("25 at once on one item all save in turn, or are refused only for a real reason", async () => {
     const F = await makeCompany("f");

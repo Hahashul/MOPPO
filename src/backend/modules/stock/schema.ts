@@ -37,6 +37,7 @@ export const STOCK_ERROR_CODES = [
   "KEY_REUSED",
   "NO_LOCATION",
   "RETRY",
+  "FORBIDDEN",
 ] as const;
 
 export const stockErrorSchema = z.object({
@@ -105,6 +106,7 @@ export const refuse = {
     code: "NO_LOCATION",
     message: "This company has no active store to hold stock. Ask support to restore the main store.",
   }),
+  forbidden: (message: string): StockError => ({ code: "FORBIDDEN", message }),
   retry: (): StockError => ({
     code: "RETRY",
     message: "The connection dropped before the change was saved. Try again; nothing is saved twice.",
@@ -300,7 +302,12 @@ export const stockRowSchema = z.object({
   hasOpening: z.boolean(),
   isActive: z.boolean(),
 });
+/** What this person may do on the stock screens (owner, until T12). Hide the buttons they can't use. */
+export const stockCanSchema = z.object({ opening: z.boolean(), reverse: z.boolean() });
+export type StockCan = z.infer<typeof stockCanSchema>;
+
 export const stockListSchema = z.object({
+  can: stockCanSchema,
   rows: z.array(stockRowSchema),
   total: z.number(),
   page: z.number(),
@@ -339,6 +346,7 @@ export const ledgerSchema = z.object({
   }),
   onHand: decimalText,
   hasOpening: z.boolean(),
+  can: stockCanSchema,
   lines: z.array(ledgerLineSchema), // newest first
   newerCursor: z.string().nullable(), // pass with direction "newer"; null on the newest page
   olderCursor: z.string().nullable(), // pass with direction "older"; null on the oldest page

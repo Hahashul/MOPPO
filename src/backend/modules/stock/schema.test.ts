@@ -145,6 +145,7 @@ describe("refusals", () => {
       refuse.noLocation(),
       refuse.retry(),
       refuse.busy(),
+      refuse.forbidden("Only an owner or admin can enter opening stock."),
     ];
     expect(new Set(all.map((e) => e.code))).toEqual(new Set(STOCK_ERROR_CODES));
     for (const e of all) expect(e.message).toMatch(/^[A-Z0-9].*\.$/);
