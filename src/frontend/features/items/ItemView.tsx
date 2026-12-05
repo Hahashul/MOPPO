@@ -128,6 +128,9 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
                   { label: "Reorder level", value: `${item.reorderLevel.toString()} ${item.unit}` },
                 ]}
               />
+              <Link href={`/stock/${item.id}`} className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
+                View stock history →
+              </Link>
             </CardContent>
           </Card>
           <RecentActivity
