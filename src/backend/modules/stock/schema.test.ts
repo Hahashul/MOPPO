@@ -137,6 +137,7 @@ describe("refusals", () => {
       refuse.notTracked("Bulb"),
       refuse.wholeNumber("Piece"),
       refuse.insufficient("Bulb", D("3"), "Piece", D("5")),
+      refuse.tooLarge("Piece"),
       refuse.openingExists("Bulb"),
       refuse.notReversible(),
       refuse.alreadyReversed(),

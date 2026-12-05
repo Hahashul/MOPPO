@@ -106,6 +106,19 @@ describe("adjustments", () => {
     expect(await lineCount(it1.id)).toBe(1);
   });
 
+  it("a balance past the column's maximum is refused, in the preview and the save", async () => {
+    const it1 = await A.item();
+    await adjust(A.ctx, it1.id, "IN", "7.5");
+    const tooLarge = {
+      ok: false,
+      error: { code: "INVALID_INPUT", field: "quantity", message: "Quantity is too large. On hand can't go above 99999999999.999 Kilogram." },
+    };
+    expect(await adjust(A.ctx, it1.id, "IN", "99999999999.999", { dryRun: true })).toEqual(tooLarge);
+    expect(await adjust(A.ctx, it1.id, "IN", "99999999999.999")).toEqual(tooLarge);
+    expect(await postOpeningStock(A.ctx, { rows: [{ itemId: (await A.item()).id, quantity: "99999999999.999" }] })).toMatchObject({ ok: true });
+    expect(await balanceOf(it1.id)).toBe("7.5");
+  });
+
   it("going below zero is refused with the numbers", async () => {
     const it1 = await A.item({ unitId: A.piece.id });
     await adjust(A.ctx, it1.id, "IN", "3");

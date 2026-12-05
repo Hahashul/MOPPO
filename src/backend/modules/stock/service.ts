@@ -11,6 +11,7 @@ import {
   invalidFrom,
   keys,
   ledgerInput,
+  MAX_QUANTITY,
   listStockInput,
   openingInput,
   REF,
@@ -144,6 +145,7 @@ export async function postMovement(
   if (unit.wholeNumbers && !line.quantity.isInteger()) throw new StockRefusal(refuse.wholeNumber(unit.name));
   const after = before.plus(line.quantity);
   if (after.isNegative()) throw new StockRefusal(refuse.insufficient(item.name, before, unit.name, line.quantity.abs()));
+  if (after.gt(MAX_QUANTITY)) throw new StockRefusal(refuse.tooLarge(unit.name)); // the balance column holds Decimal(14,3)
 
   const who = { source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null };
   const result = (l: LinePreview) => ({

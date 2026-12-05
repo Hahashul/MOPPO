@@ -80,6 +80,11 @@ export const refuse = {
       : `${item} is out of stock.`,
     details: { onHand: qty(onHand), unit, requested: qty(requested) },
   }),
+  tooLarge: (unit: string): StockError => ({
+    code: "INVALID_INPUT",
+    message: `Quantity is too large. On hand can't go above ${qty(MAX_QUANTITY)} ${unit}.`,
+    field: "quantity",
+  }),
   openingExists: (item: string): StockError => ({
     code: "OPENING_EXISTS",
     message: `${item} already has opening stock. Reverse it or adjust stock instead.`,
@@ -112,7 +117,7 @@ export const refuse = {
 
 // ---------- Quantities, costs, notes ----------
 
-const MAX_QUANTITY = new Decimal("99999999999.999"); // Decimal(14,3)
+export const MAX_QUANTITY = new Decimal("99999999999.999"); // Decimal(14,3)
 const MAX_COST = new Decimal("9999999999.99"); // fits Decimal(14,4); screens use 2
 
 const decimals = (v: string) => (v.split(".")[1] ?? "").length;
