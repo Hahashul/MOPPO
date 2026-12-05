@@ -1,6 +1,8 @@
 # T06 Stock ledger — build plan
 
-Architect, 5 Dec 2026 (v2: owner answers, scale and AI-readiness). Plan only; nothing is built until the owner approves it. Binding: `PROJECT_BRIEF.md`, `ARCHITECTURE.md` §1, §5, §6, §7, §8; design rules: `UI_HANDOFF.md` overhaul spec (O2–O8, O12).
+> **Status: done.** Approved and built on 5 Dec 2026. The code is the source of truth, and `ARCHITECTURE.md` §6 has the current rules. Where this plan and the code differ, the code wins. The known differences are noted below.
+
+5 Dec 2026 (v2: owner answers, scale and AI-readiness). Binding: `PROJECT_BRIEF.md`, `ARCHITECTURE.md` §1, §5, §6, §7, §8; design rules: `UI_HANDOFF.md` overhaul spec (O2–O8, O12).
 
 Starting point (checked 5 Dec): `StockMovement`, `Warehouse` and `MovementType` exist; each of the 2 companies has exactly one active default warehouse ("Main Store", made at signup); 0 movements. Items show `onHand` = SUM of all movements. The collapsible sidebar has landed (`ec2c40f`).
 
@@ -13,7 +15,9 @@ Starting point (checked 5 Dec): `StockMovement`, `Warehouse` and `MovementType` 
 | Q3 | **One store** in V1. |
 | Q4 | `StockMovement.unitCost` stays **Decimal(14,4)**; screens and totals use 2. |
 | Q5 | **Yes** to migration M1: a trigger blocking UPDATE/DELETE on `StockMovement`, plus `CHECK (quantity <> 0)`. |
-| Q6 | **Yes** to Vitest and a Neon test branch (`DATABASE_URL_TEST` in `.env`, never in chat). |
+| Q6 | **Yes** to Vitest and a Neon test branch (`DATABASE_URL_TEST` and `DIRECT_URL_TEST` in `.env`, never committed). |
+| Q7 | **Yes** to the `StockBalance` table and `StockMovement.source`/`agentId` (§6, §7). |
+| Q8 | **Yes**: the Moppo agent always acts for a named person, with that person's permissions. |
 
 ## 1. V1 scope
 
@@ -48,19 +52,21 @@ T06 builds the ledger, manual adjustments, opening stock and reversals. Purchase
 - **Reversal.** Only `OPENING` and `ADJUST` lines can be reversed, each once. Reversals themselves can't be reversed. T07–T09 lines are corrected through their documents.
 - **Tenancy.** Prisma calls go through `db(companyId)`, with `StockBalance` added to `TENANT_MODELS`. Every raw query adds `"companyId" = ${companyId}` on every table it reads.
 - **Audit.** No `AuditLog` row per movement: the line itself records who, how (`source`, §7.2), when, what and why. A balance rebuild (§7.1) does write an `AuditLog` row, because it changes a stored number.
-- **Who.** Any signed-in member can post adjustments, opening stock and reversals (`requireSession()`); T12 may narrow this.
+- **Who.** *As built:* any member can adjust; opening stock and reversals are OWNER/ADMIN only (owner, 5 Dec), checked by `authorize()` in the service (ARCHITECTURE §6). T12 moves this into the roles module.
 
 ## 4. Concurrency
 
 `postMovement(tx, ctx, line)` is the one write path. Inside a short transaction it:
 
-1. locks the item: `SELECT … FROM "Item" WHERE id = $item AND "companyId" = $co FOR UPDATE`. Postings for one item queue up; other items aren't blocked.
-2. reads the unit `FOR SHARE` and checks whole numbers;
+1. reads the item's unit `FOR SHARE` and checks whole numbers;
+2. locks the item `FOR UPDATE` (if its unit changed in between, it returns `RETRY`). Postings for one item queue up; other items aren't blocked.
+
+*As built:* the unit is locked before the item, not after as first planned. Locking the item first deadlocked with unit renames. ARCHITECTURE §6 has the lock order.
 3. reads the balance row for the item and warehouse (0 if none), then refuses if the result would go below zero;
 4. inserts the line;
 5. updates the balance row (`quantity = quantity + $q`, `"lastMovementAt" = now()`), or creates it when there is none. Still under the item lock, so no two postings race to create it. Not `INSERT … ON CONFLICT`: Postgres checks `CHECK (quantity >= 0)` on the row it would insert (the negative change alone), so every removal would fail.
 
-Two users taking the last unit: the second waits on the lock, then reads 0 and is refused. Bulk opening locks every row's item in one `… WHERE id = ANY($ids) ORDER BY id FOR UPDATE`, so two saves can't deadlock. P1017 or P2034 returns `RETRY`; resending is safe because of the key.
+Two users taking the last unit: the second waits on the lock, then reads 0 and is refused. Bulk opening first locks the rows' units in id order (`FOR SHARE`), then their items in one `… WHERE id = ANY($ids) ORDER BY id FOR UPDATE`, so two saves can't deadlock. *As built:* deadlocks, serialization failures, write conflicts and timeouts (40P01, 40001, P2034, P2028, P2024) return `RETRY`, and a dropped connection (P1017) has its own message; resending is safe because of the key.
 
 ## 5. Screens (Inventory › Stock)
 
@@ -138,7 +144,7 @@ The future Moppo agent works through the same service functions as the screens, 
 
 **Backend** (`src/backend/` and `prisma/` only)
 - **B1 Test setup.** Vitest and `tsx` as dev dependencies, `vitest.config.ts` with the `@` alias, `npm test` (pure logic), `npm run test:db` (service tests on the test branch). The setup refuses to run when `DATABASE_URL_TEST` is missing or equals `DATABASE_URL`.
-- **B2 Migration M1** (§6), only after LAL confirms the owner's answer to Q7. Without Q7, only the Q5 parts ship, and B3 sums lines instead of reading `StockBalance`.
+- **B2 Migration M1** (§6), only after the owner answers Q7. Without Q7, only the Q5 parts ship, and B3 sums lines instead of reading `StockBalance`.
 - **B3 `stock/schema.ts`.** The contract in §7.2: inputs, outputs, error codes and key builders.
 - **B4 `stock/service.ts`.**
   - Writes: `postMovement`, exported for T07–T09; `postAdjustment`, `postOpeningStock` and `reverseMovement`, each with `dryRun`.
@@ -196,7 +202,7 @@ The future Moppo agent works through the same service functions as the screens, 
 
 **Scope growth vs v1 of this plan.** Backend about +40%: the balance table and its upkeep, check/rebuild and the command, `ctx` and error codes, dry run on three writes, keyset ledger, and Items' `onHand` switch. Frontend about +10% (preview calls, Newer/Older paging). Tester and Security about +20% each. Overall about +30%. No new screens. Migration M1 grows from 2 changes to 5 (Q7).
 
-## 9. New questions for the owner
+## 9. Questions for the owner (answered 5 Dec: yes to both, see §0)
 
 7. **The approved database change can also add a running stock total per item, and a mark on every stock line saying whether a person or the Moppo assistant made it. OK to include both now?** Recommended: yes. The total keeps stock screens fast after years of entries. The mark is cheap now, and it lets every stock line record who made it from the first day, which the assistant will need.
 8. **When the Moppo assistant changes stock, should it always act for a named person (the one who asked it), with that person's permissions — never on its own?** Recommended: yes. Every change then has a responsible person, and the assistant can never do more than that person could.

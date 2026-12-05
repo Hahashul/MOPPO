@@ -1,10 +1,10 @@
 # Moppo — Project Brief v1.1
 
-Owner: Harshul. Agreed 20 Nov 2026. Product notes: the original handover is the source of truth for intent; this file is the build contract.
+Agreed with the owner on 20 Nov 2026; status updated 5 Dec 2026. The original product notes set the intent; this file is the build contract.
 
 ## 1. Users
 
-- **Owner** (uncle, first real user): sets up the company, items and contacts; buys material, assembles, sells, pays, receives. Sees everything.
+- **Owner** (at the first customer, an LED lighting factory): sets up the company, items and contacts; buys material, assembles, sells, pays, receives. Sees everything.
 - **Staff**: day-to-day contacts, items, purchases, sales, stock adjustments. No Settings, no user management.
 - **V2**: editable roles with a per-module permission checklist.
 
@@ -16,9 +16,9 @@ Owner: Harshul. Agreed 20 Nov 2026. Product notes: the original handover is the 
 | T02 | Custom fields | Done |
 | T03 | Contacts: GSTIN, dealer/retail/project segment, credit limit | Done |
 | T04 | Item types and units: four flags, unit rename in one transaction | Done |
-| T05 | Items: SKU unique per company, HSN (optional hint, not checked), GST rate required (0–100%), both prices at 2 decimals, reorder level, on hand, whole-number units | Done: accepted by Tester and reviewed by Security, 4 Dec 2026 |
-| T06 | Stock ledger: append-only, on-hand = sum of movements, corrections as adjustments | Planned |
-| T07 | Purchases: supplier bills, one transaction, idempotency key | Planned |
+| T05 | Items: SKU unique per company, HSN (optional hint, not checked), GST rate required (0–100%), both prices at 2 decimals, reorder level, on hand, whole-number units | Done: tested and security-reviewed, 4 Dec 2026 |
+| T06 | Stock ledger: append-only lines, a balance table kept in step, opening stock, adjustments and reversals, no stock below zero | Done: tested and security-reviewed, 5 Dec 2026 |
+| T07 | Purchases: supplier bills, one transaction, idempotency key | Next |
 | T08 | Production: recipes and orders through the ledger | Planned |
 | T09 | Sales with GST: per-item tax rate, HSN from item, one price per item | Planned |
 | T10 | Payments: received and paid, manual entry, outstanding per contact | Planned |
@@ -30,20 +30,20 @@ Each task ships as `schema.ts` + `service.ts` + `actions.ts` with company-id sco
 
 ## 3. Nice-to-have (V2)
 
-Analytics trends, customer-group pricing, batch tracking, CSV import, permanent delete outside Settings, editable roles, guided setup improvements, role-based dashboards, command palette, invoice PDF, business templates, full accounting, payroll, error monitoring, CI.
+Analytics trends, customer-group pricing, batch tracking, CSV import, editable roles, guided setup improvements, role-based dashboards, command palette, invoice PDF, business templates, full accounting, payroll, error monitoring, CI.
 
 ## 4. Out of scope for V1
 
-Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules, templates for other business types, permanent delete outside Settings (see Architecture 6a), customer-group pricing, batch tracking, CSV import, analytics trends, design polish beyond the design system, CI.
+Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules, templates for other business types, customer-group pricing, batch tracking, CSV import, analytics trends, design polish beyond the design system, CI.
 
 ## 5. Risks
 
 1. **GST correctness** — rates, HSN and invoice layout need the accountant before the pilot.
-2. **Login security** — rate limiting not built. Logout only deletes the cookie, so a copied token stays valid up to 7 days (fix: bump authVersion on logout).
-3. **No tests yet** — stock, recipe and pricing logic get tests as they are built.
+2. **Login security** — login rate limiting and session revocation on logout are planned before the pilot.
+3. **Test coverage** — stock has unit and database tests (T06); recipe, pricing and money logic get theirs as they are built.
 4. **Scope creep** — build the 13 in order; no polish until V1 runs.
 5. **India-only** — GSTIN and INR; another country is an owner-approved scope change.
-6. **Nothing-lost invariants** — no module deletes rows except Settings custom fields, item types and units (owner decision, see Architecture 6a), and those deletes are refused while any record still uses them; audit log on contacts, items, every settings change and permanent delete, and later purchases, sales and production.
+6. **Nothing-lost invariants** — the only permanent deletes are custom fields, item types and units (in Settings) and contacts and items (OWNER/ADMIN only), always after a confirm and refused while anything still uses the record (see Architecture 6a); stock lines and the audit log are never deleted; audit log on contacts, items, every settings change and permanent delete, and later purchases, sales and production.
 7. **Retry safety** — stock movements carry idempotency keys so a retry never posts twice.
 
 ## 6. Owner decisions
@@ -60,12 +60,12 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 | D8 | Onboarding | Interview, not defaults: every screen asks about the business and creates real records from the answers. **Deferred (D9).** |
 | D9 | Signup landing | Signup goes straight to the dashboard in V1; the 5-screen business interview is deferred, not cancelled. |
 | D10 | New-company presets | A new company is seeded with a light-manufacturing set: item types (raw material, component, sub-assembly, finished good, trading item, consumable, service) and units (piece, set, box, metre, roll, kilogram, litre, sheet). Editable and deletable like any other. |
-| D11 | Permanent delete | Allowed in Settings for custom fields, item types and units, behind a confirmation that names the record and says it cannot be undone. Refused while anything uses the record, and the message says what and suggests archive/hide instead. Every delete writes a `DELETE` audit row. |
+| D11 | Permanent delete | Allowed for custom fields, item types and units (in Settings) and for contacts and items (OWNER/ADMIN only, added 3 Dec), behind a confirmation that names the record and says it cannot be undone. Refused while anything uses the record, and the message says what and suggests archive/hide instead. Every delete writes a `DELETE` audit row. |
 
 ## 7. Next gate
 
-Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T05 are done and verified in the browser; T06 (Stock ledger) is next. Nothing is built without the owner approving the change.
+Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T06 are done and verified in the browser; T07 (Purchases) is next. Nothing is built without the owner approving the change.
 
 ## 8. Open items
 
-- B6: a STAFF user can still archive contacts and items through the server action while the UI hides the button. Deferred by the owner to the roles module (T12); the UI stays as is until then.
+- Who may archive contacts and items (staff, or only owner and admin) is decided in the roles module (T12).

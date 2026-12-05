@@ -6,7 +6,7 @@ The gate every module follows. No production code lives in this file.
 
 Every business table carries `companyId`. A coder never writes tenant data with the raw Prisma client — every operation goes through `db(companyId)` (`src/backend/database/db.ts`), a `prisma.$extends` that forces `companyId` on create and on the `where` of every read, update and delete.
 
-Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global.
+Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, StockBalance, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global.
 
 - Services take `companyId: string` first and pass it to `db()`. A read without it fails review.
 - Raw SQL bypasses the extension. New raw SQL must add `AND "companyId" = ${companyId}` by hand, like the custom-field sort does today (`setFieldSortAction` saves the choice in `Company.settings.customFieldSort` and rewrites `sortOrder`; contact and item forms follow that order).
@@ -89,7 +89,7 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 - Name checks are case-insensitive in services.
 - Every quantity (item reorder level, stock movements, and purchases, sales and production lines from T06) must be a whole number when its unit has `Unit.wholeNumbers` on; check it inside the write transaction, reading the unit `FOR SHARE`, as `checkWholeNumbers` in items/service.ts does.
 
-Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which added `Membership.createdAt`, `Warehouse.isActive`/`createdAt` and `Unit.updatedAt`; every table now meets the list above.
+Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which added `Membership.createdAt`, `Warehouse.isActive`/`createdAt` and `Unit.updatedAt`; every table now meets the list above. `StockBalance` (T06) is a stored total, not a ledger, so it has `updatedAt`.
 
 ## 8. API and errors
 
@@ -106,16 +106,14 @@ Pooled `DATABASE_URL` for the app; `DIRECT_URL` for migrations. Keep interactive
 
 ## 10. What the repo already gets right
 
-Tenant scoping via `db()`; session and role gates; custom fields with immutable keys; hide by default everywhere, with the owner-approved permanent delete in Settings that refuses while anything still uses the record; append-only stock with idempotency key already in schema; cuid ids, Decimal scales, `isActive`, per-company uniques; frontend never imports the database.
+Tenant scoping via `db()`; session and role gates; custom fields with immutable keys; hide by default everywhere, with the owner-approved permanent deletes (§6a) that refuse while anything still uses the record; append-only stock with a balance table, idempotency keys and a database trigger (T06); cuid ids, Decimal scales, `isActive`, per-company uniques; frontend never imports the database.
 
 ## 11. Gaps to close
 
-- Stock ledger: model exists, on-hand queries and adjustment posting do not.
-- Items: backend (schema/service/actions) done; the list, add and edit screens are being built (T05).
 - `Item.trackBatch` and `StockMovement.batchNo` exist although batch tracking is out of V1 (D2); leave unused.
 - Invoice sequence for `INV-2026-0001`: shape it before Sales.
-- No automated tests yet; the first ones land with the money and stock logic (T06).
-- Login rate limiting is not built; it is a pilot gate, not a T05 one.
+- Automated tests cover stock (T06, Vitest); modules before it have none yet, and each later module adds its own.
+- Login rate limiting is planned before the pilot.
 
 ## 12. Settled decisions
 
@@ -126,7 +124,7 @@ Tenant scoping via `db()`; session and role gates; custom fields with immutable 
 | Errors | `friendlyError()` shared by every module; database detail never reaches the screen |
 | Schema conventions | Met as of migration `20261202120000_schema_conventions` |
 | Roles | OWNER / ADMIN / STAFF for V1 |
-| Stock | Append-only, on-hand as SUM, idempotency key `refType:refId:lineIndex` |
+| Stock | Append-only, on hand read from `StockBalance` (= SUM of lines, checked by `stock:check`), idempotency key `refType:refId:lineIndex` |
 | Audit | Shared helper written before the next module's mutating actions |
 | Item unit | **Foreign key**: `Item.unitId` → `Unit`, denormalised display name kept for lists |
 | Invoice numbers | Table shaped when Sales is built |
