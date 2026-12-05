@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
-import { toSortKey } from "@/frontend/components/moppo/list-sort";
+import { DEFAULT_SORT, listHref, toSortKey } from "@/frontend/components/moppo/list-sort";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { listKinds } from "@/backend/modules/item-setup/service";
 import { listItems } from "@/backend/modules/items/service";
@@ -24,6 +24,18 @@ export default async function ItemsPage({ searchParams }: { searchParams: Search
     listKinds(session.companyId, { includeHidden: true }),
     listFields(session.companyId, "ITEM"),
   ]);
+  // A page past the end (old link, rows gone): show the last page instead.
+  if (result.page > result.pageCount) {
+    redirect(
+      listHref("/items", {
+        q,
+        kind,
+        status: status === "active" ? "" : status,
+        sort: sort === DEFAULT_SORT ? "" : sort,
+        page: result.pageCount > 1 ? String(result.pageCount) : "",
+      })
+    );
+  }
 
   return (
     <ItemsList

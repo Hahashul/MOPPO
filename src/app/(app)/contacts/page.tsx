@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
-import { toSortKey } from "@/frontend/components/moppo/list-sort";
+import { DEFAULT_SORT, listHref, toSortKey } from "@/frontend/components/moppo/list-sort";
 import { listContacts } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { ContactsList } from "@/frontend/features/contacts/ContactsList";
@@ -22,6 +22,18 @@ export default async function ContactsPage({ searchParams }: { searchParams: Sea
     listContacts(session.companyId, { q, type, status, sort, page: Number(sp.page) || 1 }),
     listFields(session.companyId, "CONTACT"),
   ]);
+  // A page past the end (old link, rows gone): show the last page instead.
+  if (result.page > result.pageCount) {
+    redirect(
+      listHref("/contacts", {
+        q,
+        type,
+        status: status === "active" ? "" : status,
+        sort: sort === DEFAULT_SORT ? "" : sort,
+        page: result.pageCount > 1 ? String(result.pageCount) : "",
+      })
+    );
+  }
 
   return (
     <ContactsList
