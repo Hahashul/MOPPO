@@ -1,47 +1,72 @@
 # Moppo
 
-An ERP for small and mid-size manufacturers and traders in India. It tracks contacts, items and stock today, and will cover purchases, production, GST sales invoices and payments. Prices are in INR.
+**Stock, purchases, production and GST sales in one system, built for small Indian factories and traders.**
 
-Each business sets Moppo up in its own way. It chooses its item types, units and extra fields, and nothing is hard-coded for one trade. The first business to use it is an LED lighting factory. The factory buys parts, assembles lights and sells them to dealers, shops and project clients.
+![Status](https://img.shields.io/badge/status-in%20development-orange) ![V1 progress](https://img.shields.io/badge/V1-6%20of%2013%20modules-blue) ![Made for India](https://img.shields.io/badge/GST%20%26%20INR-built%20in-green)
 
-![Status](https://img.shields.io/badge/status-in%20development-orange) ![V1 progress](https://img.shields.io/badge/V1-6%20of%2013%20tasks-blue) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![Postgres](https://img.shields.io/badge/Postgres-Neon-336791)
+## The problem
 
-## Status (5 Dec 2026)
+Most small factories and traders in India keep their records in Excel sheets, WhatsApp messages and paper registers. Stock numbers drift and nobody knows which copy is right. Once a figure has been changed, no one can say who changed it or why. Setting up GST invoices means a separate tool or an accountant.
 
-Moppo is in development and is not ready for production. Six of the 13 V1 tasks are done.
+ERPs such as SAP are designed for large companies. They cost too much and take months to set up, and a 20-person factory has to bend its work to fit them.
 
-| Task | Area | What works |
+## Why Moppo is different
+
+- **It fits how your business works.** You choose your own item types and units, and you add the fields you need to contacts and items. Nothing is hard-coded for one trade. A new company gets a small starter list of item types and units, and you can change or delete any of them.
+- **GST and INR are part of the base.** Every contact has a GSTIN and every item has an HSN code and a GST rate. All prices are in rupees. GST sales invoices are being built now.
+- **You can trust the stock figures.** A stock entry is never edited or deleted. To fix a mistake, you add a new entry, so the full history stays. Every entry records who made it and why. Stock can never go below zero.
+- **Coming next: Moppo, an AI assistant inside the app.** It will set up your business, bring in your existing data and teach your team how to use the app. It will always work for a named person, with only that person's permissions.
+
+Moppo is built first for an LED lighting factory that buys parts, assembles lights and sells to dealers, shops and project clients.
+
+## What works today
+
+As of 5 Dec 2026, six of the 13 V1 modules are done.
+
+- **Your own setup.** You can add custom fields to contacts and items, and change your item types and units. A unit such as pieces or boxes can be limited to whole numbers, so nobody enters 2.5 boxes.
+- **Contacts.** Keep customers and suppliers in one list, with their GSTIN, segment (such as dealer, retail or project) and credit limit.
+- **Items.** Each item has an SKU, an HSN code, a GST rate, a cost price and a selling price, and a reorder level. You can see the stock on hand at a glance.
+- **Stock you can check.** You can enter opening stock, make adjustments with a reason, and reverse a wrong entry. Each item shows its full history, with the balance after every entry.
+- **Stock warnings.** Each item is marked green (in stock), amber (at or below its reorder level) or red (out of stock).
+- **Roles.** There are owner, admin and staff roles. Only owners and admins can enter opening stock or reverse an entry.
+- **Finding records and keeping them safe.** Every list has search, sorting, and Active/Archived/All tabs. An old contact or item can be archived instead of deleted. Owners and admins can delete a record permanently, but not while it is still in use.
+
+## Coming soon
+
+These modules are planned for V1, in this order:
+
+| Module | What you'll get | Status |
 |---|---|---|
-| T01 | Foundation | Signup creates a user and a company. It also has login, a profile page (name and password), and owner, admin and staff roles. |
-| T02 | Custom fields | Each company adds its own fields to contacts and items: text, number, date, yes/no and drop-down. A field can be hidden, or deleted once no record uses it. |
-| T03 | Contacts | Customers and suppliers with a GSTIN, a segment such as dealer, retail or project and a credit limit. |
-| T04 | Item types and units | Every company can edit its own list. A unit can be set to whole numbers only, for things like pieces and boxes. |
-| T05 | Items | SKU, HSN, GST rate, cost and selling price, reorder level, and on-hand stock. |
-| T06 | Stock ledger | Opening stock, adjustments and reversals. Each item has a history that shows the balance after every line. |
+| Purchases | Record supplier bills, and your stock goes up in the same step | Next |
+| Production | Record a recipe (bill of materials) for each product. A production order uses up the parts and adds the finished goods. | Planned |
+| Sales with GST | GST invoices, with the tax rate and HSN code taken from each item | Planned |
+| Payments | Money received and paid, and how much each contact still owes | Planned |
+| Reports | Stock, low stock, sales, receivables and payables | Planned |
+| Team roles | Choose what each person on your team can see and do | Planned |
+| Dashboard | Today's and this month's sales, money owed, low stock and overdue bills | Planned |
 
-Every list has search, sorting and Active/Archived/All tabs. You can archive or restore contacts and items. An owner or admin can also delete one permanently, after a confirmation. Moppo refuses the delete while the record is still in use, for example an item that has stock lines.
+### After V1
 
-### How stock works
-
-- **Append-only.** A stock line is never edited or deleted, and a database trigger blocks any attempt. To fix a mistake, you add an adjustment or reverse the line.
-- **Fast balances.** A balance table stores on-hand per item, and it is updated in the same transaction as each line. `npm run stock:check` checks it against the full history.
-- **No negative stock.** A removal that would take an item below zero is refused, and the message says how much is on hand.
-- **Safe retries.** Every posting carries an idempotency key, a unique ID for that request. If the same request arrives twice, only one line is saved.
-- **Who can do what.** Any member can adjust stock. Opening stock and reversals are limited to owners and admins.
-- **Markers.** "Out of stock" (red) when on hand is 0 or less. "Low stock" (amber) when a reorder level is set and on hand is at or below it. "In stock" (green) otherwise.
+1. **The Moppo AI assistant.** It will set up your company, import your data and train your staff. The stock system already records whether a person or the assistant made each entry.
+2. **More modules**, including HR: staff records, attendance, leave and later payroll.
+3. **Hardware plugins**, for barcode readers, label printers and weighing scales.
 
 ### Not production-ready yet
 
-These are planned before the first business uses Moppo for real work:
+Moppo is still in development. These are planned before the first business runs on it:
 
 - Limits on repeated login and signup attempts, and a stronger password rule.
-- Logging out will end the session everywhere it is in use.
+- Logging out will end the session on every device.
 - A separate database for development and testing.
-- Signup by invitation or with email verification.
+- Signup only by invitation or with email verification.
 - Database access with fewer permissions.
-- A review of GST invoice rules with an accountant.
+- An accountant will review the GST invoice rules.
 
-## Stack
+---
+
+## For developers
+
+### Stack
 
 - Next.js 16 (App Router, server actions), React 19, TypeScript
 - Prisma 5 and PostgreSQL on Neon
@@ -50,7 +75,15 @@ These are planned before the first business uses Moppo for real work:
 - Vitest for tests
 - Hosting on Vercel
 
-## Getting started
+### How stock is built
+
+- **Append-only.** `StockMovement` rows are never updated or deleted, and a database trigger blocks any attempt. To correct a row, add an adjustment or a reversal.
+- **Balance table.** `StockBalance` stores on hand per item. It is updated in the same transaction as each new row. `npm run stock:check` compares it with the full history.
+- **No negative stock.** The service refuses a posting that would go below zero, and a `CHECK` constraint in the database backs this up.
+- **Idempotency keys.** Every posting has an idempotency key, so a retried request saves only one row.
+- **One code path for screens and the assistant.** The services are the API. The screens and the future assistant call the same functions with the same permission checks.
+
+### Getting started
 
 You need Node.js 20.12 or later and a Postgres database. A free Neon project is enough.
 
@@ -61,23 +94,23 @@ npx prisma migrate dev
 npm run dev
 ```
 
-Then open http://localhost:3000 and sign up. Every new company comes with a starter set of item types and units, which you can change.
+Then open http://localhost:3000 and sign up. Each new company starts with a set of item types and units that you can change.
 
-### Environment variables
+#### Environment variables
 
-Set these in `.env`. Never commit that file.
+Set these in `.env`, and never commit that file.
 
 | Name | Required | What it is |
 |---|---|---|
-| `DATABASE_URL` | Yes | The pooled Postgres connection, which the app uses |
-| `DIRECT_URL` | Yes | The direct connection, which migrations use |
-| `AUTH_SECRET` | Yes | The key that signs session cookies. It must be at least 32 characters. |
-| `DATABASE_URL_TEST` | For `test:db` | The pooled connection to a separate test database, such as a Neon branch |
-| `DIRECT_URL_TEST` | For `test:db` | The direct connection to that test database |
+| `DATABASE_URL` | Yes | Pooled Postgres connection, used by the app |
+| `DIRECT_URL` | Yes | Direct connection, used by migrations |
+| `AUTH_SECRET` | Yes | Key that signs session cookies, at least 32 characters |
+| `DATABASE_URL_TEST` | For `test:db` | Pooled connection to a separate test database (for example a Neon branch) |
+| `DIRECT_URL_TEST` | For `test:db` | Direct connection to that test database |
 
-`npm run test:db` refuses to start if either test URL points at the same database as `DATABASE_URL` or `DIRECT_URL`.
+`npm run test:db` refuses to run if a test URL points at the same database as `DATABASE_URL` or `DIRECT_URL`.
 
-### Scripts
+#### Scripts
 
 | Command | What it does |
 |---|---|
@@ -87,23 +120,23 @@ Set these in `.env`. Never commit that file.
 | `npx tsc --noEmit` | Checks types |
 | `npm test` | Runs the tests that don't need a database |
 | `npm run test:db` | Runs the service tests against the test database |
-| `npm run stock:check` | Checks every stock balance against its lines. It changes nothing, and it exits with code 1 if any balance is wrong. |
-| `npm run stock:check -- --fix` | Rebuilds any wrong balances from the lines and writes an audit entry for each one |
+| `npm run stock:check` | Checks every stock balance against its rows. It changes nothing, and exits with code 1 if a balance doesn't match. |
+| `npm run stock:check -- --fix` | Rebuilds wrong balances from the rows, with an audit entry for each one |
 
-## Deploying to Vercel
+### Deploying to Vercel
 
 1. Import the repo into Vercel.
 2. Set the build command to `prisma generate && next build`.
-3. Add `DATABASE_URL`, `DIRECT_URL` and `AUTH_SECRET` under Environment Variables. Paste the values without quotes, because quoted values break the database URL check.
+3. Add `DATABASE_URL`, `DIRECT_URL` and `AUTH_SECRET` as environment variables. Enter the values without quotes, because quoted values fail the database URL check.
 4. Before you deploy, run `npx prisma migrate deploy` against the production database. It uses `DIRECT_URL`.
 
-`vercel.json` sets the server region to Singapore (`sin1`). That is close to India and to a Neon database in the same region.
+`vercel.json` runs the servers in Singapore (`sin1`), which is close to India and to a Neon database in the same region.
 
-## Project structure
+### Project structure
 
 ```text
 moppo/
-├── .env.example            template for .env, with names and placeholders only
+├── .env.example            template for .env: names and placeholders only
 ├── .gitattributes          stores every text file with LF line endings
 ├── .gitignore              keeps secrets and generated files out of git
 ├── AGENTS.md               note for AI coding tools: read the bundled Next.js docs first
@@ -117,66 +150,45 @@ moppo/
 ├── tsconfig.json           TypeScript settings and the @/ alias for src/
 ├── vercel.json             Vercel server region (sin1)
 ├── vitest.config.mts       npm test: tests that don't need a database
-├── vitest.db.config.mts    npm run test:db: database tests, one file at a time
+├── vitest.db.config.mts    npm run test:db: database tests, run one file at a time
 ├── prisma/
 │   ├── schema.prisma       tables: companies, users, contacts, items, stock lines, stock balances, audit log
 │   └── migrations/         one folder per database change, applied in order
 ├── scripts/
 │   └── stock-check.ts      the stock:check command
-├── test/                   test-database setup: picks the test URLs and refuses the real
-│                           database, plus a migration test
+├── test/                   test-database setup (picks the test URLs and refuses the real
+│                           database), plus a migration test
 ├── docs/
-│   ├── PROJECT_BRIEF.md    scope, users, the 13 V1 tasks and the decisions made
+│   ├── PROJECT_BRIEF.md    scope, users, the 13 V1 modules and the decisions made
 │   ├── ARCHITECTURE.md     technical rules: company scoping, module pattern, stock ledger, deletes
 │   ├── T06_PLAN.md         the stock ledger design (built)
-│   └── UI_HANDOFF.md       the design system and the rules for each screen
+│   └── UI_HANDOFF.md       design system and screen rules
 └── src/
     ├── app/                pages and routes; the folder path is the URL
     │   ├── (auth)/         login and signup
     │   └── (app)/          signed-in pages: dashboard, contacts, items, stock, profile, settings
     │       └── stock/      /stock list, /stock/[itemId] history, /stock/opening
-    ├── backend/            server only; the only code that talks to the database
+    ├── backend/            runs only on the server; the only code that talks to the database
     │   ├── auth/           session cookie and role checks
     │   ├── database/       db(companyId), which limits every query to one company,
     │   │                   and the audit log writer
-    │   ├── lib/            shared helpers: error messages, list filters, decimals
+    │   ├── lib/            shared helpers: error text, list filters, decimals
     │   └── modules/        one folder per area: auth, contacts, custom-fields, item-setup, items, stock
     │       └── <module>/   schema.ts (input rules) · service.ts (business logic) ·
     │                       actions.ts (what the screens call: checks permission, then calls the service)
-    │                       *.test.ts next to the code they test
+    │                       *.test.ts sits next to the code it tests
     └── frontend/           runs in the browser; never imports the database
         ├── components/ui/      shadcn/ui building blocks
-        ├── components/moppo/   Moppo's own shared parts: app shell, sidebar, record table, dialogs
+        ├── components/moppo/   Moppo's shared parts: app shell, sidebar, record table, dialogs
         ├── features/           screens for each area, including stock/
         └── hooks/              small React hooks
 ```
 
 These files are not in git because each machine makes its own: `.env`, `.next/`, `node_modules/`, `*.tsbuildinfo` and `next-env.d.ts`.
 
-## Roadmap
+### Docs
 
-**V1**, in build order:
-
-| Task | Area | Status |
-|---|---|---|
-| T01–T06 | Foundation, custom fields, contacts, item types and units, items, stock ledger | Done |
-| T07 | Purchases: supplier bills that add stock | Next |
-| T08 | Production: recipes (bills of materials) and production orders | Planned |
-| T09 | Sales with GST invoices | Planned |
-| T10 | Payments received and paid, with what each contact still owes | Planned |
-| T11 | Reports: stock, low stock, sales, receivables, payables | Planned |
-| T12 | Team roles and permissions | Planned |
-| T13 | Dashboard | Planned |
-
-**After V1**, in this order:
-
-1. **Moppo, an AI assistant inside the app.** It will set up a company, import data and show people how to use the app. It always acts for a named user and has only that user's permissions. The stock module is already built for this: every stock line records whether a person or the assistant made it.
-2. **More modules**, including HR: staff records, attendance, leave, and payroll later.
-3. **Hardware plugins**, for barcode readers and similar devices such as label printers and weighing scales.
-
-## Docs
-
-- [Project brief](docs/PROJECT_BRIEF.md): who Moppo is for, the V1 tasks, what is out of scope, and the decisions made
+- [Project brief](docs/PROJECT_BRIEF.md): who Moppo is for, the V1 modules, what is out of scope, and the decisions made
 - [Architecture](docs/ARCHITECTURE.md): the rules every module follows
-- [Stock ledger plan](docs/T06_PLAN.md): how T06 was designed
+- [Stock ledger plan](docs/T06_PLAN.md): how stock was designed
 - [UI handoff](docs/UI_HANDOFF.md): the design system and screen rules
