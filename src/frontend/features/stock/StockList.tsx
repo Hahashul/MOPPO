@@ -9,6 +9,7 @@ import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
+import { AdjustStockButton } from "./AdjustStock";
 import { formatDay } from "./format";
 
 type Row = StockListData["rows"][number];
@@ -69,7 +70,7 @@ export function StockList({ list, kinds, filters }: Props) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Stock" />
+      <PageHeader title="Stock" action={total > 0 || filtered ? <AdjustStockButton /> : undefined} />
       <div className="has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}

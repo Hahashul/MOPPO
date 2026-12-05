@@ -10,6 +10,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
+import { AdjustStockButton } from "./AdjustStock";
 import { formatDayTime, formatSigned } from "./format";
 import { ReverseLine } from "./ReverseLine";
 
@@ -71,7 +72,11 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
   return (
     <div className="space-y-6">
       <RecordName name={item.name} />
-      <PageHeader title={item.name} caption={`${item.sku} · ${unit}`} />
+      <PageHeader
+        title={item.name}
+        caption={`${item.sku} · ${unit}`}
+        action={<AdjustStockButton item={{ id: item.id, name: item.name, sku: item.sku, unit, onHand }} />}
+      />
 
       {!item.isActive && (
         <Alert>
