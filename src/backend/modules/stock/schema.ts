@@ -73,9 +73,11 @@ export const refuse = {
     code: "WHOLE_NUMBER_REQUIRED",
     message: `${unit} takes whole numbers only. Enter the quantity without decimals.`,
   }),
-  insufficient: (onHand: Decimal, unit: string, requested: Decimal): StockError => ({
+  insufficient: (item: string, onHand: Decimal, unit: string, requested: Decimal): StockError => ({
     code: "INSUFFICIENT_STOCK",
-    message: `Only ${qty(onHand)} ${unit} in stock. Remove ${qty(onHand)} or fewer.`,
+    message: onHand.gt(0)
+      ? `Only ${qty(onHand)} ${unit} in stock. Remove ${qty(onHand)} or fewer.`
+      : `${item} is out of stock.`,
     details: { onHand: qty(onHand), unit, requested: qty(requested) },
   }),
   openingExists: (item: string): StockError => ({
@@ -140,12 +142,6 @@ export const unitCostSchema = z
     else if (new Decimal(v).gt(MAX_COST)) c.addIssue({ code: "custom", message: "Cost is too large." });
   });
 
-export const noteSchema = z
-  .string({ message: "Enter a note saying why the stock changed." })
-  .trim()
-  .min(3, "Enter a note of at least 3 characters saying why the stock changed.")
-  .max(200, "Keep the note to 200 characters.");
-
 /** Signed quantity for a line: in is positive, out is negative. */
 export const signed = (direction: "IN" | "OUT", quantity: string) =>
   direction === "IN" ? new Decimal(quantity) : new Decimal(quantity).neg();
@@ -166,15 +162,22 @@ export const keys = {
 const itemId = z.string({ message: "Choose an item." }).trim().min(1, "Choose an item.").max(40);
 const dryRun = z.boolean().default(false);
 
-export const adjustInput = z.object({
-  itemId,
-  direction: z.enum(["IN", "OUT"], { message: "Choose Add or Remove." }),
-  quantity: quantitySchema,
-  note: noteSchema,
-  // Made once per intended change (when the dialog opens); a retry sends the same one.
-  requestId: z.uuid({ message: "requestId must be a UUID made once per change." }),
-  dryRun,
-});
+export const adjustInput = z
+  .object({
+    itemId,
+    direction: z.enum(["IN", "OUT"], { message: "Choose Add or Remove." }),
+    quantity: quantitySchema,
+    note: z.string().trim().max(200, "Keep the note to 200 characters.").default(""),
+    // Made once per intended change (when the dialog opens); a retry sends the same one.
+    requestId: z.uuid({ message: "requestId must be a UUID made once per change." }),
+    dryRun,
+  })
+  // A preview may come before the note is typed; a real write needs one.
+  .superRefine((v, c) => {
+    if (!v.dryRun && v.note.length < 3) {
+      c.addIssue({ code: "custom", path: ["note"], message: "Enter a note of at least 3 characters saying why the stock changed." });
+    }
+  });
 export type AdjustInput = z.input<typeof adjustInput>;
 
 export const openingRowInput = z.object({

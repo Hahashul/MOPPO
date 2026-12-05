@@ -148,6 +148,13 @@ describe("adjustments", () => {
         line: { ...real.data.line, id: null, createdAt: null },
       });
     }
+    const noNote = await postAdjustment(A.ctx, { itemId: it1.id, direction: "OUT", quantity: "5", requestId: randomUUID(), dryRun: true });
+    expect(noNote).toMatchObject({ ok: true, data: { onHandBefore: "7", onHandAfter: "2", line: { note: null } } });
+    expect(await postAdjustment(A.ctx, { itemId: it1.id, direction: "OUT", quantity: "5", requestId: randomUUID() })).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT", field: "note" },
+    });
+    expect(await lineCount(it1.id)).toBe(2);
     const tooMuch = await adjust(A.ctx, it1.id, "OUT", "50", { dryRun: true });
     expect(tooMuch).toMatchObject({ ok: false, error: { code: "INSUFFICIENT_STOCK", details: { onHand: "7" } } });
   });
@@ -167,7 +174,10 @@ describe("adjustments", () => {
     await adjust(A.ctx, it1.id, "IN", "1");
     const results = await Promise.all([adjust(A.ctx, it1.id, "OUT", "1"), adjust(A.ctx, it1.id, "OUT", "1")]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
-    expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, error: { code: "INSUFFICIENT_STOCK", details: { onHand: "0" } } });
+    expect(results.find((r) => !r.ok)).toMatchObject({
+      ok: false,
+      error: { code: "INSUFFICIENT_STOCK", message: `${it1.name} is out of stock.`, details: { onHand: "0", unit: "Piece", requested: "1" } },
+    });
     expect(await balanceOf(it1.id)).toBe("0");
   });
 });

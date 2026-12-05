@@ -84,10 +84,17 @@ describe("ctx", () => {
 });
 
 describe("inputs", () => {
+  it("a dry run doesn't need the note yet", () => {
+    const r = adjustInput.safeParse({ itemId: "i", direction: "IN", quantity: "1", requestId: uuid, dryRun: true });
+    expect(r.success && r.data.note).toBe("");
+    expect(adjustInput.safeParse({ itemId: "i", direction: "IN", quantity: "1", note: "x", requestId: uuid, dryRun: true }).success).toBe(true);
+  });
   it("adjust needs a note of 3+ characters and a UUID request id", () => {
     const base = { itemId: "i", direction: "OUT", quantity: "1", note: "damaged", requestId: uuid };
     expect(adjustInput.safeParse(base).success).toBe(true);
     expect(invalidFrom(adjustInput.safeParse({ ...base, note: "x" }).error!.issues)).toMatchObject({ code: "INVALID_INPUT", field: "note" });
+    expect(invalidFrom(adjustInput.safeParse({ ...base, note: undefined }).error!.issues).field).toBe("note");
+    expect(invalidFrom(adjustInput.safeParse({ ...base, note: "y".repeat(201), dryRun: true }).error!.issues).field).toBe("note");
     expect(invalidFrom(adjustInput.safeParse({ ...base, requestId: "1" }).error!.issues).field).toBe("requestId");
   });
   it("opening refuses the same item twice and more than 25 rows", () => {
@@ -129,7 +136,7 @@ describe("refusals", () => {
       refuse.archived("Bulb"),
       refuse.notTracked("Bulb"),
       refuse.wholeNumber("Piece"),
-      refuse.insufficient(D("3"), "Piece", D("5")),
+      refuse.insufficient("Bulb", D("3"), "Piece", D("5")),
       refuse.openingExists("Bulb"),
       refuse.notReversible(),
       refuse.alreadyReversed(),
@@ -141,10 +148,17 @@ describe("refusals", () => {
     for (const e of all) expect(e.message).toMatch(/^[A-Z0-9].*\.$/);
   });
   it("insufficient stock carries the numbers", () => {
-    expect(refuse.insufficient(D("3"), "pcs", D("5"))).toEqual({
+    expect(refuse.insufficient("Bulb", D("3"), "pcs", D("5"))).toEqual({
       code: "INSUFFICIENT_STOCK",
       message: "Only 3 pcs in stock. Remove 3 or fewer.",
       details: { onHand: "3", unit: "pcs", requested: "5" },
+    });
+  });
+  it("says out of stock at 0 on hand, with the same details", () => {
+    expect(refuse.insufficient("QA Stock T06", D("0"), "Piece", D("1"))).toEqual({
+      code: "INSUFFICIENT_STOCK",
+      message: "QA Stock T06 is out of stock.",
+      details: { onHand: "0", unit: "Piece", requested: "1" },
     });
   });
 });

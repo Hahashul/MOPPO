@@ -134,7 +134,7 @@ export async function postMovement(
   if (!item.tracksStock) throw new StockRefusal(refuse.notTracked(item.name));
   if (unit.wholeNumbers && !line.quantity.isInteger()) throw new StockRefusal(refuse.wholeNumber(unit.name));
   const after = before.plus(line.quantity);
-  if (after.isNegative()) throw new StockRefusal(refuse.insufficient(before, unit.name, line.quantity.abs()));
+  if (after.isNegative()) throw new StockRefusal(refuse.insufficient(item.name, before, unit.name, line.quantity.abs()));
 
   const who = { source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null };
   const result = (l: LinePreview) => ({
@@ -242,7 +242,7 @@ export async function postAdjustment(ctx: Ctx, input: unknown): Promise<StockRes
       refType: REF.ADJUST,
       refId: null,
       idempotencyKey: keys.adjust(a.requestId),
-      note: a.note,
+      note: a.note || null,
       unitCost: null,
     };
     return a.dryRun
