@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Warehouse } from "lucide-react";
@@ -34,6 +34,8 @@ export function OpeningStock({ list, filters }: Props) {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, startSave] = useTransition();
+  // Blocks repeat clicks before the re-render disables the button: one request per Save.
+  const sending = useRef(false);
 
   const entry = (r: Row): Entry => entries[r.id] ?? { quantity: "", unitCost: r.costPrice };
 
@@ -47,6 +49,8 @@ export function OpeningStock({ list, filters }: Props) {
   }
 
   function save() {
+    if (sending.current) return;
+    sending.current = true;
     // Blank rows are skipped; the service checks everything else.
     const sent = rows.filter((r) => entry(r).quantity.trim() !== "");
     const payload = sent.map((r) => {
@@ -56,6 +60,7 @@ export function OpeningStock({ list, filters }: Props) {
     setFormError(null);
     startSave(async () => {
       const res = await openingStockAction({ rows: payload });
+      sending.current = false;
       if (!res.ok) {
         // details: row index -> message (refusals); field "rows.<i>.<name>" (bad input).
         const byRow: Record<string, string> = {};
