@@ -75,7 +75,16 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       <PageHeader
         title={item.name}
         caption={`${item.sku} · ${unit}`}
-        action={<AdjustStockButton item={{ id: item.id, name: item.name, sku: item.sku, unit, onHand }} />}
+        action={
+          <>
+            <AdjustStockButton item={{ id: item.id, name: item.name, sku: item.sku, unit, onHand }} />
+            {!ledger.hasOpening && (
+              <Button variant="outline" nativeButton={false} render={<Link href={`/stock/opening?${new URLSearchParams({ q: item.sku })}`} />}>
+                Opening stock
+              </Button>
+            )}
+          </>
+        }
       />
 
       {!item.isActive && (

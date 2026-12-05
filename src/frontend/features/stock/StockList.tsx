@@ -70,7 +70,19 @@ export function StockList({ list, kinds, filters }: Props) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Stock" action={total > 0 || filtered ? <AdjustStockButton /> : undefined} />
+      <PageHeader
+        title="Stock"
+        action={
+          total > 0 || filtered ? (
+            <>
+              <AdjustStockButton />
+              <Button variant="outline" nativeButton={false} render={<Link href="/stock/opening" />}>
+                Opening stock
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
       <div className="has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
