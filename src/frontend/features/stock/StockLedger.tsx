@@ -11,7 +11,7 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
 import { AdjustStockButton } from "./AdjustStock";
-import { formatDayTime, formatSigned } from "./format";
+import { formatDay, formatDayTime, formatSigned, formatTime } from "./format";
 import { ReverseLine } from "./ReverseLine";
 
 type Line = Ledger["lines"][number];
@@ -30,7 +30,17 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
     `/stock/${item.id}?${new URLSearchParams(dir === "newer" ? { cursor, dir } : { cursor })}`;
 
   const columns: RecordColumn<Line>[] = [
-    { key: "date", header: "Date", primary: true, cell: (l) => formatDayTime(l.createdAt) },
+    {
+      key: "date",
+      header: "Date",
+      primary: true,
+      cell: (l) => (
+        <>
+          <span className="block">{formatDay(l.createdAt)}</span>
+          <span className="block text-xs font-normal text-muted-foreground">{formatTime(l.createdAt)}</span>
+        </>
+      ),
+    },
     {
       key: "entry",
       header: "Entry",
@@ -49,8 +59,9 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       header: "Note",
       hideOnMobile: true,
       cell: (l) =>
+        // Notes wrap (two lines at most) so the table fits beside the Summary card.
         l.note && (
-          <span className="block max-w-64 truncate" title={l.note}>
+          <span className="line-clamp-2 min-w-32 whitespace-normal" title={l.note}>
             {l.note}
           </span>
         ),
