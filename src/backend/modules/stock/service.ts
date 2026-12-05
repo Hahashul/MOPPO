@@ -64,6 +64,12 @@ type PostOptions = {
 const text = (d: Decimal) => d.toString();
 const isPrismaCode = (e: unknown, ...codes: string[]) =>
   e instanceof Prisma.PrismaClientKnownRequestError && codes.includes(e.code);
+// Postgres rolled the transaction back (deadlock 40P01, serialization failure 40001):
+// raw queries report it as P2010 with the code in meta, model queries in the message.
+const PG_ROLLED_BACK = /\b(40P01|40001)\b/;
+const isRolledBack = (e: unknown) =>
+  (isPrismaCode(e, "P2010") && PG_ROLLED_BACK.test(String((e as Prisma.PrismaClientKnownRequestError).meta?.code))) ||
+  (e instanceof Prisma.PrismaClientUnknownRequestError && PG_ROLLED_BACK.test(e.message));
 
 /** The store stock is held in. V1 has one per company (owner, Q3). */
 export async function getDefaultWarehouse(tx: StockTx) {
@@ -80,9 +86,10 @@ export async function getDefaultWarehouse(tx: StockTx) {
  * StockRefusal so the whole transaction rolls back. With dryRun it runs the
  * same checks without locks or writes.
  *
- * Order: lock the item, replay a known key, check the item, read the unit FOR
- * SHARE (whole numbers), read the balance, refuse below zero, insert the line,
- * add to the balance row (or create it).
+ * Order: lock the unit FOR SHARE, then the item FOR UPDATE (the same order as
+ * item saves and renameUnit, so they can't deadlock), replay a known key, check
+ * the item, read the balance, refuse below zero, insert the line, add to the
+ * balance row (or create it).
  */
 export async function postMovement(
   tx: StockTx,
@@ -93,6 +100,16 @@ export async function postMovement(
   const co = ctx.companyId;
   const dry = opts.dryRun ?? false;
 
+  const [ref] = await tx.$queryRaw<{ unitId: string }[]>`
+    SELECT "unitId" FROM "Item" WHERE id = ${line.itemId} AND "companyId" = ${co}
+  `;
+  if (!ref) throw new StockRefusal(refuse.itemNotFound());
+  // FOR SHARE holds off a switch to whole numbers until this line commits.
+  const [unit] = await tx.$queryRaw<{ name: string; wholeNumbers: boolean }[]>`
+    SELECT name, "wholeNumbers" FROM "Unit"
+    WHERE id = ${ref.unitId} AND "companyId" = ${co}
+    ${dry ? Prisma.empty : Prisma.sql`FOR SHARE`}
+  `;
   // Postings for one item queue up here; other items are not blocked.
   const [item] = await tx.$queryRaw<{ name: string; isActive: boolean; tracksStock: boolean; unitId: string }[]>`
     SELECT i.name, i."isActive", k."tracksStock", i."unitId"
@@ -101,12 +118,7 @@ export async function postMovement(
     ${dry ? Prisma.empty : Prisma.sql`FOR UPDATE OF i`}
   `;
   if (!item) throw new StockRefusal(refuse.itemNotFound());
-
-  const [unit] = await tx.$queryRaw<{ name: string; wholeNumbers: boolean }[]>`
-    SELECT name, "wholeNumbers" FROM "Unit"
-    WHERE id = ${item.unitId} AND "companyId" = ${co}
-    ${dry ? Prisma.empty : Prisma.sql`FOR SHARE`}
-  `;
+  if (item.unitId !== ref.unitId) throw new StockRefusal(refuse.busy()); // unit changed while we waited
   const warehouse = await getDefaultWarehouse(tx);
   if (!warehouse) throw new StockRefusal(refuse.noLocation());
   const balance = await tx.stockBalance.findFirst({
@@ -210,7 +222,8 @@ function previewOf(m: {
 /**
  * Runs one stock operation: checks ctx, turns a refusal into an error result,
  * runs once more after a unique-key race (the second run finds the line the
- * other request made), and reports a dropped connection as RETRY.
+ * other request made), and reports a dropped connection or a rolled-back
+ * transaction (deadlock, serialization failure) as RETRY.
  */
 async function run<T>(ctxIn: Ctx, work: (ctx: Ctx, client: Db) => Promise<T>): Promise<StockResult<T>> {
   const ctx = ctxSchema.parse(ctxIn); // ctx comes from code, never a form: a bad one is a bug
@@ -221,7 +234,8 @@ async function run<T>(ctxIn: Ctx, work: (ctx: Ctx, client: Db) => Promise<T>): P
     } catch (e) {
       if (e instanceof StockRefusal) return { ok: false, error: e.error };
       if (attempt === 0 && isPrismaCode(e, "P2002")) continue;
-      if (isPrismaCode(e, "P1017", "P2034", "P2028")) return { ok: false, error: refuse.retry() };
+      if (isPrismaCode(e, "P2034") || isRolledBack(e)) return { ok: false, error: refuse.busy() };
+      if (isPrismaCode(e, "P1017", "P2028")) return { ok: false, error: refuse.retry() };
       throw e;
     }
   }
@@ -269,8 +283,14 @@ export async function postOpeningStock(ctx: Ctx, input: unknown): Promise<StockR
 
   const write = async (tx: StockTx, ctx: Ctx) => {
     if (!dryRun) {
-      // Every row's item in one statement, in id order, so two saves can't deadlock.
-      await tx.$queryRaw`SELECT id FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${ctx.companyId} ORDER BY id FOR UPDATE`;
+      // Units then items, each in id order, as postMovement does, so saves can't deadlock.
+      const units = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Unit" WHERE "companyId" = ${ctx.companyId}
+          AND id IN (SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${ctx.companyId})
+        ORDER BY id FOR SHARE`;
+      const locked = await tx.$queryRaw<{ unitId: string }[]>`
+        SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${ctx.companyId} ORDER BY id FOR UPDATE`;
+      if (locked.some((i) => !units.some((u) => u.id === i.unitId))) throw new StockRefusal(refuse.busy()); // unit changed while we waited
     }
     const costs = new Map(
       (await tx.item.findMany({ where: { id: { in: ids } }, select: { id: true, costPrice: true } })).map((i) => [i.id, i.costPrice])

@@ -143,6 +143,7 @@ describe("refusals", () => {
       refuse.keyReused(),
       refuse.noLocation(),
       refuse.retry(),
+      refuse.busy(),
     ];
     expect(new Set(all.map((e) => e.code))).toEqual(new Set(STOCK_ERROR_CODES));
     for (const e of all) expect(e.message).toMatch(/^[A-Z0-9].*\.$/);

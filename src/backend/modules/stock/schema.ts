@@ -104,6 +104,10 @@ export const refuse = {
     code: "RETRY",
     message: "The connection dropped before the change was saved. Try again; nothing is saved twice.",
   }),
+  busy: (): StockError => ({
+    code: "RETRY",
+    message: "Stock was busy with other changes, so this one wasn't saved. Try again; nothing is saved twice.",
+  }),
 };
 
 // ---------- Quantities, costs, notes ----------

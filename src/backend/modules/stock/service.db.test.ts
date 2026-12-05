@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/backend/database/db";
+import { renameUnit } from "@/backend/modules/item-setup/service";
 import { getItem, listItems } from "@/backend/modules/items/service";
 import type { Ctx } from "./schema";
 import {
@@ -360,5 +361,75 @@ describe("database guards", () => {
     const it1 = await C.item();
     await prisma.warehouse.updateMany({ where: { companyId: C.company.id }, data: { isActive: false } });
     expect(await adjust(C.ctx, it1.id, "IN", "1")).toMatchObject({ ok: false, error: { code: "NO_LOCATION" } });
+  });
+});
+
+describe("lock order", () => {
+  it("posts, openings and reversals run beside unit renames without a deadlock", async () => {
+    const D = await makeCompany("d");
+    const units = [D.kg, D.piece];
+    const busy = await Promise.all([0, 1, 0].map((u) => D.item({ unitId: units[u].id })));
+    for (const it1 of busy) expect((await adjust(D.ctx, it1.id, "IN", "100000")).ok).toBe(true);
+    const fresh = await Promise.all(Array.from({ length: 60 }, (_, i) => D.item({ unitId: units[i % 2].id })));
+    const results: string[] = [];
+    let stop = false;
+    let n = 0;
+    const loop = async (work: () => Promise<{ ok: boolean; error?: { code: string } } | void>) => {
+      while (!stop) {
+        try {
+          const r = await work();
+          results.push(r && !r.ok ? r.error!.code : "ok");
+        } catch (e) {
+          results.push(String(e));
+        }
+      }
+    };
+    const rename = (u: number) => () => renameUnit(D.company.id, units[u].id, { name: `QA ${u} ${n++ % 2}` }, D.user.id);
+    const opening = () => {
+      const pair = fresh.splice(0, 2);
+      return postOpeningStock(D.ctx, { rows: pair.map((i) => ({ itemId: i.id, quantity: "5" })) });
+    };
+    const reverse = async () => {
+      const r = await adjust(D.ctx, busy[2].id, "IN", "1");
+      return r.ok ? reverseMovement(D.ctx, { movementId: r.data.line.id! }) : r;
+    };
+    const runs = [
+      loop(() => adjust(D.ctx, busy[0].id, "OUT", "1")),
+      loop(() => adjust(D.ctx, busy[1].id, "OUT", "1")),
+      loop(reverse),
+      loop(() => (fresh.length ? opening() : Promise.resolve())),
+      loop(rename(0)),
+      loop(rename(1)),
+    ];
+    await new Promise((r) => setTimeout(r, 5000));
+    stop = true;
+    await Promise.all(runs);
+    // A deadlock shows as 40P01 from renameUnit or RETRY from the stock service.
+    expect(results.filter((r) => r === "RETRY" || /40P01|deadlock/.test(r))).toEqual([]);
+    expect(results.length).toBeGreaterThan(20);
+    expect(await checkBalances(D.company.id)).toEqual([]);
+  });
+
+  it("a deadlock Postgres breaks comes back as RETRY with nothing saved", async () => {
+    const E = await makeCompany("e");
+    const it1 = await E.item();
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let post: ReturnType<typeof adjust> | undefined;
+    // Hold the item, let the post take the unit and queue on the item, then ask
+    // for the unit: a cycle. The post has waited longest, so Postgres picks it.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Item" WHERE id = ${it1.id} FOR UPDATE`;
+        post = adjust(E.ctx, it1.id, "IN", "1");
+        const queued = () => prisma.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF i%'`;
+        while ((await queued())[0].n === 0) await wait(50);
+        await wait(300);
+        await tx.$executeRaw`UPDATE "Unit" SET name = name WHERE id = ${E.kg.id}`;
+      },
+      { timeout: 20_000 }
+    );
+    expect(await post).toMatchObject({ ok: false, error: { code: "RETRY" } });
+    expect(await lineCount(it1.id)).toBe(0);
   });
 });
