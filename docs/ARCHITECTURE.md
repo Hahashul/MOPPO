@@ -57,7 +57,13 @@ Covered today: every mutating action in Items, Contacts and Settings (custom fie
 
 `StockBalance` holds on hand per item and warehouse, a stored copy of `SUM(quantity)` (no row = 0, `CHECK (quantity >= 0)`). Only `postMovement` and `rebuildBalances` write it; every on-hand number on screen reads it. `npm run stock:check` compares it with the lines (`-- --fix` rebuilds, with an audit row).
 
-Every posting goes through `postMovement` (`src/backend/modules/stock/service.ts`), inside one short transaction, in this order: lock the item (`FOR UPDATE`; bulk saves lock all items in one statement, `ORDER BY id`), replay a known key, check the item, read the unit `FOR SHARE` (whole numbers), read the balance, refuse below zero, insert the line, update the balance row (or create it).
+Every posting goes through `postMovement` (`src/backend/modules/stock/service.ts`), inside one short transaction, in this order: lock the item's unit `FOR SHARE` (whole numbers), then the item `FOR UPDATE` (if its unit changed in between, RETRY), replay a known key, check the item, read the balance, refuse below zero or above 99999999999.999, insert the line, update the balance row (or create it). Opening stock first locks its units in id order, then its items in id order, and rechecks that each item's unit is among the locked ones.
+
+Lock order everywhere: custom-field advisory lock, then the unit, then items in id order. Item saves and `renameUnit` already follow it; never lock an item and then its unit (that deadlocked with unit renames).
+
+A rolled-back or timed-out transaction (deadlock 40P01, serialization failure 40001, write conflict P2034, transaction timeout P2028, no free connection P2024) returns RETRY with the busy message ("Stock was busy with other changes…"); only a dropped connection (P1017) says the connection dropped. Writes to one item queue on its row lock, so the shared Prisma client gives a transaction 10 s to start and 20 s to finish.
+
+Stock roles (owner, until T12): `authorize(ctx, action)` in `stock/service.ts` runs before every stock call and reads the person's membership for `ctx.userId` in `ctx.companyId`. Any member reads and adjusts; opening stock and reversals need OWNER/ADMIN; a non-member gets FORBIDDEN. It lives in the service so the Moppo agent gets exactly its person's rights (Q8). Reads return `can: { opening, reverse }` for the screens. T12 moves it into a shared module with the full roles matrix.
 
 Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex` — `OPENING:<itemId>:0`, `ADJUST:<requestId>:0`, `REVERSAL:<movementId>:0`; T07–T09 use their document and line.
 
