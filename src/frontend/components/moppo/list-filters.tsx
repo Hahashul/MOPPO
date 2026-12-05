@@ -14,17 +14,19 @@ import {
   SelectValue,
 } from "@/frontend/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
-import { DEFAULT_SORT, SORT_LABELS, SORTS, type SortKey } from "./list-sort";
+import { DEFAULT_SORT, SORTS, type SortKey } from "./list-sort";
 
 export type ListFilterOption = { value: string; label: string };
 
-type ToolbarProps = {
+type ToolbarProps<S extends string> = {
   search: string;
   onSearch: (value: string) => void;
   searchLabel: string;
   /** null: no sort chosen yet ("Custom order"). */
-  sort: SortKey | null;
-  onSort: (value: SortKey) => void;
+  sort: S | null;
+  onSort: (value: S) => void;
+  /** The sort choices; the four name and date sorts by default. */
+  sorts?: { value: S; label: string }[];
   /** e.g. "2 contacts" */
   count: string;
   /** Extra filters between the search box and the sort. */
@@ -36,7 +38,19 @@ type ToolbarProps = {
 };
 
 /** The toolbar above every list: search, filters, sort, count. */
-export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count, children, clear, pending }: ToolbarProps) {
+export function ListToolbar<S extends string = SortKey>({
+  search,
+  onSearch,
+  searchLabel,
+  sort,
+  onSort,
+  sorts = SORTS as { value: S; label: string }[],
+  count,
+  children,
+  clear,
+  pending,
+}: ToolbarProps<S>) {
+  const sortLabels: Record<string, string> = Object.fromEntries(sorts.map((s) => [s.value, s.label]));
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3" data-pending={pending || undefined} aria-busy={pending || undefined}>
       <div className="relative w-full sm:w-72">
@@ -51,12 +65,12 @@ export function ListToolbar({ search, onSearch, searchLabel, sort, onSort, count
         />
       </div>
       {children}
-      <Select value={sort} onValueChange={(v) => v && onSort(v as SortKey)}>
+      <Select value={sort} onValueChange={(v) => v && onSort(v as S)}>
         <SelectTrigger className="h-9 w-36" size="default" aria-label="Sort">
-          <SelectValue>{(v: string | null) => (v ? SORT_LABELS[v] : "Custom order")}</SelectValue>
+          <SelectValue>{(v: string | null) => (v ? sortLabels[v] : "Custom order")}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {SORTS.map((s) => (
+          {sorts.map((s) => (
             <SelectItem key={s.value} value={s.value}>
               {s.label}
             </SelectItem>
@@ -104,8 +118,18 @@ type Props = {
     allLabel: string;
     options: ListFilterOption[];
   };
-  status: string;
-  sort: SortKey;
+  /** One tab group before the status tabs, e.g. the stock level; its first option is the default and stays out of the URL. */
+  tabs?: {
+    param: string;
+    value: string;
+    label: string;
+    options: ListFilterOption[];
+  };
+  /** Leave out to hide the Active · Archived · All tabs. */
+  status?: string;
+  sort: string;
+  /** The sort choices when the list has more than the default four. */
+  sorts?: { value: string; label: string }[];
   count: string;
 };
 
@@ -115,13 +139,14 @@ const STATUSES = [
   { value: "all", label: "All" },
 ];
 
-/** ListToolbar for server-paged lists: search, one select, Active · Archived · All and sort, all kept in the URL. */
-export function ListFilters({ q, searchLabel, filter, status, sort, count }: Props) {
+/** ListToolbar for server-paged lists: search, one select, tabs, Active · Archived · All and sort, all kept in the URL. */
+export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts, count }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
-  // Show the chosen filter, status and sort at once, while the new rows load.
-  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", status, sort });
+  const tabsDefault = tabs?.options[0]?.value ?? "";
+  // Show the chosen filter, tab, status and sort at once, while the new rows load.
+  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", tab: tabs?.value ?? tabsDefault, status: status ?? "active", sort });
   const [text, setText] = useState(q);
   // The search text this box last sent to (or took from) the URL.
   const [pushed, setPushed] = useState(q);
@@ -135,20 +160,22 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
     }
   }
 
-  function go(next: { q?: string; filter?: string; status?: string; sort?: SortKey }) {
+  function go(next: { q?: string; filter?: string; tab?: string; status?: string; sort?: string }) {
     const params = new URLSearchParams();
     const nq = next.q ?? text;
     const nf = next.filter ?? view.filter;
+    const nt = next.tab ?? view.tab;
     const ns = next.status ?? view.status;
     const nsort = next.sort ?? view.sort;
     if (nq) params.set("q", nq);
     if (filter && nf) params.set(filter.param, nf);
+    if (tabs && nt !== tabsDefault) params.set(tabs.param, nt);
     if (ns !== "active") params.set("status", ns);
     if (nsort !== DEFAULT_SORT) params.set("sort", nsort);
     const query = params.toString();
     setPushed(nq);
     startTransition(() => {
-      setView({ filter: nf, status: ns, sort: nsort });
+      setView({ filter: nf, tab: nt, status: ns, sort: nsort });
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     });
   }
@@ -161,7 +188,7 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
-  const filtered = Boolean(q || filter?.value || status !== "active");
+  const filtered = Boolean(q || filter?.value || (tabs && tabs.value !== tabsDefault) || (status && status !== "active"));
   const optionLabels = Object.fromEntries((filter?.options ?? []).map((o) => [o.value, o.label]));
 
   return (
@@ -171,6 +198,7 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
       searchLabel={searchLabel}
       sort={view.sort}
       onSort={(s) => go({ sort: s })}
+      sorts={sorts ?? SORTS}
       count={count}
       pending={pending}
       clear={
@@ -180,7 +208,7 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
             size="sm"
             onClick={() => {
               setText("");
-              go({ q: "", filter: "", status: "active" });
+              go({ q: "", filter: "", tab: tabsDefault, status: "active" });
             }}
           >
             Clear filters
@@ -203,15 +231,28 @@ export function ListFilters({ q, searchLabel, filter, status, sort, count }: Pro
           </SelectContent>
         </Select>
       )}
-      <Tabs value={view.status} onValueChange={(v) => go({ status: v as string })}>
-        <TabsList aria-label="Status">
-          {STATUSES.map((s) => (
-            <TabsTrigger key={s.value} value={s.value} className="px-3">
-              {s.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {tabs && (
+        <Tabs value={view.tab} onValueChange={(v) => go({ tab: v as string })}>
+          <TabsList aria-label={tabs.label}>
+            {tabs.options.map((o) => (
+              <TabsTrigger key={o.value} value={o.value} className="px-3">
+                {o.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+      {status !== undefined && (
+        <Tabs value={view.status} onValueChange={(v) => go({ status: v as string })}>
+          <TabsList aria-label="Status">
+            {STATUSES.map((s) => (
+              <TabsTrigger key={s.value} value={s.value} className="px-3">
+                {s.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
     </ListToolbar>
   );
 }

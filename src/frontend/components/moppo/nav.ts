@@ -35,7 +35,7 @@ export const NAV: (NavLink | NavGroup)[] = [
     icon: PackageIcon,
     children: [
       { href: "/items", label: "Items", icon: PackageIcon },
-      { href: "/stock", label: "Stock", icon: WarehouseIcon, disabled: true },
+      { href: "/stock", label: "Stock", icon: WarehouseIcon },
       { href: "/production", label: "Production", icon: FactoryIcon, disabled: true },
     ],
   },

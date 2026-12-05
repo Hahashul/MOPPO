@@ -12,6 +12,14 @@ export const SORTS: { value: SortKey; label: string }[] = [
 ];
 export const SORT_LABELS: Record<string, string> = Object.fromEntries(SORTS.map((s) => [s.value, s.label]));
 
+/** The stock list adds a sort by on hand; the service does the sorting. */
+export type StockSortKey = SortKey | "onhand_asc";
+export const STOCK_SORTS: { value: StockSortKey; label: string }[] = [...SORTS, { value: "onhand_asc", label: "On hand low–high" }];
+
+export function toStockSortKey(value: string | undefined): StockSortKey {
+  return STOCK_SORTS.some((s) => s.value === value) ? (value as StockSortKey) : DEFAULT_SORT;
+}
+
 export function toSortKey(value: string | undefined): SortKey {
   return value && value in SORT_LABELS ? (value as SortKey) : DEFAULT_SORT;
 }

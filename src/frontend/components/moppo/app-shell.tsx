@@ -259,6 +259,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
   contacts: "Contacts",
   items: "Items",
+  stock: "Stock",
+  opening: "Opening stock",
   settings: "Settings",
   "custom-fields": "Custom fields",
   "item-setup": "Item types and units",
