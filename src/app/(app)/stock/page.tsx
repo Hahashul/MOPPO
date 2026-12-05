@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
 import { listKinds } from "@/backend/modules/item-setup/service";
 import { listStockAction } from "@/backend/modules/stock/actions";
-import { toStockSortKey } from "@/frontend/components/moppo/list-sort";
+import { DEFAULT_SORT, listHref, toStockSortKey } from "@/frontend/components/moppo/list-sort";
 import { StockList } from "@/frontend/features/stock/StockList";
 
 type SearchParams = Promise<{ q?: string; kind?: string; stock?: string; status?: string; sort?: string; page?: string }>;
@@ -23,6 +23,20 @@ export default async function StockPage({ searchParams }: { searchParams: Search
     listKinds(session.companyId, { includeHidden: true }),
   ]);
   if (!result.ok) throw new Error(result.error.message);
+  // A page past the end (old link, rows gone): show the last page instead.
+  const { page, pageCount } = result.data;
+  if (page > pageCount) {
+    redirect(
+      listHref("/stock", {
+        q,
+        kind,
+        stock: stock === "all" ? "" : stock,
+        status: status === "active" ? "" : status,
+        sort: sort === DEFAULT_SORT ? "" : sort,
+        page: pageCount > 1 ? String(pageCount) : "",
+      })
+    );
+  }
 
   return (
     <StockList
