@@ -499,7 +499,11 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
   return run(ctx, "read", async (_ctx, client, can) => {
     const item = await client.item.findFirst({
       where: { id: itemId },
-      select: { id: true, name: true, sku: true, isActive: true, reorderLevel: true, unitRelation: { select: { name: true, wholeNumbers: true } } },
+      select: {
+        id: true, name: true, sku: true, isActive: true, reorderLevel: true,
+        unitRelation: { select: { name: true, wholeNumbers: true } },
+        kind: { select: { tracksStock: true } },
+      },
     });
     if (!item) throw new StockRefusal(refuse.itemNotFound());
 
@@ -548,6 +552,7 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         wholeNumbers: item.unitRelation.wholeNumbers,
         reorderLevel: text(item.reorderLevel),
         isActive: item.isActive,
+        tracksStock: item.kind.tracksStock,
       },
       onHand: text(onHand),
       hasOpening: !!opening,

@@ -40,7 +40,7 @@ export async function listItems(companyId: string, f: ItemFilters) {
       orderBy: sortOrderBy(f.sort, "name"),
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: { kind: { select: { id: true, name: true } } },
+      include: { kind: { select: { id: true, name: true, tracksStock: true } } },
     }),
     client.item.count({ where }),
   ]);
@@ -64,7 +64,7 @@ export async function listItems(companyId: string, f: ItemFilters) {
 export async function getItem(companyId: string, id: string) {
   const client = db(companyId);
   const [item, stock] = await Promise.all([
-    client.item.findFirst({ where: { id } }),
+    client.item.findFirst({ where: { id }, include: { kind: { select: { id: true, name: true, tracksStock: true } } } }),
     client.stockBalance.aggregate({ where: { itemId: id }, _sum: { quantity: true } }),
   ]);
   if (!item) return null;

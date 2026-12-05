@@ -377,6 +377,19 @@ describe("database guards", () => {
   });
 });
 
+describe("flags for the screens", () => {
+  it("tracksStock on the ledger item, the item list rows and the item view", async () => {
+    const tracked = await A.item();
+    const service = await A.item({ kindId: A.service.id });
+    for (const [it1, tracks] of [[tracked, true], [service, false]] as const) {
+      const l = await getItemLedger(A.ctx, { itemId: it1.id });
+      expect(l.ok && l.data.item.tracksStock).toBe(tracks);
+      expect((await listItems(A.company.id, { q: it1.sku })).items[0].kind.tracksStock).toBe(tracks);
+      expect((await getItem(A.company.id, it1.id))?.kind.tracksStock).toBe(tracks);
+    }
+  });
+});
+
 describe("roles (owner, until T12)", () => {
   const member = async (label: string, role: "ADMIN" | "STAFF"): Promise<Ctx> => {
     const user = await prisma.user.create({ data: { name: `QA ${label}`, email: `${tag}-${label}@moppo.test`, passwordHash: "x" } });

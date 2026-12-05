@@ -343,6 +343,7 @@ export const ledgerSchema = z.object({
     wholeNumbers: z.boolean(),
     reorderLevel: decimalText,
     isActive: z.boolean(),
+    tracksStock: z.boolean(), // false: the item's type doesn't track stock; hide Adjust and Opening
   }),
   onHand: decimalText,
   hasOpening: z.boolean(),
