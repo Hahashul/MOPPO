@@ -8,7 +8,7 @@ import { DEFAULT_SORT, listHref, STOCK_SORTS, type StockSortKey } from "@/fronte
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
-import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
+import { StockMarker } from "@/frontend/features/items/StockMarker";
 import { AdjustStockButton } from "./AdjustStock";
 import { formatDay } from "./format";
 
@@ -57,13 +57,12 @@ export function StockList({ list, kinds, filters }: Props) {
       key: "status",
       header: "Status",
       hideOnMobile: true,
-      cell: (r) =>
-        stockLevel(r) || !r.isActive ? (
-          <span className="flex gap-2">
-            <StockMarker item={r} />
-            {!r.isActive && <span className="text-muted-foreground">Archived</span>}
-          </span>
-        ) : null,
+      cell: (r) => (
+        <span className="flex gap-2">
+          <StockMarker item={r} />
+          {!r.isActive && <span className="text-muted-foreground">Archived</span>}
+        </span>
+      ),
     },
     { key: "last", header: "Last movement", hideOnMobile: true, cell: (r) => (r.lastMovementAt ? formatDay(r.lastMovementAt) : null) },
   ];

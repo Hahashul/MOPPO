@@ -9,7 +9,7 @@ import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
-import { StockMarker, stockLevel } from "@/frontend/features/items/StockMarker";
+import { StockMarker } from "@/frontend/features/items/StockMarker";
 import { AdjustStockButton } from "./AdjustStock";
 import { formatDay, formatDayTime, formatSigned, formatTime } from "./format";
 import { ReverseLine } from "./ReverseLine";
@@ -144,7 +144,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
               items={[
                 { label: "On hand", value: `${onHand} ${unit}` },
                 { label: "Reorder level", value: `${item.reorderLevel} ${unit}` },
-                { label: "Status", value: stockLevel({ onHand, reorderLevel: item.reorderLevel }) && <StockMarker item={{ onHand, reorderLevel: item.reorderLevel }} /> },
+                { label: "Status", value: <StockMarker item={{ onHand, reorderLevel: item.reorderLevel }} /> },
               ]}
             />
             <Link href={`/items/${item.id}`} className="inline-block text-sm text-primary underline-offset-4 hover:underline">
