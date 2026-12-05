@@ -15,6 +15,7 @@ ERPs such as SAP are designed for large companies. They cost too much and take m
 - **It fits how your business works.** You choose your own item types and units, and you add the fields you need to contacts and items. Nothing is hard-coded for one trade. A new company gets a small starter list of item types and units, and you can change or delete any of them.
 - **GST and INR are part of the base.** Every contact has a GSTIN and every item has an HSN code and a GST rate. All prices are in rupees. GST sales invoices are being built now.
 - **You can trust the stock figures.** A stock entry is never edited or deleted. To fix a mistake, you add a new entry, so the full history stays. Every entry records who made it and why. Stock can never go below zero.
+- **Clear roles.** Owners, admins and staff each have their own role. Only owners and admins can change settings (custom fields, item types and units), enter opening stock, reverse an entry or delete a record permanently.
 - **Coming next: Moppo, an AI assistant inside the app.** It will set up your business, bring in your existing data and teach your team how to use the app. It will always work for a named person, with only that person's permissions.
 
 Moppo is built first for an LED lighting factory that buys parts, assembles lights and sells to dealers, shops and project clients.
@@ -51,6 +52,10 @@ These modules are planned for V1, in this order:
 2. **More modules**, including HR: staff records, attendance, leave and later payroll.
 3. **Hardware plugins**, for barcode readers, label printers and weighing scales.
 
+---
+
+## For developers
+
 ### Not production-ready yet
 
 Moppo is still in development. These are planned before the first business runs on it:
@@ -61,10 +66,6 @@ Moppo is still in development. These are planned before the first business runs 
 - Signup only by invitation or with email verification.
 - Database access with fewer permissions.
 - An accountant will review the GST invoice rules.
-
----
-
-## For developers
 
 ### Stack
 
