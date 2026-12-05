@@ -1,7 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 
 const g = globalThis as unknown as { prisma?: PrismaClient };
-export const prisma = g.prisma ?? new PrismaClient();
+// Writes to one item queue on its row lock, and a burst can wait for a pooled
+// connection: give a transaction 10 s to start and 20 s to finish (defaults 2 s / 5 s).
+export const prisma = g.prisma ?? new PrismaClient({ transactionOptions: { maxWait: 10_000, timeout: 20_000 } });
 if (process.env.NODE_ENV !== "production") g.prisma = prisma;
 
 const TENANT_MODELS = [

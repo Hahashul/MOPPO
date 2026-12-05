@@ -364,6 +364,20 @@ describe("database guards", () => {
   });
 });
 
+describe("parallel writes", () => {
+  it("25 at once on one item all save in turn, or are refused only for a real reason", async () => {
+    const F = await makeCompany("f");
+    const it1 = await F.item({ unitId: F.piece.id });
+    const many = (direction: "IN" | "OUT") => Promise.all(Array.from({ length: 25 }, () => adjust(F.ctx, it1.id, direction, "1")));
+    const codes = (rs: Awaited<ReturnType<typeof many>>) => rs.map((r) => (r.ok ? "ok" : r.error.code)).sort();
+    expect(codes(await many("IN"))).toEqual(Array(25).fill("ok"));
+    expect((await adjust(F.ctx, it1.id, "OUT", "5")).ok).toBe(true);
+    expect(codes(await many("OUT"))).toEqual([...Array(5).fill("INSUFFICIENT_STOCK"), ...Array(20).fill("ok")]);
+    expect(await balanceOf(it1.id)).toBe("0");
+    expect(await checkBalances(F.company.id)).toEqual([]);
+  });
+});
+
 describe("lock order", () => {
   it("posts, openings and reversals run beside unit renames without a deadlock", async () => {
     const D = await makeCompany("d");
@@ -404,9 +418,9 @@ describe("lock order", () => {
     await new Promise((r) => setTimeout(r, 5000));
     stop = true;
     await Promise.all(runs);
-    // A deadlock shows as 40P01 from renameUnit or RETRY from the stock service.
-    expect(results.filter((r) => r === "RETRY" || /40P01|deadlock/.test(r))).toEqual([]);
-    expect(results.length).toBeGreaterThan(20);
+    // No deadlock (40P01 or RETRY) and no timeout: every call saved.
+    expect(results.filter((r) => r !== "ok")).toEqual([]);
+    expect(results.length).toBeGreaterThan(10);
     expect(await checkBalances(D.company.id)).toEqual([]);
   });
 

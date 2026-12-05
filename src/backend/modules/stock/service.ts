@@ -100,16 +100,13 @@ export async function postMovement(
   const co = ctx.companyId;
   const dry = opts.dryRun ?? false;
 
-  const [ref] = await tx.$queryRaw<{ unitId: string }[]>`
-    SELECT "unitId" FROM "Item" WHERE id = ${line.itemId} AND "companyId" = ${co}
-  `;
-  if (!ref) throw new StockRefusal(refuse.itemNotFound());
-  // FOR SHARE holds off a switch to whole numbers until this line commits.
-  const [unit] = await tx.$queryRaw<{ name: string; wholeNumbers: boolean }[]>`
-    SELECT name, "wholeNumbers" FROM "Unit"
-    WHERE id = ${ref.unitId} AND "companyId" = ${co}
+  // The item's unit, FOR SHARE: holds off a switch to whole numbers until this line commits.
+  const [unit] = await tx.$queryRaw<{ id: string; name: string; wholeNumbers: boolean }[]>`
+    SELECT id, name, "wholeNumbers" FROM "Unit"
+    WHERE "companyId" = ${co} AND id = (SELECT "unitId" FROM "Item" WHERE id = ${line.itemId} AND "companyId" = ${co})
     ${dry ? Prisma.empty : Prisma.sql`FOR SHARE`}
   `;
+  if (!unit) throw new StockRefusal(refuse.itemNotFound());
   // Postings for one item queue up here; other items are not blocked.
   const [item] = await tx.$queryRaw<{ name: string; isActive: boolean; tracksStock: boolean; unitId: string }[]>`
     SELECT i.name, i."isActive", k."tracksStock", i."unitId"
@@ -118,7 +115,7 @@ export async function postMovement(
     ${dry ? Prisma.empty : Prisma.sql`FOR UPDATE OF i`}
   `;
   if (!item) throw new StockRefusal(refuse.itemNotFound());
-  if (item.unitId !== ref.unitId) throw new StockRefusal(refuse.busy()); // unit changed while we waited
+  if (item.unitId !== unit.id) throw new StockRefusal(refuse.busy()); // unit changed while we waited
   const warehouse = await getDefaultWarehouse(tx);
   if (!warehouse) throw new StockRefusal(refuse.noLocation());
   const balance = await tx.stockBalance.findFirst({
@@ -222,8 +219,8 @@ function previewOf(m: {
 /**
  * Runs one stock operation: checks ctx, turns a refusal into an error result,
  * runs once more after a unique-key race (the second run finds the line the
- * other request made), and reports a dropped connection or a rolled-back
- * transaction (deadlock, serialization failure) as RETRY.
+ * other request made), and reports a dropped connection, a timeout or a
+ * rolled-back transaction (deadlock, serialization failure) as RETRY.
  */
 async function run<T>(ctxIn: Ctx, work: (ctx: Ctx, client: Db) => Promise<T>): Promise<StockResult<T>> {
   const ctx = ctxSchema.parse(ctxIn); // ctx comes from code, never a form: a bad one is a bug
@@ -234,8 +231,9 @@ async function run<T>(ctxIn: Ctx, work: (ctx: Ctx, client: Db) => Promise<T>): P
     } catch (e) {
       if (e instanceof StockRefusal) return { ok: false, error: e.error };
       if (attempt === 0 && isPrismaCode(e, "P2002")) continue;
-      if (isPrismaCode(e, "P2034") || isRolledBack(e)) return { ok: false, error: refuse.busy() };
-      if (isPrismaCode(e, "P1017", "P2028")) return { ok: false, error: refuse.retry() };
+      // P2028: the transaction couldn't start or ran out of time; P2024: no free connection.
+      if (isPrismaCode(e, "P2034", "P2028", "P2024") || isRolledBack(e)) return { ok: false, error: refuse.busy() };
+      if (isPrismaCode(e, "P1017")) return { ok: false, error: refuse.retry() };
       throw e;
     }
   }
