@@ -19,6 +19,7 @@ type Item = {
   sku: string;
   hsn: string | null;
   kindId: string;
+  kind: { tracksStock: boolean };
   unit: string;
   taxRate: { toString(): string };
   salePrice: { toString(): string };
@@ -121,16 +122,18 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
                     value: (
                       <>
                         {item.onHand} {item.unit}
-                        <StockMarker item={item} className="ml-2" />
+                        {item.kind.tracksStock && <StockMarker item={item} className="ml-2" />}
                       </>
                     ),
                   },
                   { label: "Reorder level", value: `${item.reorderLevel.toString()} ${item.unit}` },
                 ]}
               />
-              <Link href={`/stock/${item.id}`} className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
-                View stock history →
-              </Link>
+              {item.kind.tracksStock && (
+                <Link href={`/stock/${item.id}`} className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
+                  View stock history →
+                </Link>
+              )}
             </CardContent>
           </Card>
           <RecentActivity

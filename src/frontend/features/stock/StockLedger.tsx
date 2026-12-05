@@ -24,8 +24,10 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
 };
 
 export function StockLedger({ ledger }: { ledger: Ledger }) {
-  const { item, onHand, lines, newerCursor, olderCursor } = ledger;
+  const { item, onHand, lines, newerCursor, olderCursor, can } = ledger;
   const unit = item.unit;
+  // The service would refuse changes to an archived item or one whose type doesn't track stock.
+  const changeable = item.tracksStock && item.isActive;
   const pageHref = (cursor: string, dir: "newer" | "older") =>
     `/stock/${item.id}?${new URLSearchParams(dir === "newer" ? { cursor, dir } : { cursor })}`;
 
@@ -87,14 +89,16 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
         title={item.name}
         caption={`${item.sku} · ${unit}`}
         action={
-          <>
-            <AdjustStockButton item={{ id: item.id, name: item.name, sku: item.sku, unit, onHand }} />
-            {!ledger.hasOpening && (
-              <Button variant="outline" nativeButton={false} render={<Link href={`/stock/opening?${new URLSearchParams({ q: item.sku })}`} />}>
-                Opening stock
-              </Button>
-            )}
-          </>
+          changeable ? (
+            <>
+              <AdjustStockButton item={{ id: item.id, name: item.name, sku: item.sku, unit, onHand }} />
+              {can.opening && !ledger.hasOpening && (
+                <Button variant="outline" nativeButton={false} render={<Link href={`/stock/opening?${new URLSearchParams({ q: item.sku })}`} />}>
+                  Opening stock
+                </Button>
+              )}
+            </>
+          ) : undefined
         }
       />
 
@@ -110,10 +114,13 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
             columns={columns}
             rows={lines}
             getKey={(l) => l.id}
-            menu={(l) =>
-              l.reversible ? (
-                <ReverseLine movementId={l.id} itemName={item.name} label={`Actions for the line of ${formatDayTime(l.createdAt)}`} />
-              ) : null
+            menu={
+              changeable && can.reverse
+                ? (l) =>
+                    l.reversible ? (
+                      <ReverseLine movementId={l.id} itemName={item.name} label={`Actions for the line of ${formatDayTime(l.createdAt)}`} />
+                    ) : null
+                : undefined
             }
             empty={
               <EmptyState icon={History} title="No movements yet." description="Set opening stock or adjust stock to start." />
@@ -144,7 +151,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
               items={[
                 { label: "On hand", value: `${onHand} ${unit}` },
                 { label: "Reorder level", value: `${item.reorderLevel} ${unit}` },
-                { label: "Status", value: <StockMarker item={{ onHand, reorderLevel: item.reorderLevel }} /> },
+                { label: "Status", value: item.tracksStock ? <StockMarker item={{ onHand, reorderLevel: item.reorderLevel }} /> : null },
               ]}
             />
             <Link href={`/items/${item.id}`} className="inline-block text-sm text-primary underline-offset-4 hover:underline">

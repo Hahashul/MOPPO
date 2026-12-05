@@ -24,7 +24,7 @@ type Item = {
   reorderLevel: { toString(): string };
   onHand: string;
   isActive: boolean;
-  kind: { name: string };
+  kind: { name: string; tracksStock: boolean };
   customFields: unknown;
 };
 
@@ -65,7 +65,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
       align: "right",
       cell: (i) => (
         <>
-          <StockMarker item={i} className="mr-2" />
+          {i.kind.tracksStock && <StockMarker item={i} className="mr-2" />}
           {i.onHand}
         </>
       ),
