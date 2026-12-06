@@ -136,10 +136,10 @@ The sidebar groups pages by business flow. This replaces the two flat sections "
 | Buying | group | `ShoppingCart` | Purchases (/purchases) |
 | Selling | group | `ReceiptText` | Sales (/sales, soon), Payments (/payments, soon), Customer groups & pricing (soon) |
 | Reports | link | `BarChart` (as now) | /reports (soon) |
-| Settings | group | `Settings` | Company (/settings/company), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon), Tax (soon) |
+| Settings | group | `Settings` | Company (/settings/company), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon) |
 
 - Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them. Each page has its own icon, and none repeats its group's icon or suggests something else: Purchases `FileInput`, Sales `FileOutput`, Payments `Banknote` (not a truck or a card), Stock `Warehouse`, Production `Factory`, Items `Package`.
-- "Customer groups & pricing" moves out of Settings into Selling, so the /settings index lists only the five Settings pages. Its href is decided when it is built (recommendation: `/customer-groups`).
+- "Customer groups & pricing" moves out of Settings into Selling, so the /settings index lists only the four Settings pages (Company, Custom fields, Item types and units, Team & roles). There is no Tax page: GST registration is set in Company and each item carries its own GST rate. Its href is decided when it is built (recommendation: `/customer-groups`).
 - Group ids (lowercase label: `inventory`, `buying`, `selling`, `settings`) are used for the saved state and, later, for hiding.
 - Data shape in `moppo/nav.ts` (no JSX): one `NAV` array of entries, each either a `NavLink` or `{ id, label, icon, children: NavLink[] }`. `SETTINGS_NAV` stays as the Settings group's `children` for the /settings index. Adding a module later means adding one child; adding a group means adding one entry.
 
@@ -160,11 +160,11 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 │  ⊟ Selling               › │                    │■ ⚙ Settings              › │
 │  ▥ Reports        (muted)  │                    └────────────────────────────┘
 │  ⚙ Settings              ⌄ │
-│   │  Company       (muted) │                    Icon rail, flyout open on Inventory
+│   │  Company               │                    Icon rail, flyout open on Inventory
 │   │  Custom fields         │                    ┌──────┐
 │   │  Item types and units  │                    │  M   │
 │   │  Team & roles  (muted) │                    ├──────┤ ┌──────────────────────┐
-│   │  Tax           (muted) │                    │  ▣   │ │ Inventory            │
+│                            │                    │  ▣   │ │ Inventory            │
 └────────────────────────────┘                    │  ◎   │ ├──────────────────────┤
                                                   │■ ▤  ─┼─│ ■Items               │
                                                   │  ⊡   │ │  Stock   Coming soon │
@@ -226,7 +226,7 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 7. Close Inventory, then go to /items from the address bar: Inventory is open on load with Items marked; there is no visible jump after the page loads.
 8. On /items/<id>/edit, Items is marked active. Close Inventory while on that page: the Inventory heading shows the active bar and `bg-muted`.
 9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is "Dashboard › Items".
-10. "Coming soon" rows (Production, Sales, Payments, Customer groups & pricing, Reports, Team & roles, Tax) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
+10. "Coming soon" rows (Production, Sales, Payments, Customer groups & pricing, Reports, Team & roles) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
 11. Keyboard only: Tab reaches every heading and every visible page in visual order; pages inside a closed group are skipped; Enter and Space toggle a heading and focus stays on it; a screen reader announces the heading as a button, expanded or collapsed.
 12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (Production disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
 13. 375px: the sheet shows the same groups and saved state; tapping a heading keeps the sheet open, tapping Items navigates and closes it.
@@ -519,7 +519,7 @@ A purchase is one supplier bill. It starts as a draft, becomes a numbered bill w
 
 Conventions on these screens: money is `₹` with en-IN grouping and two decimals, `tabular-nums`, right-aligned; dates read "12 Dec 2026"; quantities carry their unit ("120 pcs"). All totals come from the service (its dry run); the screens add nothing up themselves. The breadcrumb labels are "Purchases", "Add bill" for `new`, "Edit" for `edit`, and the bill number (or "Draft") for a bill.
 
-**Status chip.** Where a status shows, it is a `Badge` `variant="outline"` (`text-xs`): "Draft" in `text-foreground`, "Received" in `text-success`, "Cancelled" in `text-muted-foreground`. This is the one place a status is a chip rather than muted text (O3), because it is the column people scan.
+**Status chip.** Where a status shows, it is a `Badge` `variant="outline"` (`text-xs`): "Draft" in `text-foreground`, "Received" in `text-success`, "Cancelled" in `text-muted-foreground`. This is a deliberate exception to O3 (status as muted text): the status is the column people scan on this list.
 
 #### Purchases list (`/purchases`)
 
