@@ -31,7 +31,7 @@ describe("GSTIN", () => {
     expect(gstinProblem(MH, "24")).toBe("This GSTIN is from Maharashtra (27), but the state is Gujarat (24).");
     expect(gstinProblem(MH, "27")).toBeNull();
     expect(gstinProblem(MH, null)).toBeNull();
-    expect(gstinProblem("nope", "27")).toBe("Enter a valid 15-character GSTIN.");
+    expect(gstinProblem("nope", "27")).toBe("This isn't a valid GSTIN. It has 15 characters, like 27ABCDE1234F1Z5.");
   });
   it("lists 37 states and territories", () => {
     expect(Object.keys(GST_STATES)).toHaveLength(37);

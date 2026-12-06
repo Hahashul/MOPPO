@@ -1,9 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { requireSession } from "@/backend/auth/permissions";
+import { callService } from "@/backend/lib/action";
 import type { Ctx } from "@/backend/lib/ctx";
-import { friendlyError } from "@/backend/lib/errors";
 import type {
   AdjustInput,
   LedgerInput,
@@ -24,26 +22,13 @@ import {
 // The service checks every input with Zod and returns { ok, data } or
 // { ok: false, error }; actions pass that through unchanged.
 
-/** ctx comes from the session only: a form can never set source or agentId. */
-async function sessionCtx(): Promise<Ctx> {
-  const s = await requireSession(); // signed out: throws, like every other module
-  return { companyId: s.companyId, userId: s.userId, source: "USER" };
-}
+const STOCK_PAGES = [
+  ["/stock", "layout"], // the list, every ledger and the opening screen
+  ["/items", "layout"], // on hand on the item list and view pages
+] as const;
 
-async function call<T>(work: (ctx: Ctx) => Promise<StockResult<T>>, wrote = false): Promise<StockResult<T>> {
-  const ctx = await sessionCtx();
-  try {
-    const res = await work(ctx);
-    if (wrote && res.ok) {
-      revalidatePath("/stock", "layout"); // the list, every ledger and the opening screen
-      revalidatePath("/items", "layout"); // on hand on the item list and view pages
-    }
-    return res;
-  } catch (e) {
-    // Database detail is logged by friendlyError, never returned.
-    return { ok: false, error: { code: "RETRY", message: friendlyError(e, { scope: "stock" }) } };
-  }
-}
+const call = <T>(work: (ctx: Ctx) => Promise<StockResult<T>>, wrote = false) =>
+  callService("stock", work, wrote ? STOCK_PAGES : undefined);
 
 const isWrite = (input: { dryRun?: boolean } | undefined) => input?.dryRun !== true;
 

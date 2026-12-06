@@ -32,7 +32,7 @@ export const isGstin = (v: string | null | undefined) => stateCodeOf(v) !== null
 
 /** Why this GSTIN is refused for a company in `stateCode`, or null. Pass an already trimmed, uppercased GSTIN. */
 export function gstinProblem(gstin: string, stateCode: string | null): string | null {
-  if (!GSTIN_FORMAT.test(gstin)) return "Enter a valid 15-character GSTIN.";
+  if (!GSTIN_FORMAT.test(gstin)) return "This isn't a valid GSTIN. It has 15 characters, like 27ABCDE1234F1Z5.";
   const code = stateCodeOf(gstin);
   if (!code) return "This GSTIN starts with a state code that doesn't exist.";
   if (stateCode && stateCode !== code) {

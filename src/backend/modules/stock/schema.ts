@@ -363,9 +363,4 @@ export function runningBalances(top: Decimal, quantities: Decimal[]): Decimal[] 
   return out;
 }
 
-/** Turns the first Zod issue into an INVALID_INPUT error with its field path. */
-export function invalidFrom(issues: readonly { message: string; path: readonly PropertyKey[] }[]): StockError {
-  const [first] = issues;
-  const field = first.path.length ? first.path.map(String).join(".") : undefined;
-  return refuse.invalid(first.message, field);
-}
+export { invalidFrom } from "@/backend/lib/result";
