@@ -1,0 +1,38 @@
+import type { Role } from "@prisma/client";
+import type { db } from "@/backend/database/db";
+import type { Ctx } from "./ctx";
+import { Refusal } from "./result";
+
+// Who may do what, until T12's roles matrix. null: any member. A text: owner or
+// admin only, and that text is the refusal. Checked in the service, not only in
+// actions, so the Moppo agent acting for a person gets exactly that person's rights (Q8).
+const RULES = {
+  "stock.read": null,
+  "stock.adjust": null,
+  "stock.opening": "Only an owner or admin can enter opening stock.",
+  "stock.reverse": "Only an owner or admin can reverse stock lines.",
+  "company.read": null,
+  "company.update": "Only an owner or admin can change the company details.",
+  "purchase.read": null,
+  "purchase.save": null,
+  "purchase.receive": null,
+  "purchase.discard": null,
+  "purchase.copy": null,
+  "purchase.cancel": "Only an owner or admin can cancel a received bill.",
+} as const satisfies Record<string, string | null>;
+
+export type Action = keyof typeof RULES;
+
+export const isManager = (role: Role) => role === "OWNER" || role === "ADMIN";
+
+/** Reads the person's membership in ctx.companyId and refuses (FORBIDDEN) what their role can't do. */
+export async function authorize(client: Pick<ReturnType<typeof db>, "membership">, ctx: Ctx, action: Action): Promise<Role> {
+  const member = await client.membership.findFirst({
+    where: { userId: ctx.userId, user: { isActive: true } },
+    select: { role: true },
+  });
+  if (!member) throw new Refusal({ code: "FORBIDDEN", message: "You are not a member of this company." });
+  const denied = RULES[action];
+  if (denied && !isManager(member.role)) throw new Refusal({ code: "FORBIDDEN", message: denied });
+  return member.role;
+}

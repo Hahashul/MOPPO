@@ -1,26 +1,13 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
+import { Refusal, type ServiceResult } from "@/backend/lib/result";
 
 // The stock module's contract: every input and output, the error codes and the
 // idempotency keys. Screens and the future Moppo agent use exactly these shapes.
 
 const Decimal = Prisma.Decimal;
 type Decimal = Prisma.Decimal;
-
-// ---------- Who is acting ----------
-
-const idText = z.string().trim().min(1).max(40);
-
-/**
- * userId is always the person. An agent acts for a named user with that user's
- * permissions, never on its own (owner, Q8), so AGENT needs both.
- */
-export const ctxSchema = z.discriminatedUnion("source", [
-  z.object({ companyId: idText, userId: idText, source: z.literal("USER") }),
-  z.object({ companyId: idText, userId: idText, source: z.literal("AGENT"), agentId: idText }),
-]);
-export type Ctx = z.infer<typeof ctxSchema>;
 
 // ---------- Errors ----------
 
@@ -47,14 +34,10 @@ export const stockErrorSchema = z.object({
   details: z.record(z.string(), z.string()).optional(),
 });
 export type StockError = z.infer<typeof stockErrorSchema>;
-export type StockResult<T> = { ok: true; data: T } | { ok: false; error: StockError };
+export type StockResult<T> = ServiceResult<T, StockError>;
 
 /** Thrown inside a stock transaction to roll it back; the service returns its error. */
-export class StockRefusal extends Error {
-  constructor(readonly error: StockError) {
-    super(error.message);
-  }
-}
+export class StockRefusal extends Refusal<StockError> {}
 
 const qty = (d: Decimal) => d.toString();
 

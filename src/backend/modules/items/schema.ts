@@ -19,7 +19,7 @@ export type ItemResult = { ok: true; id: string } | { errors: string[] };
 export const itemSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120, "Name is too long"),
   sku: z.string().trim().min(1, "Enter a SKU").max(40, "SKU is too long"),
-  // A hint only, not checked (owner decision, OPEN-22).
+  // A hint only, not checked (owner decision).
   hsn: z.string().trim().max(20, "HSN can be at most 20 characters").default(""),
   kindId: z.string().trim().min(1, "Choose an item type"),
   unitId: z.string().trim().min(1, "Choose a unit"),

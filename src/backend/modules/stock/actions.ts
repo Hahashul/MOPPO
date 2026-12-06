@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/backend/auth/permissions";
+import type { Ctx } from "@/backend/lib/ctx";
 import { friendlyError } from "@/backend/lib/errors";
 import type {
   AdjustInput,
-  Ctx,
   LedgerInput,
   ListStockInput,
   OpeningInput,

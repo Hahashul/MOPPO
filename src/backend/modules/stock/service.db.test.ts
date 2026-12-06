@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/backend/database/db";
 import { renameUnit } from "@/backend/modules/item-setup/service";
 import { getItem, listItems } from "@/backend/modules/items/service";
-import type { Ctx } from "./schema";
+import type { Ctx } from "@/backend/lib/ctx";
 import {
   checkBalances,
   getItemLedger,

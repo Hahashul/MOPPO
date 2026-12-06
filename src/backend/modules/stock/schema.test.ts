@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+import { ctxSchema } from "@/backend/lib/ctx";
 import {
   adjustInput,
-  ctxSchema,
   decodeCursor,
   encodeCursor,
   entryOf,

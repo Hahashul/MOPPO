@@ -2,9 +2,11 @@ import { Prisma, type MovementType, type Role } from "@prisma/client";
 import { z } from "zod";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
+import { isManager, type Action } from "@/backend/lib/authorize";
+import type { Ctx } from "@/backend/lib/ctx";
+import { runService } from "@/backend/lib/service-run";
 import {
   adjustInput,
-  ctxSchema,
   decodeCursor,
   encodeCursor,
   entryOf,
@@ -22,7 +24,6 @@ import {
   signed,
   STOCK_PAGE_SIZE,
   StockRefusal,
-  type Ctx,
   type Ledger,
   type LinePreview,
   type OnHand,
@@ -64,15 +65,6 @@ type PostOptions = {
 };
 
 const text = (d: Decimal) => d.toString();
-const isPrismaCode = (e: unknown, ...codes: string[]) =>
-  e instanceof Prisma.PrismaClientKnownRequestError && codes.includes(e.code);
-// Postgres rolled the transaction back (deadlock 40P01, serialization failure 40001):
-// raw queries report it as P2010 with the code in meta, model queries in the message.
-const PG_ROLLED_BACK = /\b(40P01|40001)\b/;
-const isRolledBack = (e: unknown) =>
-  (isPrismaCode(e, "P2010") && PG_ROLLED_BACK.test(String((e as Prisma.PrismaClientKnownRequestError).meta?.code))) ||
-  (e instanceof Prisma.PrismaClientUnknownRequestError && PG_ROLLED_BACK.test(e.message));
-
 /** The store stock is held in. V1 has one per company (owner, Q3). */
 export async function getDefaultWarehouse(tx: StockTx) {
   return tx.warehouse.findFirst({
@@ -80,6 +72,24 @@ export async function getDefaultWarehouse(tx: StockTx) {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true },
   });
+}
+
+/**
+ * Locks these items' units FOR SHARE (id order), then the items FOR UPDATE (id
+ * order): the order every stock write follows, so bills and openings with the
+ * same items in any order can't deadlock. Call it first in a multi-item
+ * transaction; postMovement's own locks then find them already held. Ids that
+ * aren't this company's items are skipped (postMovement refuses them).
+ */
+export async function lockItems(tx: StockTx, companyId: string, itemIds: string[]) {
+  const ids = [...new Set(itemIds)];
+  const units = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Unit" WHERE "companyId" = ${companyId}
+      AND id IN (SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${companyId})
+    ORDER BY id FOR SHARE`;
+  const locked = await tx.$queryRaw<{ unitId: string }[]>`
+    SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${companyId} ORDER BY id FOR UPDATE`;
+  if (locked.some((i) => !units.some((u) => u.id === i.unitId))) throw new StockRefusal(refuse.busy()); // unit changed while we waited
 }
 
 /**
@@ -219,55 +229,11 @@ function previewOf(m: {
   };
 }
 
-// Stock roles until T12 (owner, 5 Dec): any member reads and adjusts; opening stock
-// and reversals need an owner or admin. Checked here, not only in actions, so the
-// Moppo agent acting for a person gets exactly that person's rights (Q8).
-// The seed of a shared authorize(ctx, action) for T12's roles matrix.
-type StockAction = "read" | "adjust" | "opening" | "reverse";
-const MANAGERS: Role[] = ["OWNER", "ADMIN"];
-const DENIED = {
-  opening: "Only an owner or admin can enter opening stock.",
-  reverse: "Only an owner or admin can reverse stock lines.",
-};
+/** What this role may do on the stock screens. */
+const canOf = (role: Role): StockCan => ({ opening: isManager(role), reverse: isManager(role) });
 
-async function authorize(client: StockTx, ctx: Ctx, action: StockAction): Promise<StockCan> {
-  const member = await client.membership.findFirst({
-    where: { userId: ctx.userId, user: { isActive: true } },
-    select: { role: true },
-  });
-  if (!member) throw new StockRefusal(refuse.forbidden("You are not a member of this company."));
-  const manager = MANAGERS.includes(member.role);
-  if ((action === "opening" || action === "reverse") && !manager) throw new StockRefusal(refuse.forbidden(DENIED[action]));
-  return { opening: manager, reverse: manager };
-}
-
-/**
- * Runs one stock operation: checks ctx and the person's role, turns a refusal into an error result,
- * runs once more after a unique-key race (the second run finds the line the
- * other request made), and reports a dropped connection, a timeout or a
- * rolled-back transaction (deadlock, serialization failure) as RETRY.
- */
-async function run<T>(
-  ctxIn: Ctx,
-  action: StockAction,
-  work: (ctx: Ctx, client: Db, can: StockCan) => Promise<T>
-): Promise<StockResult<T>> {
-  const ctx = ctxSchema.parse(ctxIn); // ctx comes from code, never a form: a bad one is a bug
-  const client = db(ctx.companyId);
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const can = await authorize(client, ctx, action);
-      return { ok: true, data: await work(ctx, client, can) };
-    } catch (e) {
-      if (e instanceof StockRefusal) return { ok: false, error: e.error };
-      if (attempt === 0 && isPrismaCode(e, "P2002")) continue;
-      // P2028: the transaction couldn't start or ran out of time; P2024: no free connection.
-      if (isPrismaCode(e, "P2034", "P2028", "P2024") || isRolledBack(e)) return { ok: false, error: refuse.busy() };
-      if (isPrismaCode(e, "P1017")) return { ok: false, error: refuse.retry() };
-      throw e;
-    }
-  }
-}
+const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Role) => Promise<T>) =>
+  runService<T, StockError>(ctx, action, { busy: refuse.busy(), retry: refuse.retry() }, work);
 
 // ---------- Writes ----------
 
@@ -276,7 +242,7 @@ export async function postAdjustment(ctx: Ctx, input: unknown): Promise<StockRes
   const p = adjustInput.safeParse(input);
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
   const a = p.data;
-  return run(ctx, "adjust", (ctx, client) => {
+  return run(ctx, "stock.adjust", (ctx, client) => {
     const line: MovementLine = {
       itemId: a.itemId,
       quantity: signed(a.direction, a.quantity),
@@ -310,16 +276,7 @@ export async function postOpeningStock(ctx: Ctx, input: unknown): Promise<StockR
   const ids = rows.map((r) => r.itemId);
 
   const write = async (tx: StockTx, ctx: Ctx) => {
-    if (!dryRun) {
-      // Units then items, each in id order, as postMovement does, so saves can't deadlock.
-      const units = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Unit" WHERE "companyId" = ${ctx.companyId}
-          AND id IN (SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${ctx.companyId})
-        ORDER BY id FOR SHARE`;
-      const locked = await tx.$queryRaw<{ unitId: string }[]>`
-        SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${ctx.companyId} ORDER BY id FOR UPDATE`;
-      if (locked.some((i) => !units.some((u) => u.id === i.unitId))) throw new StockRefusal(refuse.busy()); // unit changed while we waited
-    }
+    if (!dryRun) await lockItems(tx, ctx.companyId, ids);
     const costs = new Map(
       (await tx.item.findMany({ where: { id: { in: ids } }, select: { id: true, costPrice: true } })).map((i) => [i.id, i.costPrice])
     );
@@ -355,7 +312,7 @@ export async function postOpeningStock(ctx: Ctx, input: unknown): Promise<StockR
     return { rows: out };
   };
 
-  return run(ctx, "opening", (ctx, client) => (dryRun ? write(client, ctx) : client.$transaction((tx) => write(tx, ctx))));
+  return run(ctx, "stock.opening", (ctx, client) => (dryRun ? write(client, ctx) : client.$transaction((tx) => write(tx, ctx))));
 }
 
 const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -366,7 +323,7 @@ export async function reverseMovement(ctx: Ctx, input: unknown): Promise<StockRe
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
   const { movementId, dryRun } = p.data;
 
-  return run(ctx, "reverse", async (ctx, client) => {
+  return run(ctx, "stock.reverse", async (ctx, client) => {
     const original = await client.stockMovement.findFirst({ where: { id: movementId } });
     if (!original) throw new StockRefusal(refuse.lineNotFound());
     if (!REVERSIBLE_REFS.includes(original.refType ?? "")) throw new StockRefusal(refuse.notReversible());
@@ -400,7 +357,7 @@ const onHandInput = z.array(z.string().trim().min(1).max(40)).max(1000);
 export async function getOnHand(ctx: Ctx, itemIds: unknown): Promise<StockResult<OnHand>> {
   const p = onHandInput.safeParse(itemIds);
   if (!p.success) return { ok: false, error: refuse.invalid("Pass a list of item ids.", "itemIds") };
-  return run(ctx, "read", async (_ctx, client) => {
+  return run(ctx, "stock.read", async (_ctx, client) => {
     const sums = await client.stockBalance.groupBy({
       by: ["itemId"],
       where: { itemId: { in: p.data } },
@@ -414,8 +371,9 @@ export async function getOnHand(ctx: Ctx, itemIds: unknown): Promise<StockResult
 /** Items whose type tracks stock, with on hand from StockBalance; 25 per page. */
 export async function listStock(ctx: Ctx, input: unknown): Promise<StockResult<StockList>> {
   const f = listStockInput.parse(input ?? {}); // lenient: bad values fall back to defaults
-  return run(ctx, "read", async (ctx, client, can) => {
+  return run(ctx, "stock.read", async (ctx, client, role) => {
     const co = ctx.companyId;
+    const can = canOf(role);
     const warehouse = await getDefaultWarehouse(client);
     const onHand = Prisma.sql`COALESCE(b.quantity, 0)`;
     const conditions = [Prisma.sql`i."companyId" = ${co}`, Prisma.sql`k."tracksStock"`];
@@ -496,7 +454,8 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
   const { itemId, cursor, direction, limit } = p.data;
 
-  return run(ctx, "read", async (_ctx, client, can) => {
+  return run(ctx, "stock.read", async (_ctx, client, role) => {
+    const can = canOf(role);
     const item = await client.item.findFirst({
       where: { id: itemId },
       select: {
