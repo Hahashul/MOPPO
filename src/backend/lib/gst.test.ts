@@ -1,17 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import {
-  chargesGst,
-  claimsInputTax,
-  costBase,
-  GST_STATES,
-  gstinProblem,
-  isGstin,
-  lineAmounts,
-  lineTax,
-  stateCodeOf,
-  supplyTypeFor,
-} from "./gst";
+import { chargesGst, claimsInputTax, costBase, lineAmounts, lineTax, supplyTypeFor } from "./gst";
+import { GST_STATES, gstinProblem, isGstin, stateCodeOf } from "./gstin";
 
 const D = (v: string) => new Prisma.Decimal(v);
 const MH = "27AAAAA0000A1Z5"; // made-up, valid format, Maharashtra

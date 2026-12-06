@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GST_STATES, gstinProblem } from "@/backend/lib/gst";
+import { GST_STATES, gstinProblem } from "@/backend/lib/gstin";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 
 // The company module's contract (T07 plan section 2): the business profile that

@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { isManager } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { GST_STATES } from "@/backend/lib/gst";
+import { GST_STATES } from "@/backend/lib/gstin";
 import { runService } from "@/backend/lib/service-run";
 import {
   CompanyRefusal,
