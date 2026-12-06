@@ -37,6 +37,25 @@ enum MovementSource {
   AGENT
 }
 
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  CANCELLED
+}
+
+// Same state: CGST + SGST. Other state: IGST.
+enum SupplyType {
+  INTRA
+  INTER
+}
+
+// Regular claims input tax credit; Composition and Unregistered don't (T07 plan, section 5).
+enum GstRegistration {
+  REGULAR
+  COMPOSITION
+  UNREGISTERED
+}
+
 enum CustomFieldEntity {
   CONTACT
   ITEM
@@ -51,24 +70,35 @@ enum CustomFieldType {
 }
 
 model Company {
-  id           String                  @id @default(cuid())
-  name         String
-  template     String                  @default("custom") // lights | grocery | medical | custom
-  currency     String                  @default("INR")
-  country      String                  @default("IN")
-  taxId        String? // GSTIN etc.
-  settings     Json                    @default("{}")
-  createdAt    DateTime                @default(now())
-  members      Membership[]
-  contacts     Contact[]
-  items        Item[]
-  itemKinds    ItemKind[]
-  units        Unit[]
-  warehouses   Warehouse[]
-  movements    StockMovement[]
-  balances     StockBalance[]
-  audits       AuditLog[]
-  customFields CustomFieldDefinition[]
+  id              String                  @id @default(cuid())
+  name            String
+  template        String                  @default("custom") // lights | grocery | medical | custom
+  currency        String                  @default("INR")
+  country         String                  @default("IN")
+  taxId           String? // GSTIN
+  gstRegistration GstRegistration? // empty until the company chooses (Settings > Company)
+  stateCode       String?
+  addressLine     String?
+  city            String?
+  pincode         String?
+  phone           String?
+  email           String?
+  settings        Json                    @default("{}")
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @default(now()) @updatedAt
+  members         Membership[]
+  contacts        Contact[]
+  items           Item[]
+  itemKinds       ItemKind[]
+  units           Unit[]
+  warehouses      Warehouse[]
+  movements       StockMovement[]
+  balances        StockBalance[]
+  audits          AuditLog[]
+  customFields    CustomFieldDefinition[]
+  purchases       Purchase[]
+  purchaseLines   PurchaseLine[]
+  numberSequences NumberSequence[]
 }
 
 model User {
@@ -176,6 +206,8 @@ model Contact {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
+  purchases Purchase[]
+
   @@unique([companyId, code])
   @@index([companyId, type])
 }
@@ -204,6 +236,7 @@ model Item {
   updatedAt    DateTime        @updatedAt
   movements    StockMovement[]
   balances     StockBalance[]
+  purchaseLines PurchaseLine[]
 
   @@unique([companyId, sku])
   @@index([companyId, kindId])
@@ -284,4 +317,94 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([companyId, createdAt])
+}
+
+// A supplier bill (T07). Lines change only while it is a DRAFT; a RECEIVED bill is
+// never edited, only cancelled. The number is given on receive. CHECKs are in the
+// migration by hand (Prisma doesn't manage them).
+model Purchase {
+  id                     String          @id @default(cuid())
+  companyId              String
+  company                Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status                 PurchaseStatus  @default(DRAFT)
+  number                 String? // PUR/2026-27/0001, set on receive
+  supplierId             String
+  supplier               Contact         @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplierName           String // snapshots, frozen on receive
+  supplierGstin          String?
+  supplierStateCode      String?
+  companyGstin           String?
+  companyStateCode       String?
+  companyGstRegistration GstRegistration?
+  billNo                 String // the supplier's own number
+  billDate               DateTime        @db.Date
+  dueDate                DateTime?       @db.Date
+  supplyType             SupplyType      @default(INTRA)
+  subtotal               Decimal         @default(0) @db.Decimal(14, 2)
+  cgst                   Decimal         @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal         @default(0) @db.Decimal(14, 2)
+  igst                   Decimal         @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal         @default(0) @db.Decimal(14, 2)
+  total                  Decimal         @default(0) @db.Decimal(14, 2)
+  note                   String?
+  receivedAt             DateTime?
+  receivedById           String?
+  cancelledAt            DateTime?
+  cancelledById          String?
+  cancelReason           String?
+  requestKey             String // PURCHASE_NEW:<requestId>
+  version                Int             @default(1)
+  createdById            String
+  source                 MovementSource  @default(USER)
+  agentId                String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  lines                  PurchaseLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, billDate, id])
+  @@index([companyId, supplierId, billDate])
+  @@index([companyId, status, billDate])
+}
+
+model PurchaseLine {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  purchaseId      String
+  purchase        Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  itemId          String
+  item            Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName        String // snapshots
+  hsn             String?
+  unitName        String
+  quantity        Decimal  @db.Decimal(14, 3)
+  rate            Decimal  @db.Decimal(14, 2)
+  discountPercent Decimal  @default(0) @db.Decimal(5, 2)
+  taxableAmount   Decimal  @db.Decimal(14, 2)
+  taxRate         Decimal  @db.Decimal(5, 2)
+  cgst            Decimal  @default(0) @db.Decimal(14, 2)
+  sgst            Decimal  @default(0) @db.Decimal(14, 2)
+  igst            Decimal  @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+
+  @@unique([purchaseId, lineNo])
+  @@index([companyId, itemId])
+}
+
+// Next document number per company, type and financial year; shared with T09 invoices.
+model NumberSequence {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  docType   String
+  period    String // financial year, e.g. 2026-27
+  next      Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, docType, period])
 }
