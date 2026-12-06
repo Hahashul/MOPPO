@@ -6,7 +6,7 @@ The design system and screen specs for the Moppo frontend: tokens, shell, shared
 
 1. [Overhaul spec](#overhaul-spec) — the current rules for tokens, shell, lists, filters, view and edit pages, dialogs, empty states, auth pages and the sidebar (O1–O12). Where any later section disagrees, the overhaul spec wins.
 2. [Design system](#design-system) — code layout, motion and interaction, control sizes, form conventions, password field, toasts, shared components.
-3. [Screen specs](#screen-specs) — login and signup, sign out, contacts, custom fields, item types and units, company, items, and screens planned for later.
+3. [Screen specs](#screen-specs) — login and signup, sign out, contacts, custom fields, item types and units, company, items, purchases, and screens planned for later.
 4. [Stack and rules](#stack-and-rules)
 
 ## Overhaul spec
@@ -132,13 +132,13 @@ The sidebar groups pages by business flow. This replaces the two flat sections "
 |---|---|---|---|
 | Dashboard | link | `LayoutDashboard` | /dashboard |
 | Contacts | link | `Users` | /contacts |
-| Inventory | group | `Package` | Items (/items), Stock (/stock, soon), Production (/production, soon) |
-| Buying | group | `ShoppingCart` | Purchases (/purchases, soon) |
+| Inventory | group | `Package` | Items (/items), Stock (/stock), Production (/production, soon) |
+| Buying | group | `ShoppingCart` | Purchases (/purchases) |
 | Selling | group | `ReceiptText` | Sales (/sales, soon), Payments (/payments, soon), Customer groups & pricing (soon) |
 | Reports | link | `BarChart` (as now) | /reports (soon) |
 | Settings | group | `Settings` | Company (/settings/company), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon), Tax (soon) |
 
-- Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them.
+- Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them. Each page has its own icon, and none repeats its group's icon or suggests something else: Purchases `FileInput`, Sales `FileOutput`, Payments `Banknote` (not a truck or a card), Stock `Warehouse`, Production `Factory`, Items `Package`.
 - "Customer groups & pricing" moves out of Settings into Selling, so the /settings index lists only the five Settings pages. Its href is decided when it is built (recommendation: `/customer-groups`).
 - Group ids (lowercase label: `inventory`, `buying`, `selling`, `settings`) are used for the saved state and, later, for hiding.
 - Data shape in `moppo/nav.ts` (no JSX): one `NAV` array of entries, each either a `NavLink` or `{ id, label, icon, children: NavLink[] }`. `SETTINGS_NAV` stays as the Settings group's `children` for the /settings index. Adding a module later means adding one child; adding a group means adding one entry.
@@ -226,9 +226,9 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 7. Close Inventory, then go to /items from the address bar: Inventory is open on load with Items marked; there is no visible jump after the page loads.
 8. On /items/<id>/edit, Items is marked active. Close Inventory while on that page: the Inventory heading shows the active bar and `bg-muted`.
 9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is "Dashboard › Items".
-10. "Coming soon" rows (Stock, Production, Purchases, Sales, Payments, Customer groups & pricing, Reports, Company, Team & roles, Tax) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
+10. "Coming soon" rows (Production, Sales, Payments, Customer groups & pricing, Reports, Team & roles, Tax) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
 11. Keyboard only: Tab reaches every heading and every visible page in visual order; pages inside a closed group are skipped; Enter and Space toggle a heading and focus stays on it; a screen reader announces the heading as a button, expanded or collapsed.
-12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (the last two disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
+12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (Production disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
 13. 375px: the sheet shows the same groups and saved state; tapping a heading keeps the sheet open, tapping Items navigates and closes it.
 14. With `prefers-reduced-motion: reduce`, groups and the chevron change instantly.
 15. `npx tsc --noEmit` and `npx eslint src` exit 0; no horizontal scroll in the sidebar at 256px ("Customer groups & pricing" fits on one line).
@@ -512,6 +512,81 @@ Pages: `/items` (list), `/items/new`, `/items/[id]` (view, O5), `/items/[id]/edi
 - Toasts: "Item added.", "Item saved.", "Item archived.", "Item restored."; after saving, go to `/items`.
 - A STAFF user opening an item sees the view page without the archive and delete actions.
 - Focus order: Name → Type → SKU → Unit → HSN → GST rate → Selling price → Cost price → Reorder level → custom fields → Cancel → Save. On hand is read-only and skipped.
+
+### Purchases
+
+A purchase is one supplier bill. It starts as a draft, becomes a numbered bill when it is received (stock goes in and item cost prices update), and can be cancelled afterwards by an owner or admin. Nothing is deleted. Pages: `/purchases` (list), `/purchases/new`, `/purchases/[id]` (view), `/purchases/[id]/edit` (drafts only). Feature components in `features/purchases/`. Any signed-in role can enter, edit and receive bills; cancelling a received bill is OWNER and ADMIN only.
+
+Conventions on these screens: money is `₹` with en-IN grouping and two decimals, `tabular-nums`, right-aligned; dates read "12 Dec 2026"; quantities carry their unit ("120 pcs"). All totals come from the service (its dry run); the screens add nothing up themselves. The breadcrumb labels are "Purchases", "Add bill" for `new`, "Edit" for `edit`, and the bill number (or "Draft") for a bill.
+
+**Status chip.** Where a status shows, it is a `Badge` `variant="outline"` (`text-xs`): "Draft" in `text-foreground`, "Received" in `text-success`, "Cancelled" in `text-muted-foreground`. This is the one place a status is a chip rather than muted text (O3), because it is the column people scan.
+
+#### Purchases list (`/purchases`)
+
+`RecordTable` (O3) with the toolbar (O4).
+- Header: title "Purchases"; description "Bills from your suppliers."; primary "Add bill" (`Plus` icon).
+- Toolbar, in order: search `Input` (placeholder "Search number, bill no. or supplier"); supplier `Combobox` `w-52` ("All suppliers", suppliers only); status `Tabs` "All · Draft · Received · Cancelled" (default "All"); date range as two `Input type="date"` `w-36` labelled "From" and "To" (they filter the bill date); sort `Select` `w-36` "Newest" (default, by bill date), "Oldest", "Highest total". Right end: count ("12 bills"), "Clear filters" when any filter is set. Filters live in the URL (`q`, `status`, `supplier`, `from`, `to`, `sort`, `page`); 25 rows a page.
+- Columns: Supplier (the supplier's name; under it, "Bill 4471" in `text-xs text-muted-foreground`), Number (`PUR/2026-27/0001`, or "—" for a draft), Bill date, Due date ("—" if none), Total (right), Status (chip). On mobile the Number, Due date and Bill date columns hide; Supplier stays sticky, Total and Status stay.
+- A row opens the bill; a draft opens its edit form. Row ⋯ menu: Draft → "Edit", "Discard draft"; Received → "Copy to new draft", "Cancel bill" (OWNER and ADMIN only); Cancelled → "Copy to new draft".
+- Loading: 5 `Skeleton` rows (O8). Error: the shell's error screen.
+- Empty (no bills at all): title "No bills yet", line "Enter a supplier's bill to put its stock on hand and set item costs.", button "Add bill". Filtered empty: "No bills match these filters." and "Clear filters".
+
+#### Draft form (`/purchases/new`, `/purchases/[id]/edit`)
+
+Layout O6: cards on the left, a sticky "Totals" card on the right (below `lg` it sits under the lines, above the footer). Title "Add bill", or "Edit draft" with the supplier and bill no. as the description. Header action on an existing draft: "Discard draft" (`outline`). A bill that is no longer a draft redirects to its view page.
+
+**Card "Supplier and bill".**
+- "Supplier" (`Combobox`, required; active contacts of type Supplier or Customer & supplier). Once chosen, a caption shows "GSTIN 27ABCDE1234F1Z5 · Maharashtra", or "No GSTIN on file". With no suppliers at all the list says "No suppliers yet." with an "Add a supplier" link that opens `/contacts/new` in a new tab, so the draft is not lost.
+- "Bill no." (required, up to 40 characters; caption "The supplier's own number, as printed."), "Bill date" (required; today by default), "Due date" (Optional).
+- "Supply type" (`Select`: "Same state (CGST + SGST)", "Other state (IGST)"). When the supplier has a GSTIN it is set from the two GSTINs, shown disabled with the caption "Set from the GSTINs: supplier in Maharashtra, you in Gujarat." When the supplier has none, you choose (default "Same state") and the caption reads "This supplier has no GSTIN, so choose it yourself. An unregistered supplier usually charges no GST: set GST % to 0 on each line." Before a supplier is chosen it is disabled with "Choose a supplier first."
+- "Note" (`Textarea`, Optional, up to 500 characters).
+
+**Card "Items" (line editor).** Up to 100 lines; a new bill starts with one empty line. A shadcn `Table` from `md` up, one stacked block per line below `md` (item on its own row, then Qty, Rate, Discount % and GST % two by two, then Amount).
+- Columns: "#" (muted), "Item" (`Combobox`: name with the SKU muted; only active items whose type can be bought), "Qty" (number; the unit shows muted after the value, "pcs"), "Rate" (`₹`, per unit before GST), "Discount %" (default 0), "GST %" (fills from the item and can be changed), "Amount" (read-only, from the service, "—" until it is calculated), and a `Trash2` `ghost` `icon-sm` button "Remove line".
+- An item whose type doesn't keep stock shows "Service — no stock change" under its name. A unit that takes whole numbers only steps by 1.
+- "Add line" (`outline` `sm`, `Plus`) sits under the table and focuses the new line's Item. At 100 lines it is disabled and the caption reads "A bill can have up to 100 lines." Completely blank lines are ignored on save; receiving with no line gives "Add at least one item."
+- Line errors show under the cell and mark the row `aria-invalid`: "Enter a quantity above 0.", "Enter a rate.", "Discount is 0 to 100.", "GST is 0 to 100.", "Pieces can't be fractions. Enter a whole number." (the unit's name is used), "This item's type can't be bought. Change it in Item types and units.", "This item is archived."
+
+**Right card "Totals".** Rows: "Subtotal"; for a same-state bill "CGST" and "SGST", for another state "IGST"; "Round-off" (only when not zero, signed); "Total" (`text-base`, 600). Under a divider, one line by the company's registration: Regular → "Input tax credit ₹X"; Composition or Not registered → "GST paid ₹X, added to cost". Under it, a hint: Composition → "Composition business: GST can't be claimed back."; Not registered → "Not GST-registered: GST can't be claimed back."; Regular has none.
+- "Total on the bill" (`Input`, Optional): the total printed on the supplier's bill. Caption "Moppo records a difference of up to ₹1 as round-off." If the difference is more than ₹1 the error is "Moppo works out ₹1,182.00 but the bill says ₹1,183.50. That's more than ₹1 apart. Check quantities, rates and GST %." (both figures come from the service).
+- Totals recalculate 400 ms after the last change. While they do, the figures dim to 50% and a spinner sits beside the title (as in O4). With no valid line yet: "—" and "Totals appear once a line has an item, quantity and rate." If the calculation fails: "Couldn't work out the totals." with a "Try again" `ghost` button.
+- If the company's GST details are incomplete, an `Alert` tops this card with the wording from "Company" (admins get the link, STAFF the "ask" version) and "Receive" is disabled. "Save draft" still works.
+
+**Footer** (O6): "Cancel" (`ghost`), "Save draft" (`outline`), "Receive" (`default`). Cancel with unsaved changes asks "Leave without saving?" ("Your changes to this bill will be lost." / "Keep editing", `outline`, initial focus / "Leave", `destructive`).
+- Save draft: toast "Draft saved."; you stay on the draft (a new bill moves to its `/edit` address). Pending: "Saving…".
+- Receive: saves any changes, then opens the receive dialog (below).
+- Supplier errors: "Choose an active supplier." Duplicate: "You already entered bill 4471 from this supplier." under "Bill no."
+- Someone saved first (`STALE`): the same pattern as Company: the form keeps your edits and an `Alert` "This draft changed" / "Someone else saved changes to this bill while you were editing. Reload to see them. Your edits here will be lost." with "Reload draft"; Save and Receive stay disabled until then. If the bill was received or cancelled meanwhile: "This bill is no longer a draft." with "Open bill".
+- Busy or no connection: toast "Couldn't save. Check your connection and try again."
+- Discard draft: `ConfirmDialog` "Discard this draft?" / "It stays in the list as Cancelled. It never got a number and changed no stock." / "Keep draft" (`outline`, initial focus), "Discard draft" (`destructive`); toast "Draft discarded." and back to the list.
+- Loading: the header and three `Skeleton` cards. Mobile 375: one column, footer buttons side by side, no sticky bar.
+
+**Receive dialog** (from the form and from the view page; `max-w-[640px]`). Title "Receive bill from {supplier}?". Body (muted): "This puts the stock below on hand and sets each item's cost price. You can cancel the bill later." A table (scrolls past about 8 rows) from the service's dry run: "Item", "On hand" (before → after, "No stock change" for a service), "Cost price" (old → new, `₹`). Buttons: "Cancel" (`outline`, initial focus), "Receive bill" (`default`). While the preview loads: `Skeleton` rows and "Receive bill" disabled. A refusal shows as `text-destructive` (`role="alert"`) above the buttons, naming the line ("Line 3: Pieces can't be fractions. Enter a whole number.") and the dialog stays open; the company-details refusal uses the wording from "Company". Success: toast "Bill PUR/2026-27/0001 received." and the view page.
+
+#### Bill view (`/purchases/[id]`)
+
+Layout O5. Header: the bill number as the title (a never-received draft that was discarded: "Discarded draft"), the status chip beside it, description "{Supplier} · Bill {bill no.}". Actions: Received → "Copy to new draft" (`outline`) and "Cancel bill" (`outline`; OWNER and ADMIN only; STAFF do not see it). Cancelled → "Copy to new draft". A cancelled bill shows an `Alert`: "Cancelled on 12 Dec 2026 by {name}. Reason: {reason}. Its stock was taken back out." and a discarded draft "Discarded on 12 Dec 2026 by {name}. It never got a number and changed no stock."
+- **Left, card "Bill"** (`dl`, O5): Supplier (links to the contact), Supplier GSTIN, Bill no., Bill date, Due date, Supply type ("Same state — CGST + SGST" or "Other state — IGST"), Note. Empty values "—".
+- **Left, card "Items"**: a read-only table: "#", "Item" (name, HSN muted under it), "Qty", "Rate", "Discount %", "Taxable", "GST %", "Amount". On mobile the table scrolls sideways with the first column sticky (O3).
+- **Right, card "Totals"**: the same rows and registration line as the form, using the registration the bill was filed under (an old bill keeps it when the company's setting changes).
+- **Right, card "Stock"**: one line per stock movement the bill made, "+120 pcs · LED bulb 12W" with the unit cost beside it and a link to that item's ledger; after a cancel, the matching "−120 pcs" lines appear too. A bill with service lines adds "Service lines don't change stock." A draft or discarded bill shows "No stock changes yet." / "No stock changes."
+- **Right, card "History"**: the status events as in "Recent activity" (O5): "Draft created", "Received as PUR/2026-27/0001", "Cancelled: {reason}", each with the caption "{user} · relative time" (the exact time on hover).
+- **Copy to new draft:** creates a draft with the same supplier, bill no., dates, lines and note, opens it, and shows the toast "Copied into a new draft. Check the details before receiving."
+- **Cancel dialog** (`ConfirmDialog`, `max-w-[480px]`): title "Cancel bill PUR/2026-27/0001?"; body "This takes the stock from this bill back out. The bill stays in the list as Cancelled and can't be edited."; a "Reason" `Textarea` (required, 3 to 200 characters; caption "Shown on the bill."); below it the dry-run table "Item / On hand (before → after)". Buttons: "Keep bill" (`outline`, initial focus), "Cancel bill" (`destructive`; disabled until the reason is valid). If some of the stock is already used, the preview opens with the refusal in `role="alert"` and "Cancel bill" is disabled: "Can't cancel: only 200 of the 500 pcs of LED bulb 12W from this bill are still in stock." (the same text if the stock goes out between opening and confirming). Success: toast "Bill PUR/2026-27/0001 cancelled."
+- Loading: header plus `Skeleton` cards. A missing or other company's bill shows the not-found page. Mobile 375: the right cards stack under the left ones, in the order Totals, Stock, History.
+
+**Checks.**
+1. `/purchases` shows the columns above; the status tabs, supplier, date range, search and sort each change the rows, and "Clear filters" resets them. A draft row opens the edit form, a received row the bill.
+2. With no bills the empty state shows and its button opens the form; with filters that match nothing, "No bills match these filters." shows.
+3. A supplier with a GSTIN locks "Supply type" and the caption names both states; one without leaves it open with the "choose it yourself" caption.
+4. A 2.5 in a whole-number unit shows the whole-number message on that line; a service item shows "Service — no stock change"; "Add line" stops at 100.
+5. Totals dim with a spinner while they recalculate; the registration line reads "Input tax credit" for Regular and "GST paid ₹X, added to cost" for the other two.
+6. A printed total ₹0.60 off saves with a round-off row; ₹1.50 off shows the "more than ₹1 apart" error.
+7. With incomplete company details, the Alert shows and "Receive" is disabled; "Save draft" works.
+8. "Receive" opens the dialog with before and after values; confirming gives the number and the view page; a double click gives one bill.
+9. As STAFF, "Cancel bill" is absent; as OWNER, cancelling after the stock was used shows the refusal with the button disabled.
+10. Two tabs on one draft: the second save shows "This draft changed".
+11. At 375: no horizontal scroll on the form (lines are stacked blocks), the list scrolls with Supplier fixed, and the view's items table scrolls sideways.
 
 ### Later screens (not built)
 
