@@ -6,7 +6,7 @@ The design system and screen specs for the Moppo frontend: tokens, shell, shared
 
 1. [Overhaul spec](#overhaul-spec) — the current rules for tokens, shell, lists, filters, view and edit pages, dialogs, empty states, auth pages and the sidebar (O1–O12). Where any later section disagrees, the overhaul spec wins.
 2. [Design system](#design-system) — code layout, motion and interaction, control sizes, form conventions, password field, toasts, shared components.
-3. [Screen specs](#screen-specs) — login and signup, sign out, contacts, custom fields, item types and units, items, and screens planned for later.
+3. [Screen specs](#screen-specs) — login and signup, sign out, contacts, custom fields, item types and units, company, items, and screens planned for later.
 4. [Stack and rules](#stack-and-rules)
 
 ## Overhaul spec
@@ -136,7 +136,7 @@ The sidebar groups pages by business flow. This replaces the two flat sections "
 | Buying | group | `ShoppingCart` | Purchases (/purchases, soon) |
 | Selling | group | `ReceiptText` | Sales (/sales, soon), Payments (/payments, soon), Customer groups & pricing (soon) |
 | Reports | link | `BarChart` (as now) | /reports (soon) |
-| Settings | group | `Settings` | Company (soon), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon), Tax (soon) |
+| Settings | group | `Settings` | Company (/settings/company), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon), Tax (soon) |
 
 - Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them.
 - "Customer groups & pricing" moves out of Settings into Selling, so the /settings index lists only the five Settings pages. Its href is decided when it is built (recommendation: `/customer-groups`).
@@ -432,6 +432,62 @@ Page `src/app/(app)/settings/item-setup/page.tsx`, feature `features/item-setup/
 - No default types or units are pre-seeded; the lists start empty. (The onboarding interview later creates real records from the user's answers.)
 - Every successful write shows a toast; errors show as field-level text plus a toast.
 - Focus order: Tabs → add button → dialog: Name → toggles → Save → Cancel → table actions.
+
+### Company (`/settings/company`)
+
+The business profile: name, GST registration, GSTIN, state, address and contact details. Bills read it. The Settings › Company entry in the sidebar and on `/settings` is enabled (no longer "Coming soon"), and the breadcrumb label for `company` is "Company". Page `src/app/(app)/settings/company/page.tsx`, feature `features/company/`.
+
+**Who sees what.** OWNER and ADMIN get the form. STAFF see the same details read-only (no form, no buttons) under the line "Only owners and admins can change these details." Everyone signed in can open the page.
+
+**Page.** Title "Company". Description: "Your business name, GST registration and address. Purchase bills use these details." Layout O6: cards on the left, one sticky card on the right (`lg:grid-cols-[minmax(0,1fr)_360px]`). Below `lg` it is one column and the right card sits directly under the GST card.
+
+**Left cards and fields** (labels exactly; two columns of fields from `sm`, as in O6):
+- Card "Business": "Business name" (required, up to 120 characters, autofocus), "Phone" (Optional), "Email" (Optional).
+- Card "GST":
+  - "GST registration" (`Select`: "Regular", "Composition", "Not registered"; empty until chosen, shown as "Choose a type").
+  - "State" (`Combobox`, type to filter; options "Gujarat", "Maharashtra", … each with its two-digit code muted on the right; includes the union territories; required for every registration type). Caption: "Decides CGST + SGST or IGST on purchase bills."
+  - "GSTIN" (`Input`, `font-mono`, uppercased and trimmed as typed; placeholder "e.g. 27ABCDE1234F1Z5"). The caption follows the registration: Regular and Composition → "Required. The first two digits are your state's code."; Not registered → "Optional. Add it only if you have one."; nothing chosen yet → "Choose a registration type first." The asterisk shows only when it is required. When the state is still empty and a full valid GSTIN is typed, the state fills in from its first two digits.
+- Card "Address": "Address" (one line, Optional), "City" (Optional), "Pincode" (Optional, 6 digits).
+
+**Right card "Your registration"** changes with the chosen type, and always ends with the line "Changing it affects bills received afterwards. Earlier bills keep the registration they were filed under."
+- Nothing chosen: "Choose a registration type to see what it changes."
+- Regular: "GST on purchase bills is input tax credit. Item cost leaves GST out."
+- Composition: "You can't claim GST on purchase bills. The GST you pay is added to item cost."
+- Not registered: "You can't claim GST on purchase bills. The GST you pay is added to item cost."
+
+**Footer** (O6): "Cancel" (`ghost`, back to `/settings`) and "Save changes" (`default`). Save is disabled until something changes; while saving it reads "Saving…".
+
+**Saving.**
+- Success: toast "Company details saved." and the page stays. The form shows the saved values, and the company name in the sidebar updates.
+- A save with no change writes nothing and shows no toast.
+- Field errors appear under the field (O6 and the inline validation rules), and focus moves to the first one. Messages:
+  - Business name empty: "Enter your business name." Too long: "Use 120 characters or fewer."
+  - Registration empty: "Choose a registration type."
+  - State empty: "Choose a state."
+  - GSTIN empty when required: "Enter your GSTIN."
+  - GSTIN malformed: "This isn't a valid GSTIN. It has 15 characters, like 27ABCDE1234F1Z5."
+  - GSTIN and state differ: "This GSTIN is from Maharashtra (27), but the state is Gujarat (24)." (state and code come from the two values)
+  - Pincode: "Pincode is 6 digits." Email: "Enter a valid email address." Phone: "Use digits, spaces, + and -, up to 20 characters."
+- Someone else saved first (`STALE`): the form keeps what was typed and an `Alert` (`role="alert"`) appears above the footer: title "These details changed", text "Someone else saved changes while you were editing. Reload to see them. Your edits here will be lost." with a "Reload details" button (`outline`). Save stays disabled until the reload. Reload replaces the form with the saved values.
+- Role lost meanwhile (`FORBIDDEN`): toast "Only owners and admins can change company details." Busy or dropped connection (`RETRY`, or no connection): toast "Couldn't save. Check your connection and try again." and the edits stay.
+
+**First visit (profile not filled in).** Existing companies start with empty details. An `Alert` above the cards (default style, `Info` icon, closes by itself once the profile is complete for its type):
+- Admin: title "Finish your GST details", text "Choose a registration type and a state (and a GSTIN if you have one). Until then, purchase bills can be saved as drafts but not received."
+- STAFF: title "GST details are missing", text "An owner or admin needs to add them before purchase bills can be received."
+
+Read-only view shows empty values as "—" and an unset registration as "Not set". The profile is complete when a registration is chosen, a state is set, and a GSTIN is set for Regular and Composition.
+
+**When a bill can't be received.** If the profile isn't complete, Receive is refused. Wherever that shows (see Purchases), the wording is: admins "Complete your GST details in Settings › Company before receiving bills." with "Settings › Company" linking to `/settings/company`; STAFF "GST details are missing. Ask an owner or admin to complete them in Settings › Company."
+
+**Loading, error, mobile.** Loading: a `loading.tsx` with the page header and three cards of `Skeleton` fields (`h-9`). Error: the shell's error screen. At 375 the form is one column, fields are full width with 44px controls, and the footer buttons sit side by side at the end of the content (not sticky).
+
+**Checks.**
+1. As OWNER, enter a GSTIN with a wrong length, then one whose first two digits don't match the state: each shows its message under GSTIN and nothing saves.
+2. A Regular company without a GSTIN can't save; the same company set to Not registered saves without one.
+3. After a save the toast shows, the sidebar name updates, and reloading shows the saved values.
+4. As STAFF, the page shows the details with no form or buttons.
+5. With the same page open in two tabs, saving in one and then the other shows "These details changed" in the second and disables Save until Reload.
+6. At 375 there is no horizontal scroll and the registration card sits under the GST card.
 
 ### Items
 
