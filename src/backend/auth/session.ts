@@ -51,15 +51,18 @@ export const getSession = cache(async () => {
     companyId: string;
     authVersion: number;
   };
-  // One round trip: Prisma 5 sends `include` as two sequential queries.
-  const [row] = await prisma.$queryRaw<(User & { role: Role })[]>`
-    SELECT u.*, m.role
-    FROM "Membership" m JOIN "User" u ON u.id = m."userId"
+  // One round trip: Prisma 5 sends `include` as two sequential queries. The
+  // company's name rides along for the sidebar, so it costs no extra query.
+  const [row] = await prisma.$queryRaw<(User & { role: Role; companyName: string })[]>`
+    SELECT u.*, m.role, c.name AS "companyName"
+    FROM "Membership" m
+    JOIN "User" u ON u.id = m."userId"
+    JOIN "Company" c ON c.id = m."companyId"
     WHERE m."userId" = ${userId} AND m."companyId" = ${companyId}
   `;
   if (!row || !row.isActive || row.authVersion !== authVersion) return null;
-  const { role, ...user } = row;
-  return { userId, companyId, role, user };
+  const { role, companyName, ...user } = row;
+  return { userId, companyId, companyName, role, user };
 });
 
 export async function destroySession() {
