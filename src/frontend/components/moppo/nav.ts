@@ -19,11 +19,10 @@ export type NavLink = { href: string; label: string; icon: LucideIcon; disabled?
 export type NavGroup = { id: string; label: string; icon: LucideIcon; children: NavLink[] };
 
 export const SETTINGS_NAV: NavLink[] = [
-  { href: "/settings/company", label: "Company", icon: Building2Icon, disabled: true },
+  { href: "/settings/company", label: "Company", icon: Building2Icon },
   { href: "/settings/custom-fields", label: "Custom fields", icon: SettingsIcon },
   { href: "/settings/item-setup", label: "Item types and units", icon: PackageIcon },
   { href: "/settings/team", label: "Team & roles", icon: UsersIcon, disabled: true },
-  { href: "/settings/tax", label: "Tax", icon: CreditCardIcon, disabled: true },
 ];
 
 export const NAV: (NavLink | NavGroup)[] = [

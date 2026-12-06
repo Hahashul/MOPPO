@@ -7,7 +7,7 @@ import { Input } from "@/frontend/components/ui/input";
 type Props = Omit<ComponentProps<typeof Input>, "type">;
 
 /**
- * Password field per UI_HANDOFF 10.5.5: show/hide toggle inside the field that
+ * Password field per the "Password field standard" in UI_HANDOFF: show/hide toggle inside the field that
  * keeps focus, caret and value, plus a Caps Lock hint under it.
  */
 export function PasswordInput({ id, className, onKeyDown, onKeyUp, onBlur, ...props }: Props) {

@@ -95,7 +95,7 @@
 }
 
 .dark {
-  /* Defined, not shipped yet (OPEN-50). */
+  /* Dark values are defined but not shipped yet. */
   --background: oklch(0.16 0.004 250);
   --foreground: oklch(0.96 0.003 250);
   --card: oklch(0.19 0.004 250);
