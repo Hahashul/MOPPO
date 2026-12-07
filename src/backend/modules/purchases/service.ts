@@ -1,0 +1,756 @@
+import { Prisma, type Role } from "@prisma/client";
+import { writeAudit } from "@/backend/database/audit";
+import type { db } from "@/backend/database/db";
+import { isManager, type Action } from "@/backend/lib/authorize";
+import type { Ctx } from "@/backend/lib/ctx";
+import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
+import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
+import { perUnit } from "@/backend/lib/money";
+import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
+import { runService } from "@/backend/lib/service-run";
+import { isProfileComplete } from "@/backend/modules/company/schema";
+import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
+import { StockRefusal } from "@/backend/modules/stock/schema";
+import {
+  cancelInput,
+  copyInput,
+  discardInput,
+  invalidFrom,
+  isMismatch,
+  keys,
+  listPurchasesInput,
+  lookupInput,
+  MAX_LINES,
+  MAX_MONEY,
+  priceBill,
+  PURCHASE_ERROR_CODES,
+  PURCHASE_PAGE_SIZE,
+  PurchaseRefusal,
+  receiveInput,
+  REF,
+  refuse,
+  saveDraftInput,
+  type CancelResult,
+  type DraftPreview,
+  type ItemOption,
+  type PricedBill,
+  type PurchaseError,
+  type PurchaseList,
+  type PurchaseResult,
+  type PurchaseView,
+  type ReceiveResult,
+  type SaveResult,
+  type SupplierOption,
+} from "./schema";
+
+// Supplier bills (T07). Every function takes ctx and returns { ok, data } or
+// { ok: false, error }. Stock goes in and out only through the stock ledger's
+// postMovements. Lock order: document row -> company -> supplier contact -> units
+// (id order) -> items (id order) -> number sequence.
+
+const Decimal = Prisma.Decimal;
+type Decimal = Prisma.Decimal;
+type Db = ReturnType<typeof db>;
+
+const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Role) => Promise<T>) =>
+  runService<T, PurchaseError>(ctx, action, { busy: refuse.busy(), retry: refuse.retry() }, work);
+
+const text = (d: Decimal) => d.toString();
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const dayDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
+const unique = <T>(xs: T[]) => [...new Set(xs)];
+const lockClause = (lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE") => (lock ? Prisma.raw(`FOR ${mode}`) : Prisma.empty);
+
+// ---------- Loading ----------
+
+type CompanyRow = { taxId: string | null; gstRegistration: "REGULAR" | "COMPOSITION" | "UNREGISTERED" | null; stateCode: string | null };
+
+async function loadCompany(tx: StockTx, companyId: string, lock: boolean): Promise<CompanyRow> {
+  const [row] = await tx.$queryRaw<CompanyRow[]>`
+    SELECT "taxId", "gstRegistration", "stateCode" FROM "Company" WHERE id = ${companyId} ${lockClause(lock, "SHARE")}`;
+  return row;
+}
+
+type SupplierRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean };
+
+/**
+ * The supplier contact. A save locks it FOR UPDATE: saves for one supplier queue
+ * up, so the duplicate-bill check can't race. Receive only needs to hold saves
+ * off (SHARE), so receives from one supplier don't wait for each other.
+ */
+async function loadSupplier(tx: StockTx, companyId: string, supplierId: string, lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE"): Promise<SupplierRow> {
+  const [row] = await tx.$queryRaw<SupplierRow[]>`
+    SELECT id, name, "taxId", type::text AS type, "isActive" FROM "Contact"
+    WHERE id = ${supplierId} AND "companyId" = ${companyId} ${lockClause(lock, mode)}`;
+  if (!row || !row.isActive || row.type === "CUSTOMER") throw new PurchaseRefusal(refuse.supplier());
+  return row;
+}
+
+/** The supplier's GSTIN and state as the bill keeps them; null when the contact has no valid GSTIN. */
+function supplierSnapshot(s: SupplierRow) {
+  const gstin = s.taxId?.trim().toUpperCase() ?? "";
+  return isGstin(gstin) ? { gstin, stateCode: stateCodeOf(gstin) } : { gstin: null, stateCode: null };
+}
+
+type ItemRow = {
+  id: string; name: string; hsn: string | null; taxRate: Decimal; costPrice: Decimal; isActive: boolean;
+  canBuy: boolean; tracksStock: boolean; unitName: string; wholeNumbers: boolean;
+};
+
+async function loadItems(tx: StockTx, companyId: string, ids: string[]): Promise<Map<string, ItemRow>> {
+  const rows = await tx.$queryRaw<ItemRow[]>`
+    SELECT i.id, i.name, i.hsn, i."taxRate", i."costPrice", i."isActive", k."canBuy", k."tracksStock", u.name AS "unitName", u."wholeNumbers"
+    FROM "Item" i
+    JOIN "ItemKind" k ON k.id = i."kindId" AND k."companyId" = ${companyId}
+    JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${companyId}
+    WHERE i."companyId" = ${companyId} AND i.id = ANY(${ids})`;
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+const withLines = { lines: { orderBy: { lineNo: "asc" } } } as const;
+type PurchaseRow = Prisma.PurchaseGetPayload<{ include: typeof withLines }>;
+
+/** The bill, with its row locked on a real write: two clicks on Receive take turns. */
+async function lockPurchase(tx: StockTx, companyId: string, id: string, lock: boolean): Promise<PurchaseRow> {
+  const [hit] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Purchase" WHERE id = ${id} AND "companyId" = ${companyId} ${lockClause(lock)}`;
+  const row = hit && (await tx.purchase.findFirst({ where: { id }, include: withLines }));
+  if (!row) throw new PurchaseRefusal(refuse.notFound());
+  return row;
+}
+
+/** `self` is the bill being written: a retried create must not find itself. */
+async function assertNoDuplicate(tx: StockTx, supplierId: string, billNo: string, self?: Prisma.PurchaseWhereInput) {
+  if (!billNo) return;
+  const clash = await tx.purchase.findFirst({
+    where: {
+      supplierId,
+      // Prisma compares this with ILIKE, where % and _ are wildcards unless escaped.
+      billNo: { equals: billNo.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+      status: { not: "CANCELLED" },
+      ...(self ? { NOT: self } : {}),
+    },
+    select: { id: true },
+  });
+  if (clash) throw new PurchaseRefusal(refuse.duplicate(billNo));
+}
+
+// ---------- Checking and pricing lines ----------
+
+type LineIn = { itemId: string; quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal | null };
+
+/** Every line's item must exist, be active and buyable, and fit its unit; one refusal names all bad lines. */
+function checkLines(lines: LineIn[], items: Map<string, ItemRow>, named: boolean) {
+  const details: Record<string, string> = {};
+  let first: PurchaseError | null = null;
+  lines.forEach((l, i) => {
+    const it = items.get(l.itemId);
+    const say = (code: PurchaseError["code"], name: string, message: string) => {
+      const field = `lines.${i}.${name}`;
+      const full = named ? `Line ${i + 1}: ${message}` : message;
+      details[field] = full;
+      first ??= { code, message: full, field };
+    };
+    if (!it) say("INVALID_INPUT", "itemId", "Choose an item from the list.");
+    else if (!it.isActive) say("ITEM_ARCHIVED", "itemId", "This item is archived.");
+    else if (!it.canBuy) say("ITEM_NOT_BUYABLE", "itemId", "This item's type can't be bought. Change it in Item types and units.");
+    else if (it.wholeNumbers && !l.quantity.isInteger()) {
+      say("WHOLE_NUMBER_REQUIRED", "quantity", `${it.unitName} can't be fractions. Enter a whole number.`);
+    }
+  });
+  if (first) throw new PurchaseRefusal({ ...(first as PurchaseError), details });
+}
+
+type Priced = {
+  supply: "INTRA" | "INTER";
+  derived: boolean;
+  bill: PricedBill;
+  registration: CompanyRow["gstRegistration"];
+};
+
+function price(lines: LineIn[], items: Map<string, ItemRow>, company: CompanyRow, gstin: string | null, chosen: "INTRA" | "INTER", printed: Decimal | null): Priced {
+  const derivedSupply = supplyTypeFor(company.stateCode, gstin);
+  const supply = derivedSupply ?? chosen;
+  const bill = priceBill(
+    lines.map((l) => ({ quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxRate: l.taxRate ?? (items.get(l.itemId) as ItemRow).taxRate })),
+    supply,
+    printed
+  );
+  if (isMismatch(bill)) throw new PurchaseRefusal(refuse.mismatch(bill.mismatch.computed, bill.mismatch.printed));
+  const biggest = [bill.total, bill.subtotal, ...bill.lines.map((l) => l.total)].reduce((a, b) => (b.gt(a) ? b : a));
+  if (biggest.gt(MAX_MONEY)) throw new PurchaseRefusal(refuse.tooLarge());
+  return { supply, derived: derivedSupply !== null, bill, registration: company.gstRegistration };
+}
+
+const totalsOf = (b: PricedBill) => ({
+  subtotal: text(b.subtotal), cgst: text(b.cgst), sgst: text(b.sgst), igst: text(b.igst),
+  roundOff: text(b.roundOff), total: text(b.total), gstTotal: text(b.cgst.plus(b.sgst).plus(b.igst)),
+});
+
+const previewOf = (p: Priced): DraftPreview => ({
+  supplyType: p.supply,
+  supplyTypeDerived: p.derived,
+  registration: p.registration,
+  claimsInputTax: p.registration ? claimsInputTax(p.registration) : false,
+  lines: p.bill.lines.map((l, i) => ({
+    lineNo: i + 1, taxRate: text(l.taxRate), taxableAmount: text(l.taxable),
+    cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.total),
+  })),
+  totals: totalsOf(p.bill),
+});
+
+// ---------- Reading a bill ----------
+
+async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView> {
+  const p = await client.purchase.findFirst({ where: { id }, include: withLines });
+  if (!p) throw new PurchaseRefusal(refuse.notFound());
+  const itemIds = unique(p.lines.map((l) => l.itemId));
+  const userIds = unique([p.createdById, p.receivedById, p.cancelledById].filter((u): u is string => !!u));
+  const [company, items, moves, users] = await Promise.all([
+    client.company.findUnique({ where: { id: p.companyId }, select: { taxId: true, gstRegistration: true, stateCode: true } }),
+    client.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, kind: { select: { tracksStock: true } }, unitRelation: { select: { wholeNumbers: true } } } }),
+    client.stockMovement.findMany({ where: { refId: p.id, refType: { in: [REF.PURCHASE, REF.CANCEL] } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
+  ]);
+  if (!company) throw new PurchaseRefusal(refuse.notFound());
+  const flags = new Map(items.map((i) => [i.id, i]));
+  const names = new Map(users.map((u) => [u.id, u.name]));
+  const by = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null });
+  const received = p.companyGstRegistration !== null; // frozen on receive
+  const registration = p.companyGstRegistration ?? company.gstRegistration;
+  const stateCode = received ? p.companyStateCode : company.stateCode;
+  const complete = isProfileComplete(company);
+  const draft = p.status === "DRAFT";
+  const lineOf = new Map(p.lines.map((l) => [l.lineNo, l]));
+
+  return {
+    id: p.id,
+    status: p.status,
+    number: p.number,
+    version: p.version,
+    billNo: p.billNo,
+    billDate: day(p.billDate),
+    dueDate: p.dueDate ? day(p.dueDate) : null,
+    supplyType: p.supplyType,
+    supplyTypeDerived: supplyTypeFor(stateCode, p.supplierGstin) !== null,
+    note: p.note,
+    supplier: {
+      id: p.supplierId,
+      name: p.supplierName,
+      gstin: p.supplierGstin,
+      stateCode: p.supplierStateCode,
+      stateName: p.supplierStateCode ? (GST_STATES[p.supplierStateCode] ?? null) : null,
+    },
+    registration,
+    claimsInputTax: registration ? claimsInputTax(registration) : false,
+    companyStateCode: stateCode,
+    totals: {
+      subtotal: text(p.subtotal), cgst: text(p.cgst), sgst: text(p.sgst), igst: text(p.igst),
+      roundOff: text(p.roundOff), total: text(p.total), gstTotal: text(p.cgst.plus(p.sgst).plus(p.igst)),
+    },
+    lines: p.lines.map((l) => ({
+      lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName,
+      quantity: text(l.quantity), rate: text(l.rate), discountPercent: text(l.discountPercent), taxRate: text(l.taxRate),
+      taxableAmount: text(l.taxableAmount), cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
+      tracksStock: flags.get(l.itemId)?.kind.tracksStock ?? false,
+      wholeNumbers: flags.get(l.itemId)?.unitRelation.wholeNumbers ?? false,
+    })),
+    stock: moves.map((m) => {
+      const lineNo = Number(m.idempotencyKey?.split(":")[2] ?? 0);
+      const line = lineOf.get(lineNo);
+      return {
+        lineNo, itemId: m.itemId, itemName: line?.itemName ?? "", unit: line?.unitName ?? "",
+        kind: m.refType === REF.CANCEL ? ("CANCELLED" as const) : ("RECEIVED" as const),
+        quantity: text(m.quantity), unitCost: m.unitCost ? text(m.unitCost) : null, createdAt: m.createdAt.toISOString(),
+      };
+    }),
+    history: [
+      { event: "CREATED" as const, at: p.createdAt.toISOString(), by: by(p.createdById), detail: null },
+      ...(p.receivedAt ? [{ event: "RECEIVED" as const, at: p.receivedAt.toISOString(), by: by(p.receivedById), detail: p.number }] : []),
+      ...(p.cancelledAt
+        ? [{ event: p.number ? ("CANCELLED" as const) : ("DISCARDED" as const), at: p.cancelledAt.toISOString(), by: by(p.cancelledById), detail: p.cancelReason }]
+        : []),
+    ],
+    cancelReason: p.cancelReason,
+    createdBy: by(p.createdById),
+    source: p.source,
+    agentId: p.agentId,
+    companyComplete: complete,
+    can: {
+      edit: draft,
+      receive: draft && complete,
+      discard: draft,
+      cancel: p.status === "RECEIVED" && isManager(role),
+      copy: true,
+    },
+  };
+}
+
+// ---------- Saving a draft ----------
+
+type Header = {
+  supplierId: string; supplierName: string; supplierGstin: string | null; supplierStateCode: string | null;
+  billNo: string; billDate: Date; dueDate: Date | null; supplyType: "INTRA" | "INTER";
+  subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; roundOff: Decimal; total: Decimal; note: string | null;
+};
+type LineRow = {
+  lineNo: number; itemId: string; itemName: string; hsn: string | null; unitName: string; quantity: Decimal; rate: Decimal;
+  discountPercent: Decimal; taxableAmount: Decimal; taxRate: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; lineTotal: Decimal;
+};
+
+/** The saved values as plain JSON: for the audit row and to see whether a save changed anything. */
+const snapshotOf = (h: Header, lines: LineRow[]) => ({
+  supplierId: h.supplierId, supplierName: h.supplierName, supplierGstin: h.supplierGstin, supplierStateCode: h.supplierStateCode,
+  billNo: h.billNo, billDate: day(h.billDate), dueDate: h.dueDate ? day(h.dueDate) : null, supplyType: h.supplyType,
+  subtotal: text(h.subtotal), cgst: text(h.cgst), sgst: text(h.sgst), igst: text(h.igst), roundOff: text(h.roundOff), total: text(h.total),
+  note: h.note,
+  lines: lines.map((l) => ({
+    lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName, quantity: text(l.quantity),
+    rate: text(l.rate), discountPercent: text(l.discountPercent), taxableAmount: text(l.taxableAmount), taxRate: text(l.taxRate),
+    cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
+  })),
+});
+
+const headerOf = (p: PurchaseRow): Header => ({
+  supplierId: p.supplierId, supplierName: p.supplierName, supplierGstin: p.supplierGstin, supplierStateCode: p.supplierStateCode,
+  billNo: p.billNo, billDate: p.billDate, dueDate: p.dueDate, supplyType: p.supplyType,
+  subtotal: p.subtotal, cgst: p.cgst, sgst: p.sgst, igst: p.igst, roundOff: p.roundOff, total: p.total, note: p.note,
+});
+
+/** The bill's lines as stored: the item's name, HSN and unit now, with the priced amounts. */
+const lineRows = (bill: PricedBill, lines: LineIn[], items: Map<string, ItemRow>): LineRow[] =>
+  bill.lines.map((l, i) => {
+    const line = lines[i];
+    const item = items.get(line.itemId) as ItemRow;
+    return {
+      lineNo: i + 1, itemId: item.id, itemName: item.name, hsn: item.hsn, unitName: item.unitName, quantity: line.quantity, rate: line.rate,
+      discountPercent: line.discountPercent, taxableAmount: l.taxable, taxRate: l.taxRate, cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.total,
+    };
+  });
+
+const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; discountPercent: string; taxRate?: string }[] }): LineIn[] =>
+  v.lines.map((l) => ({
+    itemId: l.itemId, quantity: new Decimal(l.quantity), rate: new Decimal(l.rate),
+    discountPercent: new Decimal(l.discountPercent), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate),
+  }));
+
+/**
+ * Saves a draft, or with dryRun works out its totals without locks or writes.
+ * New: send `requestId` (a retry returns the draft it already made). Existing:
+ * send `id` and the `version` you loaded (an old one gives STALE). The same
+ * values again change nothing.
+ */
+export async function savePurchaseDraft(ctx: Ctx, input: unknown): Promise<PurchaseResult<SaveResult>> {
+  const p = saveDraftInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const v = p.data;
+  if (v.lines.length > MAX_LINES) return { ok: false, error: refuse.tooManyLines() };
+
+  return run(ctx, "purchase.save", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    const printed = v.printedTotal ? new Decimal(v.printedTotal) : null;
+
+    // Everything a save checks, in lock order; `lock` is false for a preview.
+    const check = async (tx: StockTx, lock: boolean) => {
+      const supplier = v.supplierId ? await loadSupplier(tx, co, v.supplierId, lock) : null; // null: a preview only
+      const company = await loadCompany(tx, co, false);
+      const self = v.id ? { id: v.id } : v.requestId ? { requestKey: keys.newPurchase(v.requestId) } : undefined;
+      await assertNoDuplicate(tx, v.supplierId, v.billNo, self);
+      const lines = inLines(v);
+      const ids = unique(lines.map((l) => l.itemId));
+      if (lock) await lockItems(tx, co, ids);
+      const items = await loadItems(tx, co, ids);
+      checkLines(lines, items, false);
+      const snap = supplier ? supplierSnapshot(supplier) : { gstin: null, stateCode: null };
+      return { supplier, snap, items, lines, priced: price(lines, items, company, snap.gstin, v.supplyType ?? "INTRA", printed) };
+    };
+
+    if (v.dryRun) {
+      const c = await check(client, false);
+      return { purchase: null, preview: previewOf(c.priced), changed: true, replayed: false };
+    }
+
+    const saved = await client.$transaction(async (tx) => {
+      let current: PurchaseRow | null = null;
+      if (v.id) {
+        current = await lockPurchase(tx, co, v.id, true);
+        if (current.status !== "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("This bill is no longer a draft."));
+        if (current.version !== v.version) throw new PurchaseRefusal(refuse.stale());
+      } else {
+        const done = await tx.purchase.findFirst({ where: { requestKey: keys.newPurchase(v.requestId as string) }, select: { id: true } });
+        if (done) return { id: done.id, changed: false, replayed: true };
+      }
+
+      const c = await check(tx, true);
+      const { bill } = c.priced;
+      const header: Header = {
+        supplierId: v.supplierId, supplierName: c.supplier!.name, supplierGstin: c.snap.gstin, supplierStateCode: c.snap.stateCode,
+        billNo: v.billNo, billDate: dayDate(v.billDate), dueDate: v.dueDate ? dayDate(v.dueDate) : null, supplyType: c.priced.supply,
+        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total, note: v.note || null,
+      };
+      const rows = lineRows(bill, c.lines, c.items);
+      const after = snapshotOf(header, rows);
+
+      if (current) {
+        const before = snapshotOf(headerOf(current), current.lines);
+        if (JSON.stringify(before) === JSON.stringify(after)) return { id: current.id, changed: false, replayed: false };
+        await tx.purchase.updateMany({ where: { id: current.id }, data: { ...header, version: { increment: 1 } } });
+        await tx.purchaseLine.deleteMany({ where: { purchaseId: current.id } });
+        await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: (current as PurchaseRow).id })) });
+        await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: current.id, action: "UPDATE", oldValue: before, newValue: after });
+        return { id: current.id, changed: true, replayed: false };
+      }
+
+      const created = await tx.purchase.create({
+        data: {
+          companyId: co, ...header, requestKey: keys.newPurchase(v.requestId as string), createdById: ctx.userId,
+          source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+        },
+      });
+      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: created.id })) });
+      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: created.id, action: "CREATE", newValue: after });
+      return { id: created.id, changed: true, replayed: false };
+    });
+    return { purchase: await viewOf(client, role, saved.id), preview: null, changed: saved.changed, replayed: saved.replayed };
+  });
+}
+
+// ---------- Receive ----------
+
+type StockChange = { lineNo: number; itemId: string; itemName: string; unit: string; tracksStock: boolean; onHandBefore: string | null; onHandAfter: string | null };
+
+/** A stock refusal as a bill refusal on line i: "Line 3: ..." unless `message` replaces the whole text. */
+function lineRefusal(e: StockRefusal, i: number, message?: string): PurchaseRefusal {
+  const code = (PURCHASE_ERROR_CODES as readonly string[]).includes(e.error.code) ? (e.error.code as PurchaseError["code"]) : "INVALID_INPUT";
+  const field = `lines.${i}.quantity`;
+  const full = message ?? `Line ${i + 1}: ${e.error.message}`;
+  return new PurchaseRefusal({ code, message: full, field, details: { [field]: full } });
+}
+
+const asLineIn = (l: PurchaseRow["lines"][number]): LineIn => ({
+  itemId: l.itemId, quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxRate: l.taxRate,
+});
+
+/**
+ * Receives a draft in one transaction: gives it a number, posts stock in for
+ * every line whose item tracks stock, sets each item's cost price from the bill
+ * and freezes the company and supplier details it was filed under. With dryRun
+ * it checks everything and shows each line's stock and cost price change.
+ */
+export async function receivePurchase(ctx: Ctx, input: unknown): Promise<PurchaseResult<ReceiveResult>> {
+  const p = receiveInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const { id, dryRun } = p.data;
+
+  return run(ctx, "purchase.receive", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    const work = async (tx: StockTx) => {
+      const lock = !dryRun;
+      const cur = await lockPurchase(tx, co, id, lock);
+      if (cur.status === "RECEIVED") return { replayed: true, lines: [] };
+      if (cur.status === "CANCELLED") throw new PurchaseRefusal(refuse.wrongStatus("This bill was cancelled, so it can't be received."));
+      if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
+
+      const company = await loadCompany(tx, co, lock);
+      if (!isProfileComplete(company)) throw new PurchaseRefusal(refuse.profileMissing());
+      const registration = company.gstRegistration as NonNullable<CompanyRow["gstRegistration"]>;
+      const supplier = await loadSupplier(tx, co, cur.supplierId, lock, "SHARE");
+      await assertNoDuplicate(tx, cur.supplierId, cur.billNo, { id: cur.id });
+      if (cur.lines.length === 0) throw new PurchaseRefusal(refuse.noLines());
+
+      const lines = cur.lines.map(asLineIn);
+      const itemIds = unique(lines.map((l) => l.itemId));
+      if (lock) await lockItems(tx, co, itemIds);
+      const items = await loadItems(tx, co, itemIds);
+      checkLines(lines, items, true);
+
+      // Redo the maths with what is true now. A bill entered with a printed total keeps that total.
+      const snap = supplierSnapshot(supplier);
+      const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total);
+      const { bill } = priced;
+
+      const note = `Bill ${cur.billNo} from ${supplier.name}`;
+      const newCost = new Map<string, Decimal>();
+      const moves: MovementLine[] = [];
+      const moveLine: number[] = []; // moves[k] is bill line moveLine[k]
+      for (const [i, l] of cur.lines.entries()) {
+        const item = items.get(l.itemId) as ItemRow;
+        const base = costBase(bill.lines[i], registration);
+        newCost.set(item.id, perUnit(base, l.quantity, 2)); // the last line of an item wins
+        if (!item.tracksStock) continue;
+        moveLine.push(i);
+        moves.push({
+          itemId: item.id, quantity: l.quantity, type: "PURCHASE_IN", refType: REF.PURCHASE, refId: cur.id,
+          idempotencyKey: keys.stockIn(cur.id, l.lineNo), note, unitCost: perUnit(base, l.quantity, 4),
+        });
+      }
+      const posted = await postMovements(tx, ctx, moves, { dryRun }).catch((e) => {
+        throw e instanceof StockRefusal ? lineRefusal(e, moveLine[e.index]) : e;
+      });
+      const changes = cur.lines.map((l, i) => {
+        const item = items.get(l.itemId) as ItemRow;
+        const k = moveLine.indexOf(i);
+        return {
+          lineNo: l.lineNo, itemId: item.id, itemName: item.name, unit: item.unitName, tracksStock: item.tracksStock,
+          onHandBefore: posted[k]?.onHandBefore ?? null, onHandAfter: posted[k]?.onHandAfter ?? null,
+          unitCost: k < 0 ? null : text(moves[k].unitCost!),
+          costPriceBefore: text(item.costPrice), costPriceAfter: text(newCost.get(item.id)!),
+        };
+      });
+      if (dryRun) return { replayed: false, lines: changes };
+
+      // Cost prices first (the items are locked), then the number as late as possible: its row lock lasts to commit.
+      const priceChanges = [...newCost].filter(([itemId, cost]) => !cost.equals((items.get(itemId) as ItemRow).costPrice));
+      if (priceChanges.length) {
+        await tx.$executeRaw`
+          UPDATE "Item" i SET "costPrice" = c.cost, "updatedAt" = now() AT TIME ZONE 'UTC'
+          FROM unnest(${priceChanges.map(([itemId]) => itemId)}::text[], ${priceChanges.map(([, cost]) => text(cost))}::numeric[]) AS c(id, cost)
+          WHERE i."companyId" = ${co} AND i.id = c.id`;
+      }
+      const header: Header = {
+        ...headerOf(cur), supplierName: supplier.name, supplierGstin: snap.gstin, supplierStateCode: snap.stateCode, supplyType: priced.supply,
+        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total,
+      };
+      const rows = lineRows(bill, lines, items);
+      await tx.purchaseLine.deleteMany({ where: { purchaseId: id } });
+      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: id })) });
+
+      const now = new Date();
+      const period = financialYear(now);
+      const number = formatNumber("PUR", period, await takeNumber(tx, co, "PURCHASE", period));
+      await tx.purchase.updateMany({
+        where: { id },
+        data: {
+          ...header, status: "RECEIVED", number, receivedAt: now, receivedById: ctx.userId, version: { increment: 1 },
+          companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration,
+        },
+      });
+      await tx.auditLog.createMany({
+        data: [
+          {
+            companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "RECEIVE",
+            oldValue: { status: "DRAFT" }, newValue: { ...snapshotOf(header, rows), status: "RECEIVED", number },
+          },
+          ...priceChanges.map(([itemId, cost]) => ({
+            companyId: co, userId: ctx.userId, entity: "Item", entityId: itemId, action: "UPDATE",
+            oldValue: { costPrice: text((items.get(itemId) as ItemRow).costPrice) }, newValue: { costPrice: text(cost), reason: `cost price from ${number}` },
+          })),
+        ],
+      });
+      return { replayed: false, lines: changes };
+    };
+
+    const done = dryRun ? await work(client) : await client.$transaction(work);
+    return { purchase: await viewOf(client, role, id), lines: done.lines, replayed: done.replayed };
+  });
+}
+
+// ---------- Cancel and discard ----------
+
+/**
+ * Cancels a received bill (owner/admin): posts the stock back out, line by line,
+ * and keeps the bill as Cancelled. Refused with INSUFFICIENT_STOCK, changing
+ * nothing, when some of that stock has been used.
+ */
+export async function cancelPurchase(ctx: Ctx, input: unknown): Promise<PurchaseResult<CancelResult>> {
+  const p = cancelInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const { id, dryRun, reason } = p.data;
+
+  return run(ctx, "purchase.cancel", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    const work = async (tx: StockTx) => {
+      const lock = !dryRun;
+      const cur = await lockPurchase(tx, co, id, lock);
+      if (cur.status === "CANCELLED") return { replayed: true, lines: [] as StockChange[] };
+      if (cur.status === "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("Only a received bill can be cancelled. Discard the draft instead."));
+      if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
+
+      // The lines that put stock in are the ones to take out, whatever the item's type says now.
+      const posted = await tx.stockMovement.findMany({ where: { refType: REF.PURCHASE, refId: cur.id } });
+      const byLine = new Map(posted.map((m) => [Number(m.idempotencyKey?.split(":")[2]), m]));
+
+      const back = cur.lines.flatMap((l, i) => {
+        const m = byLine.get(l.lineNo);
+        return m ? [{ l, i, m }] : [];
+      });
+      const moves: MovementLine[] = back.map(({ l, m }) => ({
+        itemId: m.itemId, quantity: m.quantity.neg(), type: "PURCHASE_IN", refType: REF.CANCEL, refId: cur.id,
+        idempotencyKey: keys.stockOut(cur.id, l.lineNo), note: `Cancelled bill ${cur.number}`, unitCost: m.unitCost,
+      }));
+      const out = await postMovements(tx, ctx, moves, { dryRun, reversing: true }).catch((e) => {
+        if (!(e instanceof StockRefusal)) throw e;
+        const { l, i, m } = back[e.index];
+        const d = e.error.details;
+        throw lineRefusal(e, i, e.error.code === "INSUFFICIENT_STOCK" && d
+          ? `Can't cancel: only ${d.onHand} of the ${m.quantity} ${l.unitName} of ${l.itemName} from this bill are still in stock.`
+          : undefined);
+      });
+      const lines: StockChange[] = cur.lines.map((l) => {
+        const k = back.findIndex((b) => b.l.lineNo === l.lineNo);
+        return {
+          lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, unit: l.unitName, tracksStock: k >= 0,
+          onHandBefore: out[k]?.onHandBefore ?? null, onHandAfter: out[k]?.onHandAfter ?? null,
+        };
+      });
+      if (dryRun) return { replayed: false, lines };
+
+      await tx.purchase.updateMany({
+        where: { id },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: ctx.userId, cancelReason: reason, version: { increment: 1 } },
+      });
+      await writeAudit(tx, {
+        companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "CANCEL",
+        oldValue: { ...snapshotOf(headerOf(cur), cur.lines), status: "RECEIVED", number: cur.number }, newValue: { status: "CANCELLED", reason },
+      });
+      return { replayed: false, lines };
+    };
+
+    const done = dryRun ? await work(client) : await client.$transaction(work);
+    return { purchase: await viewOf(client, role, id), lines: done.lines, replayed: done.replayed };
+  });
+}
+
+/** Discards a draft (any member): it stays in the list as Cancelled, with no number and no stock effect. */
+export async function discardDraft(ctx: Ctx, input: unknown): Promise<PurchaseResult<{ purchase: PurchaseView; replayed: boolean }>> {
+  const p = discardInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const { id } = p.data;
+
+  return run(ctx, "purchase.discard", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    const replayed = await client.$transaction(async (tx) => {
+      const cur = await lockPurchase(tx, co, id, true);
+      if (cur.status === "CANCELLED" && !cur.number) return true;
+      if (cur.status !== "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("Only a draft can be discarded. Cancel a received bill instead."));
+      if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
+      await tx.purchase.updateMany({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: ctx.userId, version: { increment: 1 } } });
+      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "DISCARD", oldValue: { ...snapshotOf(headerOf(cur), cur.lines), status: "DRAFT" }, newValue: { status: "CANCELLED" } });
+      return false;
+    });
+    return { purchase: await viewOf(client, role, id), replayed };
+  });
+}
+
+// ---------- Copy ----------
+
+/**
+ * A new draft with the same supplier, bill number, dates, lines and note. It is
+ * not checked for a duplicate bill number here: saving or receiving it is, so
+ * a copy of a bill that is still active needs a new number (or the original
+ * cancelled) first. A retry with the same requestId returns the same draft.
+ */
+export async function copyPurchase(ctx: Ctx, input: unknown): Promise<PurchaseResult<{ purchase: PurchaseView; replayed: boolean }>> {
+  const p = copyInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+
+  return run(ctx, "purchase.copy", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    const out = await client.$transaction(async (tx) => {
+      const requestKey = keys.newPurchase(p.data.requestId);
+      const done = await tx.purchase.findFirst({ where: { requestKey }, select: { id: true } });
+      if (done) return { id: done.id, replayed: true };
+      const src = await lockPurchase(tx, co, p.data.id, false);
+      const header = headerOf(src);
+      const created = await tx.purchase.create({
+        data: { companyId: co, ...header, requestKey, createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null },
+      });
+      await lockItems(tx, co, src.lines.map((l) => l.itemId));
+      await tx.purchaseLine.createMany({
+        data: src.lines.map((l) => ({
+          companyId: co, purchaseId: created.id, lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName,
+          quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxableAmount: l.taxableAmount, taxRate: l.taxRate,
+          cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.lineTotal,
+        })),
+      });
+      await writeAudit(tx, {
+        companyId: co, userId: ctx.userId, entity: "Purchase", entityId: created.id, action: "CREATE",
+        newValue: { ...snapshotOf(header, src.lines), copiedFrom: src.id },
+      });
+      return { id: created.id, replayed: false };
+    });
+    return { purchase: await viewOf(client, role, out.id), replayed: out.replayed };
+  });
+}
+
+// ---------- Reads ----------
+
+export function getPurchase(ctx: Ctx, id: unknown): Promise<PurchaseResult<PurchaseView>> {
+  return run(ctx, "purchase.read", (_ctx, client, role) => {
+    if (typeof id !== "string" || !id || id.length > 40) throw new PurchaseRefusal(refuse.notFound());
+    return viewOf(client, role, id);
+  });
+}
+
+/** Bills, 25 per page: stored totals and snapshots, one query plus one count. */
+export function listPurchases(ctx: Ctx, input: unknown): Promise<PurchaseResult<PurchaseList>> {
+  const f = listPurchasesInput.parse(input ?? {}); // lenient: bad values fall back to defaults
+  return run(ctx, "purchase.read", async (_ctx, client, role) => {
+    const q = f.q;
+    const where: Prisma.PurchaseWhereInput = {
+      ...(f.status === "all" ? {} : { status: f.status }),
+      ...(f.supplierId ? { supplierId: f.supplierId } : {}),
+      ...(f.from || f.to ? { billDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),
+      ...(q
+        ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { billNo: { contains: q, mode: "insensitive" } }, { supplierName: { contains: q, mode: "insensitive" } }] }
+        : {}),
+    };
+    const orderBy: Prisma.PurchaseOrderByWithRelationInput[] = {
+      newest: [{ billDate: "desc" as const }, { id: "desc" as const }],
+      oldest: [{ billDate: "asc" as const }, { id: "asc" as const }],
+      total_desc: [{ total: "desc" as const }, { id: "desc" as const }],
+    }[f.sort];
+    const [rows, total] = await Promise.all([
+      client.purchase.findMany({ where, orderBy, skip: (f.page - 1) * PURCHASE_PAGE_SIZE, take: PURCHASE_PAGE_SIZE }),
+      client.purchase.count({ where }),
+    ]);
+    return {
+      rows: rows.map((r) => ({
+        id: r.id, status: r.status, number: r.number, supplierId: r.supplierId, supplierName: r.supplierName, billNo: r.billNo,
+        billDate: day(r.billDate), dueDate: r.dueDate ? day(r.dueDate) : null, total: text(r.total),
+      })),
+      total,
+      page: f.page,
+      pageCount: Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE)),
+      can: { cancel: isManager(role) },
+    };
+  });
+}
+
+/** Active suppliers (and customers who are also suppliers) for the supplier picker. */
+export function searchSuppliers(ctx: Ctx, input: unknown): Promise<PurchaseResult<SupplierOption[]>> {
+  const f = lookupInput.parse(input ?? {});
+  return run(ctx, "purchase.read", async (_ctx, client) => {
+    const rows = await client.contact.findMany({
+      where: { isActive: true, type: { in: ["SUPPLIER", "BOTH"] }, ...(f.q ? { name: { contains: f.q, mode: "insensitive" } } : {}) },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: f.limit,
+      select: { id: true, name: true, taxId: true },
+    });
+    return rows.map((r) => {
+      const snap = supplierSnapshot({ ...r, type: "SUPPLIER", isActive: true });
+      return { id: r.id, name: r.name, gstin: snap.gstin, stateCode: snap.stateCode, stateName: snap.stateCode ? (GST_STATES[snap.stateCode] ?? null) : null };
+    });
+  });
+}
+
+/** Active items whose type can be bought, for the line item picker. */
+export function searchPurchaseItems(ctx: Ctx, input: unknown): Promise<PurchaseResult<ItemOption[]>> {
+  const f = lookupInput.parse(input ?? {});
+  return run(ctx, "purchase.read", async (_ctx, client) => {
+    const rows = await client.item.findMany({
+      where: {
+        isActive: true,
+        kind: { canBuy: true, isActive: true },
+        ...(f.q ? { OR: [{ name: { contains: f.q, mode: "insensitive" } }, { sku: { contains: f.q, mode: "insensitive" } }] } : {}),
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: f.limit,
+      include: { kind: { select: { tracksStock: true } }, unitRelation: { select: { name: true, wholeNumbers: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id, name: r.name, sku: r.sku, unit: r.unitRelation.name, wholeNumbers: r.unitRelation.wholeNumbers,
+      taxRate: text(r.taxRate), costPrice: text(r.costPrice), tracksStock: r.kind.tracksStock,
+    }));
+  });
+}

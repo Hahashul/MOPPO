@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
 
-export type AuditAction = "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "DELETE";
+export type AuditAction = "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "DELETE" | "RECEIVE" | "CANCEL" | "DISCARD";
 
 type Tx = {
   auditLog: {

@@ -37,7 +37,12 @@ export type StockError = z.infer<typeof stockErrorSchema>;
 export type StockResult<T> = ServiceResult<T, StockError>;
 
 /** Thrown inside a stock transaction to roll it back; the service returns its error. */
-export class StockRefusal extends Refusal<StockError> {}
+export class StockRefusal extends Refusal<StockError> {
+  /** index: which line of a multi-line posting was refused. */
+  constructor(error: StockError, readonly index = 0) {
+    super(error);
+  }
+}
 
 const qty = (d: Decimal) => d.toString();
 
@@ -307,6 +312,7 @@ export const ledgerLineSchema = z.object({
   type: z.string(), // MovementType; T07+ lines carry PURCHASE_IN, SALE_OUT, ...
   refType: z.string().nullable(),
   refId: z.string().nullable(),
+  purchaseNumber: z.string().nullable(), // PUR/2026-27/0001 for lines that came from or were taken back from a purchase bill (refId is the bill's id)
   quantity: decimalText, // signed
   balance: decimalText, // on hand right after this line
   unitCost: decimalText.nullable(),

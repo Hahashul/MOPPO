@@ -62,6 +62,8 @@ type PostOptions = {
   dryRun?: boolean;
   /** Error when the key already exists with a different change (default KEY_REUSED). */
   onKeyClash?: (itemName: string) => StockError;
+  /** Taking back a line this module posted (a cancelled bill): an item archived or no longer tracked since is still reversed. */
+  reversing?: boolean;
 };
 
 const text = (d: Decimal) => d.toString();
@@ -78,110 +80,115 @@ export async function getDefaultWarehouse(tx: StockTx) {
  * Locks these items' units FOR SHARE (id order), then the items FOR UPDATE (id
  * order): the order every stock write follows, so bills and openings with the
  * same items in any order can't deadlock. Call it first in a multi-item
- * transaction; postMovement's own locks then find them already held. Ids that
- * aren't this company's items are skipped (postMovement refuses them).
+ * transaction; later locks on them then find them already held. Returns what a
+ * posting checks, by item id; ids that aren't this company's items are left out.
+ * `lock: false` only reads (a preview).
  */
-export async function lockItems(tx: StockTx, companyId: string, itemIds: string[]) {
+export async function lockItems(tx: StockTx, companyId: string, itemIds: string[], lock = true) {
   const ids = [...new Set(itemIds)];
-  const units = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "Unit" WHERE "companyId" = ${companyId}
+  // The units too: FOR SHARE holds off a switch to whole numbers until the lines commit.
+  const units = await tx.$queryRaw<{ id: string; name: string; wholeNumbers: boolean }[]>`
+    SELECT id, name, "wholeNumbers" FROM "Unit" WHERE "companyId" = ${companyId}
       AND id IN (SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${companyId})
-    ORDER BY id FOR SHARE`;
-  const locked = await tx.$queryRaw<{ unitId: string }[]>`
-    SELECT "unitId" FROM "Item" WHERE id = ANY(${ids}) AND "companyId" = ${companyId} ORDER BY id FOR UPDATE`;
-  if (locked.some((i) => !units.some((u) => u.id === i.unitId))) throw new StockRefusal(refuse.busy()); // unit changed while we waited
+    ORDER BY id ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`;
+  const items = await tx.$queryRaw<{ id: string; name: string; isActive: boolean; tracksStock: boolean; unitId: string }[]>`
+    SELECT i.id, i.name, i."isActive", k."tracksStock", i."unitId"
+    FROM "Item" i JOIN "ItemKind" k ON k.id = i."kindId" AND k."companyId" = ${companyId}
+    WHERE i.id = ANY(${ids}) AND i."companyId" = ${companyId}
+    ORDER BY i.id ${lock ? Prisma.sql`FOR UPDATE OF i` : Prisma.empty}`;
+  return new Map(
+    items.map((i) => {
+      const unit = units.find((u) => u.id === i.unitId);
+      if (!unit) throw new StockRefusal(refuse.busy()); // unit changed while we waited
+      return [i.id, { ...i, unit }];
+    })
+  );
 }
 
 /**
- * The one write path for stock. Call it inside a db(ctx.companyId) transaction
- * (T07–T09 inside their document's own transaction); a refusal is thrown as
- * StockRefusal so the whole transaction rolls back. With dryRun it runs the
- * same checks without locks or writes.
+ * The one write path for stock: a document's lines together, in the same number
+ * of queries however many there are. Call it inside a db(ctx.companyId)
+ * transaction (T07–T09 inside their document's own); a refusal is thrown as
+ * StockRefusal, with the refused line's `index`, so the whole transaction rolls
+ * back. With dryRun it runs the same checks without locks or writes.
  *
- * Order: lock the unit FOR SHARE, then the item FOR UPDATE (the same order as
- * item saves and renameUnit, so they can't deadlock), replay a known key, check
- * the item, read the balance, refuse below zero, insert the line, add to the
- * balance row (or create it).
+ * Order: lock units then items (lockItems), replay known keys, check each line
+ * against the balance the lines before it leave, refuse below zero, insert the
+ * lines, add to the balance rows (or create them).
  */
-export async function postMovement(
+export async function postMovements(
   tx: StockTx,
   ctx: Ctx,
-  line: MovementLine,
+  lines: MovementLine[],
   opts: PostOptions = {}
-): Promise<WriteResult> {
+): Promise<WriteResult[]> {
+  if (!lines.length) return [];
   const co = ctx.companyId;
   const dry = opts.dryRun ?? false;
+  const itemIds = [...new Set(lines.map((l) => l.itemId))];
 
-  // The item's unit, FOR SHARE: holds off a switch to whole numbers until this line commits.
-  const [unit] = await tx.$queryRaw<{ id: string; name: string; wholeNumbers: boolean }[]>`
-    SELECT id, name, "wholeNumbers" FROM "Unit"
-    WHERE "companyId" = ${co} AND id = (SELECT "unitId" FROM "Item" WHERE id = ${line.itemId} AND "companyId" = ${co})
-    ${dry ? Prisma.empty : Prisma.sql`FOR SHARE`}
-  `;
-  if (!unit) throw new StockRefusal(refuse.itemNotFound());
-  // Postings for one item queue up here; other items are not blocked.
-  const [item] = await tx.$queryRaw<{ name: string; isActive: boolean; tracksStock: boolean; unitId: string }[]>`
-    SELECT i.name, i."isActive", k."tracksStock", i."unitId"
-    FROM "Item" i JOIN "ItemKind" k ON k.id = i."kindId" AND k."companyId" = ${co}
-    WHERE i.id = ${line.itemId} AND i."companyId" = ${co}
-    ${dry ? Prisma.empty : Prisma.sql`FOR UPDATE OF i`}
-  `;
-  if (!item) throw new StockRefusal(refuse.itemNotFound());
-  if (item.unitId !== unit.id) throw new StockRefusal(refuse.busy()); // unit changed while we waited
+  const items = await lockItems(tx, co, itemIds, !dry);
   const warehouse = await getDefaultWarehouse(tx);
   if (!warehouse) throw new StockRefusal(refuse.noLocation());
-  const balance = await tx.stockBalance.findFirst({
-    where: { itemId: line.itemId, warehouseId: warehouse.id },
-    select: { quantity: true },
+  const balances = await tx.stockBalance.findMany({
+    where: { itemId: { in: itemIds }, warehouseId: warehouse.id },
+    select: { itemId: true, quantity: true },
   });
-  const before = balance?.quantity ?? ZERO;
-
-  // A retry with the same key gets the line it already made.
-  const existing = await tx.stockMovement.findFirst({ where: { idempotencyKey: line.idempotencyKey } });
-  if (existing) {
-    if (existing.itemId !== line.itemId || !existing.quantity.equals(line.quantity)) {
-      throw new StockRefusal(opts.onKeyClash?.(item.name) ?? refuse.keyReused());
-    }
-    return {
-      onHandBefore: text(before),
-      onHandAfter: text(before),
-      unit: unit.name,
-      line: previewOf(existing),
-      replayed: true,
-    };
-  }
-
-  if (!item.isActive) throw new StockRefusal(refuse.archived(item.name));
-  if (!item.tracksStock) throw new StockRefusal(refuse.notTracked(item.name));
-  if (unit.wholeNumbers && !line.quantity.isInteger()) throw new StockRefusal(refuse.wholeNumber(unit.name));
-  const after = before.plus(line.quantity);
-  if (after.isNegative()) throw new StockRefusal(refuse.insufficient(item.name, before, unit.name, line.quantity.abs()));
-  if (after.gt(MAX_QUANTITY)) throw new StockRefusal(refuse.tooLarge(unit.name)); // the balance column holds Decimal(14,3)
+  const made = await tx.stockMovement.findMany({ where: { idempotencyKey: { in: lines.map((l) => l.idempotencyKey) } } });
+  const byKey = new Map(made.map((m) => [m.idempotencyKey, m]));
+  const onHand = new Map(balances.map((b) => [b.itemId, b.quantity]));
 
   const who = { source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null };
-  const result = (l: LinePreview) => ({
-    onHandBefore: text(before),
-    onHandAfter: text(after),
-    unit: unit.name,
-    line: l,
-    replayed: false,
-  });
-  if (dry) {
-    return result({
-      id: null,
-      itemId: line.itemId,
-      quantity: text(line.quantity),
-      refType: line.refType,
-      refId: line.refId,
-      note: line.note,
-      unitCost: line.unitCost ? text(line.unitCost) : null,
-      ...who,
-      createdAt: null,
-    });
-  }
+  const added = new Map<string, Decimal>(); // per item, what the new lines add
+  const fresh: MovementLine[] = [];
+  const results = lines.map((line, index): WriteResult => {
+    const no = (e: StockError) => new StockRefusal(e, index);
+    const item = items.get(line.itemId);
+    if (!item) throw no(refuse.itemNotFound());
+    const unit = item.unit;
+    const before = onHand.get(line.itemId) ?? ZERO;
 
-  const created = await tx.stockMovement.create({
-    data: {
+    // A retry with the same key gets the line it already made.
+    const existing = byKey.get(line.idempotencyKey);
+    if (existing) {
+      if (existing.itemId !== line.itemId || !existing.quantity.equals(line.quantity)) {
+        throw no(opts.onKeyClash?.(item.name) ?? refuse.keyReused());
+      }
+      return { onHandBefore: text(before), onHandAfter: text(before), unit: unit.name, line: previewOf(existing), replayed: true };
+    }
+
+    if (!opts.reversing && !item.isActive) throw no(refuse.archived(item.name));
+    if (!opts.reversing && !item.tracksStock) throw no(refuse.notTracked(item.name));
+    if (unit.wholeNumbers && !line.quantity.isInteger()) throw no(refuse.wholeNumber(unit.name));
+    const after = before.plus(line.quantity);
+    if (after.isNegative()) throw no(refuse.insufficient(item.name, before, unit.name, line.quantity.abs()));
+    if (after.gt(MAX_QUANTITY)) throw no(refuse.tooLarge(unit.name)); // the balance column holds Decimal(14,3)
+
+    onHand.set(line.itemId, after);
+    added.set(line.itemId, (added.get(line.itemId) ?? ZERO).plus(line.quantity));
+    fresh.push(line);
+    return {
+      onHandBefore: text(before),
+      onHandAfter: text(after),
+      unit: unit.name,
+      replayed: false,
+      line: {
+        id: null,
+        itemId: line.itemId,
+        quantity: text(line.quantity),
+        refType: line.refType,
+        refId: line.refId,
+        note: line.note,
+        unitCost: line.unitCost ? text(line.unitCost) : null,
+        ...who,
+        createdAt: null,
+      },
+    };
+  });
+  if (dry || !fresh.length) return results;
+
+  const created = await tx.stockMovement.createManyAndReturn({
+    data: fresh.map((line) => ({
       companyId: co,
       itemId: line.itemId,
       warehouseId: warehouse.id,
@@ -194,21 +201,34 @@ export async function postMovement(
       note: line.note,
       createdById: ctx.userId,
       ...who,
-    },
+    })),
   });
   // Not INSERT ... ON CONFLICT: Postgres checks CHECK (quantity >= 0) on the row
-  // it would insert, so every removal would fail. The item lock makes this safe.
-  if (balance) {
-    await tx.stockBalance.updateMany({
-      where: { itemId: line.itemId, warehouseId: warehouse.id },
-      data: { quantity: { increment: line.quantity }, lastMovementAt: created.createdAt },
-    });
-  } else {
-    await tx.stockBalance.create({
-      data: { companyId: co, itemId: line.itemId, warehouseId: warehouse.id, quantity: line.quantity, lastMovementAt: created.createdAt },
+  // it would insert, so every removal would fail. The item locks make this safe.
+  const at = created[0].createdAt;
+  const had = new Set(balances.map((b) => b.itemId));
+  const changed = [...added].filter(([itemId]) => had.has(itemId));
+  if (changed.length) {
+    await tx.$executeRaw`
+      UPDATE "StockBalance" b SET quantity = b.quantity + d.delta,
+        "lastMovementAt" = ${at.toISOString()}::timestamptz AT TIME ZONE 'UTC', "updatedAt" = now() AT TIME ZONE 'UTC'
+      FROM unnest(${changed.map(([itemId]) => itemId)}::text[], ${changed.map(([, q]) => text(q))}::numeric[]) AS d("itemId", delta)
+      WHERE b."companyId" = ${co} AND b."warehouseId" = ${warehouse.id} AND b."itemId" = d."itemId"`;
+  }
+  const first = [...added].filter(([itemId]) => !had.has(itemId));
+  if (first.length) {
+    await tx.stockBalance.createMany({
+      data: first.map(([itemId, quantity]) => ({ companyId: co, itemId, warehouseId: warehouse.id, quantity, lastMovementAt: at })),
     });
   }
-  return result(previewOf(created));
+  const saved = new Map(created.map((m) => [m.idempotencyKey, m]));
+  return results.map((r, i) => (r.replayed ? r : { ...r, line: previewOf(saved.get(lines[i].idempotencyKey)!) }));
+}
+
+/** One line through postMovements. */
+export async function postMovement(tx: StockTx, ctx: Ctx, line: MovementLine, opts: PostOptions = {}): Promise<WriteResult> {
+  const [result] = await postMovements(tx, ctx, [line], opts);
+  return result;
 }
 
 function previewOf(m: {
@@ -482,7 +502,8 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
     const more = fetched.length > limit;
     const page = newer ? fetched.slice(0, limit).reverse() : fetched.slice(0, limit);
 
-    const [balance, newerSum, opening, reversals, users] = await Promise.all([
+    const billIds = [...new Set(page.filter((l) => l.refId && l.refType?.startsWith("PURCHASE")).map((l) => l.refId as string))];
+    const [balance, newerSum, opening, reversals, users, bills] = await Promise.all([
       client.stockBalance.aggregate({ where: { itemId }, _sum: { quantity: true } }),
       page.length
         ? client.stockMovement.aggregate({ where: { itemId, ...newerThan(page[0]) }, _sum: { quantity: true }, _count: true })
@@ -495,7 +516,9 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         where: { id: { in: [...new Set(page.map((l) => l.createdById).filter((u): u is string => !!u))] } },
         select: { id: true, name: true },
       }),
+      billIds.length ? client.purchase.findMany({ where: { id: { in: billIds } }, select: { id: true, number: true } }) : [],
     ]);
+    const billNumber = new Map(bills.map((b) => [b.id, b.number]));
     const onHand = balance._sum.quantity ?? ZERO;
     const top = onHand.minus(newerSum?._sum.quantity ?? ZERO);
     const balances = runningBalances(top, page.map((l) => l.quantity));
@@ -523,6 +546,7 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         type: l.type,
         refType: l.refType,
         refId: l.refId,
+        purchaseNumber: (l.refId && billNumber.get(l.refId)) || null,
         quantity: text(l.quantity),
         balance: text(balances[i]),
         unitCost: l.unitCost ? text(l.unitCost) : null,
