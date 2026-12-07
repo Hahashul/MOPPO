@@ -6,7 +6,7 @@ The gate every module follows. No production code lives in this file.
 
 Every business table carries `companyId`. A coder never writes tenant data with the raw Prisma client — every operation goes through `db(companyId)` (`src/backend/database/db.ts`), a `prisma.$extends` that forces `companyId` on create and on the `where` of every read, update and delete.
 
-Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, StockBalance, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global.
+Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, StockBalance, Purchase, PurchaseLine, NumberSequence, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global; the company profile service (`modules/company`) reads and writes only `where: { id: ctx.companyId }`.
 
 - Services take `companyId: string` first and pass it to `db()`. A read without it fails review.
 - Raw SQL bypasses the extension. New raw SQL must add `AND "companyId" = ${companyId}` by hand, like the custom-field sort does today (`setFieldSortAction` saves the choice in `Company.settings.customFieldSort` and rewrites `sortOrder`; contact and item forms follow that order).
@@ -47,25 +47,25 @@ Never: raw Prisma on tenant data; change `companyId`; mutate `StockMovement` or 
 
 `AuditLog` (companyId, userId, entity, entityId, action, oldValue, newValue, createdAt) is append-only.
 
-`writeAudit()` (`src/backend/database/audit.ts`) writes it inside the same transaction as the change, with the before/after snapshot; a no-op update writes nothing. Actions: CREATE, UPDATE, ACTIVATE, ARCHIVE, DELETE.
+`writeAudit()` (`src/backend/database/audit.ts`) writes it inside the same transaction as the change, with the before/after snapshot; a no-op update writes nothing. Actions: CREATE, UPDATE, ACTIVATE, ARCHIVE, DELETE, and for bills RECEIVE, CANCEL, DISCARD.
 
-Covered today: every mutating action in Items, Contacts and Settings (custom fields, item types, units) — create, edit, archive/restore and permanent delete. A write that changes nothing writes no row, so the log stays readable. Purchases, sales and production must be audited when they are built.
+Covered today: every mutating action in Items, Contacts and Settings (custom fields, item types, units) — create, edit, archive/restore and permanent delete. A write that changes nothing writes no row, so the log stays readable. Company details and purchase bills (with header and line snapshots, and each cost price a receive changes) are audited too. Sales and production must be audited when they are built.
 
 ## 6. Stock ledger
 
 `StockMovement` is append-only: a trigger refuses UPDATE, DELETE and TRUNCATE, and `CHECK (quantity <> 0)` refuses empty lines. Positive is in, negative is out. Mistakes are new lines (an adjustment or a reversal).
 
-`StockBalance` holds on hand per item and warehouse, a stored copy of `SUM(quantity)` (no row = 0, `CHECK (quantity >= 0)`). Only `postMovement` and `rebuildBalances` write it; every on-hand number on screen reads it. `npm run stock:check` compares it with the lines (`-- --fix` rebuilds, with an audit row).
+`StockBalance` holds on hand per item and warehouse, a stored copy of `SUM(quantity)` (no row = 0, `CHECK (quantity >= 0)`). Only `postMovements` and `rebuildBalances` write it; every on-hand number on screen reads it. `npm run stock:check` compares it with the lines (`-- --fix` rebuilds, with an audit row).
 
-Every posting goes through `postMovement` (`src/backend/modules/stock/service.ts`), inside one short transaction, in this order: lock the item's unit `FOR SHARE` (whole numbers), then the item `FOR UPDATE` (if its unit changed in between, RETRY), replay a known key, check the item, read the balance, refuse below zero or above 99999999999.999, insert the line, update the balance row (or create it). Opening stock first locks its units in id order, then its items in id order, and rechecks that each item's unit is among the locked ones.
+Every posting goes through `postMovements` (`src/backend/modules/stock/service.ts`; `postMovement` is its one-line form), inside one short transaction. A document passes all its lines at once, so the number of queries doesn't grow with the lines. In order: `lockItems` locks the units `FOR SHARE` (whole numbers) and then the items `FOR UPDATE`, both in id order (if a unit changed in between, RETRY); known keys replay; each line is checked against the balance the lines before it leave, refusing below zero or above 99999999999.999; the lines are inserted; the balance rows are updated (or created). Opening stock locks all its items first, then posts row by row to report every bad row.
 
-Lock order everywhere: custom-field advisory lock, then the unit, then items in id order. Item saves and `renameUnit` already follow it; never lock an item and then its unit (that deadlocked with unit renames).
+Lock order everywhere: custom-field advisory lock, then the document row, then (bills) the company and the supplier contact, then units in id order, then items in id order, then the number sequence. A draft save locks the supplier `FOR UPDATE`, which makes the duplicate bill number check safe; receive takes it `FOR SHARE`, so receives from one supplier don't queue. Item saves and `renameUnit` already follow it; never lock an item and then its unit (that deadlocked with unit renames).
 
-A rolled-back or timed-out transaction (deadlock 40P01, serialization failure 40001, write conflict P2034, transaction timeout P2028, no free connection P2024) returns RETRY with the busy message ("Stock was busy with other changes…"); only a dropped connection (P1017) says the connection dropped. Writes to one item queue on its row lock, so the shared Prisma client gives a transaction 10 s to start and 20 s to finish.
+A rolled-back or timed-out transaction (deadlock 40P01, serialization failure 40001, write conflict P2034, transaction timeout P2028, no free connection P2024) returns RETRY with the module's busy message (`runService`, `src/backend/lib/service-run.ts`); only a dropped connection (P1017) says the connection dropped. Writes to one item queue on its row lock, so the shared Prisma client gives a transaction 10 s to start and 20 s to finish.
 
-Stock roles (owner, until T12): `authorize(ctx, action)` in `stock/service.ts` runs before every stock call and reads the person's membership for `ctx.userId` in `ctx.companyId`. Any member reads and adjusts; opening stock and reversals need OWNER/ADMIN; a non-member gets FORBIDDEN. It lives in the service so the Moppo agent gets exactly its person's rights (Q8). Reads return `can: { opening, reverse }` for the screens. T12 moves it into a shared module with the full roles matrix.
+Roles (owner, until T12): `authorize` in `src/backend/lib/authorize.ts` runs before every stock, company and purchase call and reads the person's membership for `ctx.userId` in `ctx.companyId`. Any member reads, adjusts, and enters and receives bills; opening stock, reversals, cancelling a received bill and changing the company details need OWNER/ADMIN; a non-member gets FORBIDDEN. It lives in the service so the Moppo agent gets exactly its person's rights (Q8). Reads return `can: { opening, reverse }` for the screens. T12 replaces its list with the full roles matrix.
 
-Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex` — `OPENING:<itemId>:0`, `ADJUST:<requestId>:0`, `REVERSAL:<movementId>:0`; T07–T09 use their document and line.
+Every posting sets `idempotencyKey`; `@@unique([companyId, idempotencyKey])` makes a retry return the existing row instead of double-posting. Format: `refType:refId:lineIndex` — `OPENING:<itemId>:0`, `ADJUST:<requestId>:0`, `REVERSAL:<movementId>:0`; purchases use `PURCHASE:<purchaseId>:<lineNo>` and `PURCHASE_CANCEL:<purchaseId>:<lineNo>`; T08–T09 use their document and line.
 
 `refType`/`refId` point at the creating record; `createdById` is always the person, and `source` (`USER` | `AGENT`) with `agentId` says whether the Moppo agent acted for them.
 
@@ -75,7 +75,7 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 
 - Item types and units are refused while any item uses them.
 - A custom field is refused while any record has a value saved in it (an unticked Yes/No box does not count); hide it instead.
-- An item is refused once it has stock movements; archive it instead. Contacts have no guard yet (nothing references them); add one when purchases or sales link to contacts.
+- An item is refused once it has stock movements or is on a purchase bill, and a contact once a purchase bill uses it; archive it instead. Sales must add the same guards.
 - Every permanent delete writes a `DELETE` audit row with the old values.
 - The stock ledger and audit log are never deleted.
 
@@ -85,7 +85,9 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 - Money and quantities are Decimal: (14,2) money, item cost price included; (14,4) only for `StockMovement.unitCost`; (14,3) quantity; (5,2) tax rate. Never float.
 - `createdAt` everywhere; `updatedAt` only on editable rows; neither on `StockMovement` or `AuditLog`.
 - `isActive` soft delete on business tables.
-- Per-company uniques: Item sku, Contact code, ItemKind/Unit/Warehouse name, CustomFieldDefinition key, Membership user, StockMovement idempotency key.
+- Per-company uniques: Item sku, Contact code, ItemKind/Unit/Warehouse name, CustomFieldDefinition key, Membership user, StockMovement idempotency key, Purchase number and request key, PurchaseLine line number (per purchase), NumberSequence document type and year.
+- A supplier's bill number is unique per supplier among bills that aren't cancelled, ignoring case; the service checks it under the supplier lock (no partial index, which Prisma would try to drop).
+- Document numbers come from `NumberSequence` (`src/backend/lib/numbering.ts`) and restart on 1 April, India time: `PUR/2026-27/0001`.
 - Name checks are case-insensitive in services.
 - Every quantity (item reorder level, stock movements, and purchases, sales and production lines from T06) must be a whole number when its unit has `Unit.wholeNumbers` on; check it inside the write transaction, reading the unit `FOR SHARE`, as `checkWholeNumbers` in items/service.ts does.
 
@@ -111,8 +113,7 @@ Tenant scoping via `db()`; session and role gates; custom fields with immutable 
 ## 11. Gaps to close
 
 - `Item.trackBatch` and `StockMovement.batchNo` exist although batch tracking is out of V1 (D2); leave unused.
-- Invoice sequence for `INV-2026-0001`: shape it before Sales.
-- Automated tests cover stock (T06, Vitest); modules before it have none yet, and each later module adds its own.
+- Automated tests cover stock, company and purchases (Vitest); modules before stock have none yet, and each later module adds its own.
 - Login rate limiting is planned before the pilot.
 
 ## 12. Settled decisions
@@ -127,7 +128,7 @@ Tenant scoping via `db()`; session and role gates; custom fields with immutable 
 | Stock | Append-only, on hand read from `StockBalance` (= SUM of lines, checked by `stock:check`), idempotency key `refType:refId:lineIndex` |
 | Audit | Shared helper written before the next module's mutating actions |
 | Item unit | **Foreign key**: `Item.unitId` → `Unit`, denormalised display name kept for lists |
-| Invoice numbers | Table shaped when Sales is built |
+| Document numbers | `NumberSequence`, one counter per type and financial year; sales invoices use the same helper |
 
 ## 13. Risk
 
