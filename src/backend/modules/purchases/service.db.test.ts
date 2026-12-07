@@ -221,7 +221,7 @@ describe("saving a draft", () => {
     const svc = await A.item({ kindId: A.service.id });
     const prod = await A.item({ kindId: A.product.id });
     const r = await savePurchaseDraft(A.owner, input(sup.id, [l(ok.id, "1", "1"), l(piece.id, "1.5", "1"), l(archived.id, "1", "1"), l(prod.id, "1", "1"), l("missing", "1", "1")]));
-    expect(r).toMatchObject({ ok: false, error: { code: "WHOLE_NUMBER_REQUIRED", field: "lines.1.quantity" } });
+    expect(r).toMatchObject({ ok: false, error: { code: "WHOLE_NUMBER_REQUIRED", field: "lines.1.quantity", message: "Pieces can't be fractions. Enter a whole number." } });
     expect(!r.ok && Object.keys(r.error.details ?? {}).sort()).toEqual(["lines.1.quantity", "lines.2.itemId", "lines.3.itemId", "lines.4.itemId"]);
     expect(code(await savePurchaseDraft(A.owner, input(sup.id, [l(prod.id, "1", "1")])))).toBe("ITEM_NOT_BUYABLE");
     expect(code(await savePurchaseDraft(A.owner, input(sup.id, [l(archived.id, "1", "1")])))).toBe("ITEM_ARCHIVED");

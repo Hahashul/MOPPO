@@ -30,6 +30,7 @@ import {
   REF,
   refuse,
   saveDraftInput,
+  wholeNumberMessage,
   type CancelResult,
   type DraftPreview,
   type ItemOption,
@@ -155,7 +156,7 @@ function checkLines(lines: LineIn[], items: Map<string, ItemRow>, named: boolean
     else if (!it.isActive) say("ITEM_ARCHIVED", "itemId", "This item is archived.");
     else if (!it.canBuy) say("ITEM_NOT_BUYABLE", "itemId", "This item's type can't be bought. Change it in Item types and units.");
     else if (it.wholeNumbers && !l.quantity.isInteger()) {
-      say("WHOLE_NUMBER_REQUIRED", "quantity", `${it.unitName} can't be fractions. Enter a whole number.`);
+      say("WHOLE_NUMBER_REQUIRED", "quantity", wholeNumberMessage(it.unitName));
     }
   });
   if (first) throw new PurchaseRefusal({ ...(first as PurchaseError), details });

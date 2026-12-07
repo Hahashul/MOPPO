@@ -9,6 +9,7 @@ import {
   priceBill,
   receiveInput,
   saveDraftInput,
+  wholeNumberMessage,
 } from "./schema";
 
 const D = (v: string) => new Prisma.Decimal(v);
@@ -82,6 +83,10 @@ describe("save input", () => {
 });
 
 describe("other inputs", () => {
+  it("the whole-number refusal names the unit in the plural", () => {
+    expect(["Piece", "Box", "Bunch", "Pcs"].map((u) => wholeNumberMessage(u).split(" ")[0])).toEqual(["Pieces", "Boxes", "Bunches", "Pcs"]);
+  });
+
   it("cancel needs a reason except for a preview", () => {
     expect(cancelInput.safeParse({ id: "p1", version: 3 }).error?.issues[0].path).toEqual(["reason"]);
     expect(cancelInput.safeParse({ id: "p1", version: 3, dryRun: true }).success).toBe(true);
