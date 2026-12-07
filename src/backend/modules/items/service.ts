@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
+import { isActiveWhere, sameText, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
@@ -206,14 +206,14 @@ export async function createItem(
   const [refs, nameTaken, skuTaken] = await Promise.all([
     checkRefs(companyId, p.kindId, p.unitId),
     client.item.findFirst({
-      where: { name: { equals: p.name, mode: "insensitive" } },
+      where: { name: sameText(p.name) },
       select: { id: true },
     }),
     // @@unique is case-sensitive at the database level; this check is the real
     // guard. A P2002 from a race between two creates reaches the action, which
     // shows the same SKU message.
     client.item.findFirst({
-      where: { sku: { equals: p.sku, mode: "insensitive" } },
+      where: { sku: sameText(p.sku) },
       select: { id: true },
     }),
   ]);
@@ -271,13 +271,13 @@ export async function updateItem(
     }),
     client.item.findFirst({
       where: {
-        name: { equals: p.name, mode: "insensitive" },
+        name: sameText(p.name),
         NOT: { id },
       },
       select: { id: true },
     }),
     client.item.findFirst({
-      where: { sku: { equals: p.sku, mode: "insensitive" }, NOT: { id } },
+      where: { sku: sameText(p.sku), NOT: { id } },
       select: { id: true },
     }),
   ]);

@@ -3,6 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
+import { sameText } from "@/backend/lib/filters";
 import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { perUnit } from "@/backend/lib/money";
@@ -126,8 +127,7 @@ async function assertNoDuplicate(tx: StockTx, supplierId: string, billNo: string
   const clash = await tx.purchase.findFirst({
     where: {
       supplierId,
-      // Prisma compares this with ILIKE, where % and _ are wildcards unless escaped.
-      billNo: { equals: billNo.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+      billNo: sameText(billNo),
       status: { not: "CANCELLED" },
       ...(self ? { NOT: self } : {}),
     },

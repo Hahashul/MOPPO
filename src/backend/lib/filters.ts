@@ -24,3 +24,6 @@ export function sortOrderBy<K extends string>(sort: unknown, nameField: K) {
   const key = s === "name_asc" || s === "name_desc" ? nameField : "createdAt";
   return [{ [key]: dir }, { id: dir }] as Partial<Record<K | "createdAt" | "id", "asc" | "desc">>[];
 }
+
+// "Equal, ignoring case" for duplicate checks. Prisma runs it as ILIKE, where %, _ and \ must be escaped.
+export const sameText = (v: string) => ({ equals: v.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const });
