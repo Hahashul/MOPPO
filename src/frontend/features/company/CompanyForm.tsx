@@ -44,7 +44,10 @@ const REGISTRATIONS: { value: GstRegistrationValue; label: string }[] = [
 ];
 const REGISTRATION_LABELS = Object.fromEntries(REGISTRATIONS.map((r) => [r.value, r.label]));
 
-const STATES = Object.entries(GST_STATES).map(([code, name]) => ({ code, name }));
+// A-Z for the person choosing; GST_STATES itself is keyed by code.
+const STATES = Object.entries(GST_STATES)
+  .map(([code, name]) => ({ code, name }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 type State = (typeof STATES)[number];
 
 const NO_CREDIT = "You can't claim GST on purchase bills. The GST you pay is added to item cost.";
