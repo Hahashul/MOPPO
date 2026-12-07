@@ -16,7 +16,7 @@ export const DEFAULT_ITEM_KINDS = [
   { name: "Finished good", tracksStock: true, canBuy: false, canSell: true, canBeInBom: false },
   { name: "Trading item", tracksStock: true, canBuy: true, canSell: true, canBeInBom: false },
   { name: "Consumable", tracksStock: true, canBuy: true, canSell: false, canBeInBom: false },
-  { name: "Service", tracksStock: false, canBuy: false, canSell: true, canBeInBom: false },
+  { name: "Service", tracksStock: false, canBuy: true, canSell: true, canBeInBom: false }, // bought too: freight on a supplier bill
 ] as const;
 
 export const DEFAULT_UNITS = [
