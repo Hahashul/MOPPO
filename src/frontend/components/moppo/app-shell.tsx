@@ -205,7 +205,7 @@ function NavGroupItem({ group, open, onOpenChange }: { group: NavGroup; open: bo
   );
 }
 
-export function AppSidebar({ openGroups }: { openGroups: string[] }) {
+export function AppSidebar({ openGroups, companyName }: { openGroups: string[]; companyName: string }) {
   const pathname = usePathname();
   // The page's group is open on the first paint and on every navigation; a hand-closed group stays closed until then.
   const [open, setOpen] = useState(() => withPageGroup(openGroups, pathname));
@@ -223,7 +223,10 @@ export function AppSidebar({ openGroups }: { openGroups: string[] }) {
     <Sidebar collapsible="icon" className="h-screen border-r border-sidebar-border bg-sidebar">
       <SidebarContent className="flex h-full flex-col">
         <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          <span className="text-lg font-semibold text-sidebar-foreground group-data-[collapsible=icon]:hidden">Moppo</span>
+          <div className="min-w-0 group-data-[collapsible=icon]:hidden">
+            <span className="block text-lg leading-6 font-semibold text-sidebar-foreground">Moppo</span>
+            {companyName && <span className="block truncate text-xs text-muted-foreground" title={companyName}>{companyName}</span>}
+          </div>
           <span aria-hidden="true" className="hidden text-lg font-semibold text-sidebar-foreground group-data-[collapsible=icon]:inline">
             M
           </span>
@@ -361,15 +364,16 @@ export function TopBar({ user }: TopBarProps) {
   );
 }
 
-export function AppShell({ children, user, openGroups }: {
+export function AppShell({ children, user, companyName, openGroups }: {
   children: React.ReactNode;
   user: { name: string; email: string };
+  companyName: string;
   openGroups: string[];
 }) {
   return (
     <SidebarProvider style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}>
       <RecordNameProvider>
-        <AppSidebar openGroups={openGroups} />
+        <AppSidebar openGroups={openGroups} companyName={companyName} />
         <SidebarInset>
           <TopBar user={user} />
           <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">

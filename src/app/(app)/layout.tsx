@@ -12,6 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       user={{ name: session.user.name, email: session.user.email }}
+      companyName={session.companyName}
       openGroups={parseOpenGroups(saved)}
     >
       {children}
