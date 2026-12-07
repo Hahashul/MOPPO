@@ -64,7 +64,7 @@ export function PurchasesList({ list, filters, supplier }: Props) {
           rows={rows}
           getKey={(r) => r.id}
           rowHref={(r) => (r.status === "DRAFT" ? `/purchases/${r.id}/edit` : `/purchases/${r.id}`)}
-          menu={(r) => <BillRowMenu row={r} />}
+          menu={(r) => <BillRowMenu row={r} canCancel={list.can.cancel} />}
           empty={
             filtered ? (
               <EmptyState

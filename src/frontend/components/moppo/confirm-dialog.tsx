@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
+import { cn } from "cn"
 import { Button } from "@/frontend/components/ui/button"
 import {
   Dialog,
@@ -24,9 +25,14 @@ interface ConfirmDialogProps {
   destructive?: boolean
   onConfirm: () => void
   /** A refusal from the server, shown in the dialog so the user can read it before closing. */
-  error?: string | null
+  error?: ReactNode
   /** A milder alternative between Cancel and the confirm button, e.g. "Archive instead". */
   secondary?: { label: string; onClick: () => void }
+  /** Between the description and the buttons: a preview table, a reason field. */
+  children?: ReactNode
+  confirmDisabled?: boolean
+  /** Width override for dialogs with more in them. */
+  className?: string
 }
 
 function ConfirmDialog({
@@ -42,7 +48,12 @@ function ConfirmDialog({
   onConfirm,
   error,
   secondary,
+  children,
+  confirmDisabled = false,
+  className,
 }: ConfirmDialogProps) {
+  // The safe button takes the initial focus, also when there are fields above it.
+  const cancelButton = useRef<HTMLButtonElement>(null)
   // Keep the last text while the dialog animates closed: callers often clear what it names on close.
   const [shown, setShown] = useState({ title, description })
   if (open && (shown.title !== title || shown.description !== description)) {
@@ -51,19 +62,19 @@ function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={secondary ? "p-6 sm:max-w-[480px]" : "p-6 sm:max-w-[420px]"}>
+      <DialogContent initialFocus={cancelButton} className={cn("p-6", secondary ? "sm:max-w-[480px]" : "sm:max-w-[420px]", className)}>
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>
           {shown.description ? <DialogDescription>{shown.description}</DialogDescription> : null}
         </DialogHeader>
+        {children}
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         ) : null}
         <DialogFooter className="-mx-6 -mb-6 px-6 py-4">
-          {/* First in the footer, so it takes the initial focus. */}
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+          <Button ref={cancelButton} variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             {cancelLabel}
           </Button>
           {secondary ? (
@@ -71,7 +82,7 @@ function ConfirmDialog({
               {secondary.label}
             </Button>
           ) : null}
-          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={pending}>
+          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={pending || confirmDisabled}>
             {pending ? pendingLabel : confirmLabel}
           </Button>
         </DialogFooter>

@@ -5,8 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { receivePurchaseAction } from "@/backend/modules/purchases/actions";
 import type { PurchaseError, ReceiveResult } from "@/backend/modules/purchases/schema";
-import { Button } from "@/frontend/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/frontend/components/ui/dialog";
+import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -67,62 +66,53 @@ export function ReceiveDialog({ id, version, supplierName, canEditCompany, onClo
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="p-6 sm:max-w-[640px]">
-        <DialogHeader>
-          <DialogTitle>Receive bill from {supplierName}?</DialogTitle>
-          <DialogDescription>
-            This puts the stock below on hand and sets each item&apos;s cost price. You can cancel the bill later.
-          </DialogDescription>
-        </DialogHeader>
-        {lines ? (
-          <div className="max-h-80 min-w-0 overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>On hand</TableHead>
-                  <TableHead>Cost price</TableHead>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && !pending && onClose()}
+      title={`Receive bill from ${supplierName}?`}
+      description="This puts the stock below on hand and sets each item's cost price. You can cancel the bill later."
+      confirmLabel="Receive bill"
+      pendingLabel="Receiving…"
+      destructive={false}
+      pending={pending}
+      confirmDisabled={!lines}
+      onConfirm={receive}
+      className="sm:max-w-[640px]"
+      error={refusal && (refusal.code === "COMPANY_PROFILE_MISSING" ? <GstMissing canEdit={canEditCompany} /> : failMessage(refusal))}
+    >
+      {lines ? (
+        <div className="max-h-80 min-w-0 overflow-y-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead>On hand</TableHead>
+                <TableHead>Cost price</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              {lines.map((l) => (
+                <TableRow key={l.lineNo}>
+                  <TableCell className="min-w-24 whitespace-normal">{l.itemName}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {l.tracksStock ? `${l.onHandBefore} → ${l.onHandAfter} ${l.unit}` : "No stock change"}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {formatMoney(l.costPriceBefore)} → {formatMoney(l.costPriceAfter)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody className="tabular-nums">
-                {lines.map((l) => (
-                  <TableRow key={l.lineNo}>
-                    <TableCell className="min-w-28 whitespace-normal">{l.itemName}</TableCell>
-                    <TableCell className="whitespace-normal">
-                      {l.tracksStock ? `${l.onHandBefore} → ${l.onHandAfter} ${l.unit}` : "No stock change"}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {formatMoney(l.costPriceBefore)} → {formatMoney(l.costPriceAfter)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        !refusal && (
+          <div className="space-y-2" aria-label="Loading">
+            <Skeleton className="h-8" />
+            <Skeleton className="h-8" />
           </div>
-        ) : (
-          !refusal && (
-            <div className="space-y-2" aria-label="Loading">
-              <Skeleton className="h-8" />
-              <Skeleton className="h-8" />
-            </div>
-          )
-        )}
-        {refusal && (
-          <p role="alert" className="text-sm text-destructive">
-            {refusal.code === "COMPANY_PROFILE_MISSING" ? <GstMissing canEdit={canEditCompany} /> : failMessage(refusal)}
-          </p>
-        )}
-        <DialogFooter className="-mx-6 -mb-6 px-6 py-4">
-          {/* First in the footer, so it takes the initial focus. */}
-          <Button variant="outline" onClick={onClose} disabled={pending}>
-            Cancel
-          </Button>
-          <Button onClick={receive} disabled={pending || !lines}>
-            {pending ? "Receiving…" : "Receive bill"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        )
+      )}
+    </ConfirmDialog>
   );
 }

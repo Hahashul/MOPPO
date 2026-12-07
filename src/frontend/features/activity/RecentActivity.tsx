@@ -10,7 +10,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-function ago(date: Date, now: number) {
+export function ago(date: Date, now: number) {
   const seconds = Math.round((date.getTime() - now) / 1000);
   const rtf = new Intl.RelativeTimeFormat("en-IN", { numeric: "auto" });
   for (const [unit, size] of UNITS) {
