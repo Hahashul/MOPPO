@@ -126,6 +126,8 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
           const found = fieldErrors(res.error, lines.map((l) => l.key));
           if (code === "RETRY" || Object.keys(found).length === 0) return void toast.error(failMessage(res.error));
           setErrors(found);
+          // The message under the field can be off screen, or already there from the preview.
+          toast.error(failMessage(res.error), { id: "purchase-form" });
           const first = FIELD_IDS.find((f) => found[f]);
           if (first) document.getElementById(first)?.focus();
           return;
