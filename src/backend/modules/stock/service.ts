@@ -86,6 +86,8 @@ export async function getDefaultWarehouse(tx: StockTx) {
  * `lock: false` only reads (a preview).
  */
 export async function lockItems(tx: StockTx, companyId: string, itemIds: string[], lock = true) {
+  // The raw SQL here is scoped by companyId, the Prisma calls around it by tx: a caller that mixes two companies is a bug.
+  if (tx.$companyId() !== companyId) throw new Error("Stock refused: the database client is scoped to another company.");
   const ids = [...new Set(itemIds)];
   // The units too: FOR SHARE holds off a switch to whole numbers until the lines commit.
   const units = await tx.$queryRaw<{ id: string; name: string; wholeNumbers: boolean }[]>`

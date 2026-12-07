@@ -29,6 +29,8 @@ const TENANT_MODELS = [
 /* eslint-disable @typescript-eslint/no-explicit-any -- Prisma hands the extension untyped args */
 export function db(companyId: string) {
   return prisma.$extends({
+    // Which company this client and its transactions are scoped to, for code that also writes raw SQL.
+    client: { $companyId: () => companyId },
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {

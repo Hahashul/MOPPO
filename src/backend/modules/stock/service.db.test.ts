@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { prisma } from "@/backend/database/db";
+import { db, prisma } from "@/backend/database/db";
 import { renameUnit } from "@/backend/modules/item-setup/service";
 import { getItem, listItems } from "@/backend/modules/items/service";
 import type { Ctx } from "@/backend/lib/ctx";
@@ -9,7 +10,9 @@ import {
   getItemLedger,
   getOnHand,
   listStock,
+  lockItems,
   postAdjustment,
+  postMovements,
   postOpeningStock,
   rebuildBalances,
   reverseMovement,
@@ -278,6 +281,23 @@ describe("tenancy", () => {
     expect(list.ok && list.data.total).toBe(0);
     expect(await getOnHand(B.ctx, [it1.id])).toEqual({ ok: true, data: { [it1.id]: "0" } });
     expect(await lineCount(it1.id)).toBe(1);
+  });
+
+  it("postMovements and lockItems refuse a database client scoped to another company", async () => {
+    const it1 = await A.item();
+    const line = {
+      itemId: it1.id, quantity: new Prisma.Decimal("1"), type: "ADJUSTMENT" as const, refType: "ADJUST", refId: null,
+      idempotencyKey: `ADJUST:${randomUUID()}:0`, note: "qa mixed",
+    };
+    const refused = "scoped to another company";
+    const ofB = db(B.company.id);
+    await expect(ofB.$transaction((tx) => postMovements(tx, A.ctx, [line]))).rejects.toThrow(refused);
+    await expect(postMovements(ofB, A.ctx, [line], { dryRun: true })).rejects.toThrow(refused);
+    await expect(ofB.$transaction((tx) => lockItems(tx, A.company.id, [it1.id]))).rejects.toThrow(refused);
+    expect(await lineCount(it1.id)).toBe(0);
+    // the matching pair posts
+    await db(A.company.id).$transaction((tx) => postMovements(tx, A.ctx, [line]));
+    expect(await balanceOf(it1.id)).toBe("1");
   });
 });
 
