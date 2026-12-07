@@ -58,7 +58,7 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canMana
       key: "creditLimit",
       header: "Credit limit",
       align: "right",
-      cell: (c) => (c.type === "SUPPLIER" ? null : `₹${Number(c.creditLimit.toString()).toLocaleString("en-IN")}`),
+      cell: (c) => (c.type === "SUPPLIER" || Number(c.creditLimit.toString()) === 0 ? null : `₹${Number(c.creditLimit.toString()).toLocaleString("en-IN")}`),
     },
     ...(status === "all"
       ? [{ key: "status", header: "Status", cell: (c: Contact) => (c.isActive ? null : <span className="text-muted-foreground">Archived</span>) }]
