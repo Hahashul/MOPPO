@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { sameText } from "@/backend/lib/filters";
+import { containsText, sameText } from "@/backend/lib/filters";
 import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { perUnit } from "@/backend/lib/money";
@@ -693,7 +693,7 @@ export function listPurchases(ctx: Ctx, input: unknown): Promise<PurchaseResult<
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(f.from || f.to ? { billDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),
       ...(q
-        ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { billNo: { contains: q, mode: "insensitive" } }, { supplierName: { contains: q, mode: "insensitive" } }] }
+        ? { OR: [{ number: containsText(q) }, { billNo: containsText(q) }, { supplierName: containsText(q) }] }
         : {}),
     };
     const orderBy: Prisma.PurchaseOrderByWithRelationInput[] = {
@@ -723,7 +723,7 @@ export function searchSuppliers(ctx: Ctx, input: unknown): Promise<PurchaseResul
   const f = lookupInput.parse(input ?? {});
   return run(ctx, "purchase.read", async (_ctx, client) => {
     const rows = await client.contact.findMany({
-      where: { isActive: true, type: { in: ["SUPPLIER", "BOTH"] }, ...(f.q ? { name: { contains: f.q, mode: "insensitive" } } : {}) },
+      where: { isActive: true, type: { in: ["SUPPLIER", "BOTH"] }, ...(f.q ? { name: containsText(f.q) } : {}) },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       take: f.limit,
       select: { id: true, name: true, taxId: true },
@@ -743,7 +743,7 @@ export function searchPurchaseItems(ctx: Ctx, input: unknown): Promise<PurchaseR
       where: {
         isActive: true,
         kind: { canBuy: true, isActive: true },
-        ...(f.q ? { OR: [{ name: { contains: f.q, mode: "insensitive" } }, { sku: { contains: f.q, mode: "insensitive" } }] } : {}),
+        ...(f.q ? { OR: [{ name: containsText(f.q) }, { sku: containsText(f.q) }] } : {}),
       },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       take: f.limit,

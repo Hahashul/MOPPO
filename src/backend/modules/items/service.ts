@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isActiveWhere, sameText, sortOrderBy } from "@/backend/lib/filters";
+import { containsText, isActiveWhere, sameText, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
@@ -22,9 +22,9 @@ export async function listItems(companyId: string, f: ItemFilters) {
   const q = f.q?.trim();
   if (q) {
     where.OR = [
-      { name: { contains: q, mode: "insensitive" } },
-      { sku: { contains: q, mode: "insensitive" } },
-      { hsn: { contains: q, mode: "insensitive" } },
+      { name: containsText(q) },
+      { sku: containsText(q) },
+      { hsn: containsText(q) },
     ];
   }
 

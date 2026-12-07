@@ -4,6 +4,7 @@ import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
+import { escapeLike } from "@/backend/lib/filters";
 import { runService } from "@/backend/lib/service-run";
 import {
   adjustInput,
@@ -400,7 +401,7 @@ export async function listStock(ctx: Ctx, input: unknown): Promise<StockResult<S
     if (f.status !== "all") conditions.push(Prisma.sql`i."isActive" = ${f.status === "active"}`);
     if (f.kindId) conditions.push(Prisma.sql`i."kindId" = ${f.kindId}`);
     if (f.q) {
-      const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
+      const like = `%${escapeLike(f.q)}%`;
       conditions.push(Prisma.sql`(i.name ILIKE ${like} OR i.sku ILIKE ${like})`);
     }
     // Owner's marker rule: Out at or below 0; Low only with a reorder level set.

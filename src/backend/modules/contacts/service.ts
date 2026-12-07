@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
+import { containsText, isActiveWhere, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import {
@@ -26,10 +26,10 @@ export async function listContacts(companyId: string, f: ContactFilters) {
   const q = f.q?.trim();
   if (q) {
     where.OR = [
-      { name: { contains: q, mode: "insensitive" } },
-      { code: { contains: q, mode: "insensitive" } },
-      { phone: { contains: q, mode: "insensitive" } },
-      { email: { contains: q, mode: "insensitive" } },
+      { name: containsText(q) },
+      { code: containsText(q) },
+      { phone: containsText(q) },
+      { email: containsText(q) },
     ];
   }
 

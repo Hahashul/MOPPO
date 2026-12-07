@@ -25,5 +25,9 @@ export function sortOrderBy<K extends string>(sort: unknown, nameField: K) {
   return [{ [key]: dir }, { id: dir }] as Partial<Record<K | "createdAt" | "id", "asc" | "desc">>[];
 }
 
-// "Equal, ignoring case" for duplicate checks. Prisma runs it as ILIKE, where %, _ and \ must be escaped.
-export const sameText = (v: string) => ({ equals: v.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const });
+// %, _ and \ are special in LIKE and ILIKE, and Prisma doesn't escape them for its case-insensitive filters.
+export const escapeLike = (v: string) => v.replace(/[\\%_]/g, "\\$&");
+/** "Equal, ignoring case", for duplicate checks. */
+export const sameText = (v: string) => ({ equals: escapeLike(v), mode: "insensitive" as const });
+/** "Contains, ignoring case", for search boxes. */
+export const containsText = (v: string) => ({ contains: escapeLike(v), mode: "insensitive" as const });
