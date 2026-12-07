@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { RecordActivity } from "@/backend/database/audit";
 import { deleteContactAction, setContactActiveAction } from "@/backend/modules/contacts/actions";
-import type { PurchaseList } from "@/backend/modules/purchases/schema";
+import type { PurchaseList, SupplierSummary } from "@/backend/modules/purchases/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -12,6 +12,7 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
 import { SupplierBills } from "@/frontend/features/purchases/SupplierBills";
+import { ContactSummary } from "./ContactSummary";
 import { CONTACT_TYPE_LABELS } from "./labels";
 
 type Contact = {
@@ -34,6 +35,7 @@ type Props = {
   fields: CustomFieldDef[];
   activity: RecordActivity[];
   bills: PurchaseList;
+  summary: SupplierSummary;
   canManage: boolean;
 };
 
@@ -41,10 +43,12 @@ function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, bills, canManage }: Props) {
+export function ContactView({ contact, fields, activity, bills, summary, canManage }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
+  // A customer has no bills, unless they were a supplier before.
+  const hasBillsSection = contact.type !== "CUSTOMER" || bills.total > 0;
 
   return (
     <div className="space-y-6">
@@ -78,8 +82,16 @@ export function ContactView({ contact, fields, activity, bills, canManage }: Pro
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-6">
+      {/* Source order is the phone order: Summary, the details, then activity. */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr]">
+        <ContactSummary
+          className="lg:col-start-2 lg:row-start-1"
+          contactId={contact.id}
+          bills={hasBillsSection ? { ...summary, any: bills.total > 0 } : null}
+          canAddBill={contact.isActive && contact.type !== "CUSTOMER"}
+          creditLimit={contact.type !== "SUPPLIER" && Number(contact.creditLimit.toString()) > 0 ? formatRupees(contact.creditLimit) : null}
+        />
+        <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <Card>
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -124,27 +136,10 @@ export function ContactView({ contact, fields, activity, bills, canManage }: Pro
               </CardContent>
             </Card>
           )}
-          {/* A customer has no bills, unless they were a supplier before. */}
-          {(contact.type !== "CUSTOMER" || bills.total > 0) && <SupplierBills supplierId={contact.id} bills={bills} />}
+          {hasBillsSection && <SupplierBills supplierId={contact.id} bills={bills} />}
         </div>
 
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  {
-                    label: "Credit limit",
-                    value: contact.type === "SUPPLIER" ? null : formatRupees(contact.creditLimit),
-                    wide: true,
-                  },
-                ]}
-              />
-            </CardContent>
-          </Card>
+        <div className="lg:col-start-2 lg:self-start">
           <RecentActivity
             entries={activity}
             vocab={{
