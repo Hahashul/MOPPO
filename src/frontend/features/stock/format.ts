@@ -14,3 +14,6 @@ export const formatDayTime = (iso: string) => `${formatDay(iso)}, ${formatTime(i
 
 /** A signed quantity with a visible sign: "+5", "−2". */
 export const formatSigned = (quantity: string) => (quantity.startsWith("-") ? `−${quantity.slice(1)}` : `+${quantity}`);
+
+/** Today as YYYY-MM-DD in India, for date inputs. */
+export const indiaToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
