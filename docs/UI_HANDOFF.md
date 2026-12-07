@@ -44,10 +44,39 @@ Map `--color-success`/`--color-warning` in `@theme inline`.
 ### O2. Shell, page header, width rule
 
 - Sidebar 256px, `bg-sidebar`, `border-r`. Active item: `bg-muted text-foreground` + 2px `bg-primary` left bar, icon `text-primary`. Collapsed (desktop) it becomes a 64px icon rail (`collapsible="icon"`): 20px icons in 44px buttons, a tooltip with the page name, active item still marked, group labels hidden, wordmark "M". Mobile: a sheet. Nav items live in `moppo/nav.ts` (also used by /settings). Grouping, collapsible groups and the rail flyout: O12.
-- Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, switches full sidebar ↔ icon rail on desktop, also Ctrl+B), then the breadcrumb. The root crumb is "Dashboard" (link); on /dashboard it is the only crumb. Examples: "Dashboard › Contacts › Example Lighting Co", "Dashboard › Settings › Custom fields" ("Settings" links to /settings).
+- Top bar: a "Toggle navigation" `SidebarTrigger` at every width (opens the sheet on mobile, switches full sidebar ↔ icon rail on desktop, also Ctrl+B), then the breadcrumb (see "Breadcrumbs" below).
 - Account menu: name and email, then Profile (/profile) and Settings (/settings), separator, Sign out (`destructive`, red icon). Nothing is highlighted until hover or keyboard. /profile: edit name; email read-only; change password (current, new, confirm). /settings: the settings sections as a list, future ones disabled.
 - Content: every page `mx-auto w-full max-w-[1440px]` with the page padding above. No per-page narrower caps. Left and right edges equal.
 - `PageHeader`: title + optional one-line description (`max-w-[65ch]`, muted) left; actions right, top-aligned; `mb-6`. Max one primary (`default`) + one `outline`. Button label with `Plus` icon, never a "+" character.
+
+**Breadcrumbs.** The trail follows the sidebar: a home icon, the sidebar group (if the page is in one), the page, then the record and action.
+- Home: a `House` icon (16px) linking to `/dashboard`, `aria-label="Dashboard"`, `size-8` with the hit area extended to 40px, followed by the usual separator. On `/dashboard` there is no icon; the trail is just "Dashboard".
+- A group name ("Inventory", "Buying") is muted plain text, not a link, because it is not a page. "Settings" is the exception: it links to `/settings`.
+- Page and record crumbs link to their page. The last crumb is the current page (`aria-current="page"`, not a link). "Edit" is only ever the last crumb.
+- Below `sm`: one line, never wrapping; the home icon plus at most two crumbs. A list page shows group and page ("Buying › Purchases"); a deeper page drops the earlier crumbs and shows the parent and the current one ("Purchases › PUR/2026-27/0004"). Only the last crumb truncates with an ellipsis, except before "Edit", where the record name truncates and "Edit" stays whole. The icon, the separators and the account button never shrink.
+
+Exact text for every page (the home icon precedes all but the first; "→" gives the phone form where it differs):
+- `/dashboard`: Dashboard
+- `/contacts`: Contacts
+- `/contacts/new`: Contacts › Add contact
+- `/contacts/[id]`: Contacts › {name}
+- `/contacts/[id]/edit`: Contacts › {name} › Edit → {name} › Edit
+- `/items`: Inventory › Items
+- `/items/new`: Inventory › Items › Add item → Items › Add item
+- `/items/[id]`: Inventory › Items › {name} → Items › {name}
+- `/items/[id]/edit`: Inventory › Items › {name} › Edit → {name} › Edit
+- `/stock`: Inventory › Stock
+- `/stock/opening`: Inventory › Stock › Opening stock → Stock › Opening stock
+- `/stock/[itemId]`: Inventory › Stock › {item name} → Stock › {item name}
+- `/purchases`: Buying › Purchases
+- `/purchases/new`: Buying › Purchases › Add bill → Purchases › Add bill
+- `/purchases/[id]`: Buying › Purchases › {bill number, or "Draft" for a discarded draft} → Purchases › {the same}
+- `/purchases/[id]/edit`: Buying › Purchases › Draft → Purchases › Draft (no "Edit": a draft has no separate view page)
+- `/settings`: Settings
+- `/settings/company`: Settings › Company
+- `/settings/custom-fields`: Settings › Custom fields
+- `/settings/item-setup`: Settings › Item types and units
+- `/profile`: Profile
 
 ### O3. `RecordTable` — one list pattern
 
@@ -80,7 +109,7 @@ Every list (contacts, items, custom fields, item types, units) has the same tool
 - Header: name as title; description line `Supplier · DLR-001` muted. Actions: Edit (`default`), Archive (`outline`) → confirm dialog. Archived record: banner `Alert` "This contact is archived." + Restore replaces Archive.
 - Grid `lg:grid-cols-[minmax(0,1fr)_360px] gap-6`.
 - Left: Cards "Details", "Address", "Custom fields" (only if any are defined). Each is a `dl` in `grid sm:grid-cols-2 gap-x-6 gap-y-4`: label 13 muted, value 14 foreground.
-- Right: Card "Summary" (contacts: credit limit; items: on hand, reorder level, low stock in `text-warning`), then Card "Recent activity": last 10 audit entries for this record, each a line "Credit limit changed from ₹5,000 to ₹6,832" + caption "user · relative time". Empty: "No changes yet."
+- Right: Card "Summary" (contacts: see "Contacts" under Screen specs; items: on hand, reorder level, low stock in `text-warning`), then Card "Recent activity": last 10 audit entries for this record, each a line "Credit limit changed from ₹5,000 to ₹6,832" + caption "user · relative time". Empty: "No changes yet."
 - Form moves to `/[id]/edit`.
 
 ### O6. Edit / new form
@@ -175,7 +204,7 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 ```
 
 **Group heading.**
-- `Collapsible` wraps one `SidebarMenuItem`; the heading is `SidebarMenuButton` rendered as `CollapsibleTrigger` (a `<button>`), same height, padding, icon size and 14/20 400 text as a link row. It only opens or closes; it never navigates. /settings stays reachable from the breadcrumb ("Dashboard › Settings › …") and the account menu.
+- `Collapsible` wraps one `SidebarMenuItem`; the heading is `SidebarMenuButton` rendered as `CollapsibleTrigger` (a `<button>`), same height, padding, icon size and 14/20 400 text as a link row. It only opens or closes; it never navigates. /settings stays reachable from the breadcrumb ("Settings › …") and the account menu.
 - Arrow: `ChevronRight` 16px, `ml-auto`, `text-muted-foreground`, rotates 90° when open (`data-panel-open` / `aria-expanded`), 150ms ease-out. Right side, because the left holds the group icon and a left arrow would break the icon column.
 - Pages: `CollapsibleContent` → `SidebarMenuSub` → `SidebarMenuSubItem` → `SidebarMenuSubButton` rendered as `Link`, `h-8` (matches top rows; the default `h-7` is too tight), 14/20 text. Panel height animates 0 → `var(--collapsible-panel-height)` in 150ms ease-out; reduced motion: instant.
 - A group whose pages are all "Coming soon" (Buying, Selling today) is still a normal, openable heading, so people can see what is coming.
@@ -186,7 +215,7 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 - Closed group that holds the current page: the heading gets the same active style (bar, `bg-muted`, icon `text-primary`). No dot or badge: it reuses the one marker people already know.
 - Icon rail: the group icon gets the active style; inside the flyout the current page is `bg-muted` 14/500.
 - Active match: `pathname === href` or starts with `href + "/"` (as now). /settings (index) opens Settings and marks no sub row. /profile marks nothing.
-- Breadcrumbs don't include group names (groups are not pages): "Dashboard › Items", not "Dashboard › Inventory › Items".
+- Breadcrumbs include the group name as plain text ("Inventory › Items"), behind the home icon; the rules and the text for every page are in O2.
 
 **Open/closed state.**
 - On each navigation, the group holding the new page opens (and that is saved). Closing it by hand is respected until the next navigation into that group.
@@ -225,7 +254,7 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 6. Close Settings, reload: still closed. Open Selling, reload: still open. A different browser (or a cleared cookie) is back to the defaults.
 7. Close Inventory, then go to /items from the address bar: Inventory is open on load with Items marked; there is no visible jump after the page loads.
 8. On /items/<id>/edit, Items is marked active. Close Inventory while on that page: the Inventory heading shows the active bar and `bg-muted`.
-9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is "Dashboard › Items".
+9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is the home icon (labelled "Dashboard") then "Inventory › Items", with "Inventory" not clickable; on /dashboard it is just "Dashboard".
 10. "Coming soon" rows (Production, Sales, Payments, Customer groups & pricing, Reports, Team & roles) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
 11. Keyboard only: Tab reaches every heading and every visible page in visual order; pages inside a closed group are skipped; Enter and Space toggle a heading and focus stays on it; a screen reader announces the heading as a button, expanded or collapsed.
 12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (Production disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
@@ -407,7 +436,19 @@ Pages: `/contacts` (list), `/contacts/new`, `/contacts/[id]` (view, O5), `/conta
 - Toasts: "Contact added.", "Contact saved.", "Contact archived.", "Contact restored."; after saving, go to `/contacts`.
 - Focus order: Type → Name → Phone → Email → GSTIN → Code → [Customer group] → [Credit limit] → Street address → City → State → Pincode → custom fields → Cancel → Save.
 
-**Bills card** — on the view page of a supplier (type Supplier or Customer & supplier), and of a customer who has bills from before. It is the last card in the left column; below `lg` it comes before "Summary".
+**Summary card** — first card in the right column of the view page. Below `lg` it moves to the top, so the order is Summary, Details, Address, Custom fields, Bills, Recent activity.
+- Supplier (and Customer & supplier, and a customer with bills from before), as a one-column `dl`:
+  - "Bills received": how many bills are in status Received.
+  - "Value received": the sum of those bills' totals, GST included (`₹`, `tabular-nums`). It is not an amount due, and is never labelled as one.
+  - "Last bill": the latest bill date among received bills.
+  - "Drafts": the number of drafts, linking to `/purchases` filtered to this supplier's drafts.
+- A row with nothing to count is hidden: no zeros. Cancelled bills are in none of these figures.
+- With no received and no draft bills: "No bills yet." (or "No received bills." when only cancelled ones exist), with an "Add bill" link to `/purchases/new` for an active supplier.
+- "Credit limit" is the last row, for Customer and Customer & supplier only, and only when above 0 (0 means not set).
+- A customer with no bills and no credit limit has no Summary card; "Recent activity" takes its place. No "coming soon" text.
+- The four bill figures come from one service query for the supplier, not from the rows of the Bills card (which holds only the newest 25).
+
+**Bills card** — on the view page of a supplier (type Supplier or Customer & supplier), and of a customer who has bills from before. It is the last card in the left column; below `lg` it comes after the details cards and before "Recent activity".
 - Title "Bills". The newest 25, one row each, divided by hairlines; the whole row is a link (a draft opens its form, any other bill its view), with `bg-muted` on hover and the standard focus ring.
 - Left: "Bill {bill no.}" (14/500, truncates), under it "{number} · {bill date}" in `text-xs text-muted-foreground`; a bill without a number shows the date only.
 - Right: the total (`tabular-nums`) and the status chip (see Purchases). The chip sits in a fixed `sm:w-20` box so amounts line up; below `sm` it stacks under the amount.
@@ -441,7 +482,7 @@ Page `src/app/(app)/settings/item-setup/page.tsx`, feature `features/item-setup/
 
 ### Company (`/settings/company`)
 
-The business profile: name, GST registration, GSTIN, state, address and contact details. Bills read it. The Settings › Company entry in the sidebar and on `/settings` is enabled (no longer "Coming soon"), and the breadcrumb label for `company` is "Company". Page `src/app/(app)/settings/company/page.tsx`, feature `features/company/`.
+The business profile: name, GST registration, GSTIN, state, address and contact details. Bills read it. The Settings › Company entry in the sidebar and on `/settings` is enabled (no longer "Coming soon"), and the breadcrumb reads "Settings › Company" (O2). Page `src/app/(app)/settings/company/page.tsx`, feature `features/company/`.
 
 **Who sees what.** OWNER and ADMIN get the form. STAFF see the same details read-only (no form, no buttons) under the line "Only owners and admins can change these details." Everyone signed in can open the page.
 
@@ -523,7 +564,7 @@ Pages: `/items` (list), `/items/new`, `/items/[id]` (view, O5), `/items/[id]/edi
 
 A purchase is one supplier bill. It starts as a draft, becomes a numbered bill when it is received (stock goes in and item cost prices update), and can be cancelled afterwards by an owner or admin. Nothing is deleted. Pages: `/purchases` (list), `/purchases/new`, `/purchases/[id]` (view), `/purchases/[id]/edit` (drafts only). Feature components in `features/purchases/`. Any signed-in role can enter, edit and receive bills; cancelling a received bill is OWNER and ADMIN only.
 
-Conventions on these screens: money is `₹` with en-IN grouping and two decimals, `tabular-nums`, right-aligned; dates read "12 Dec 2026"; quantities carry their unit ("120 pcs"). All totals come from the service (its dry run); the screens add nothing up themselves. The breadcrumb labels are "Purchases", "Add bill" for `new`, "Edit" for `edit`, and the bill number (or "Draft") for a bill.
+Conventions on these screens: money is `₹` with en-IN grouping and two decimals, `tabular-nums`, right-aligned; dates read "12 Dec 2026"; quantities carry their unit ("120 pcs"). All totals come from the service (its dry run); the screens add nothing up themselves. Breadcrumbs start "Buying › Purchases"; the text for each page is in O2.
 
 **Status chip.** Where a status shows, it is a `Badge` `variant="outline"` (`text-xs`): "Draft" in `text-foreground`, "Received" in `text-success`, "Cancelled" in `text-muted-foreground`. This is a deliberate exception to O3 (status as muted text): the status is the column people scan on this list.
 
