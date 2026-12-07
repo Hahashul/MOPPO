@@ -407,6 +407,12 @@ Pages: `/contacts` (list), `/contacts/new`, `/contacts/[id]` (view, O5), `/conta
 - Toasts: "Contact added.", "Contact saved.", "Contact archived.", "Contact restored."; after saving, go to `/contacts`.
 - Focus order: Type → Name → Phone → Email → GSTIN → Code → [Customer group] → [Credit limit] → Street address → City → State → Pincode → custom fields → Cancel → Save.
 
+**Bills card** — on the view page of a supplier (type Supplier or Customer & supplier), and of a customer who has bills from before. It is the last card in the left column; below `lg` it comes before "Summary".
+- Title "Bills". The newest 25, one row each, divided by hairlines; the whole row is a link (a draft opens its form, any other bill its view), with `bg-muted` on hover and the standard focus ring.
+- Left: "Bill {bill no.}" (14/500, truncates), under it "{number} · {bill date}" in `text-xs text-muted-foreground`; a bill without a number shows the date only.
+- Right: the total (`tabular-nums`) and the status chip (see Purchases). The chip sits in a fixed `sm:w-20` box so amounts line up; below `sm` it stacks under the amount.
+- When there are more than 25: a link "All {n} bills →" to `/purchases` filtered to this supplier. Empty: "No bills yet."
+
 ### Custom fields (`/settings/custom-fields`)
 
 Page `src/app/(app)/settings/custom-fields/page.tsx`, feature `features/custom-fields/CustomFieldsManager.tsx`. STAFF are redirected to `/dashboard`.
@@ -587,6 +593,12 @@ Layout O5. Header: the bill number as the title (a never-received draft that was
 9. As STAFF, "Cancel bill" is absent; as OWNER, cancelling after the stock was used shows the refusal with the button disabled.
 10. Two tabs on one draft: the second save shows "This draft changed".
 11. At 375: no horizontal scroll on the form (lines are stacked blocks), the list scrolls with Supplier fixed, and the view's items table scrolls sideways.
+
+#### Bill links in stock history (`/stock/[itemId]`)
+
+A stock line that came from a bill, or from cancelling one, links to that bill.
+- In the "Entry" column the link is two lines: "Purchase" or "Purchase cancelled", then the bill number in `text-xs`. The whole entry is one link (`text-primary`, underline on hover, standard focus ring). The number stays on one line.
+- Below `sm` the "Entry" column is hidden, so every line shows its entry under the date and time (`text-xs`): bill lines as the link above, other lines ("Removed", "Reversal" and so on) as muted text. Date, Quantity and Balance stay on screen at 375 with no sideways scroll.
 
 ### Later screens (not built)
 
