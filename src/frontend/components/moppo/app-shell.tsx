@@ -263,6 +263,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   contacts: "Contacts",
   items: "Items",
   stock: "Stock",
+  purchases: "Purchases",
   opening: "Opening stock",
   settings: "Settings",
   company: "Company",
@@ -271,6 +272,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   profile: "Profile",
   edit: "Edit",
 };
+
+const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill" };
 
 // Segments with no page of their own are shown as plain text.
 const NO_PAGE = new Set(["edit"]);
@@ -284,7 +287,7 @@ function computeBreadcrumbs(pathname: string, recordName: string | null) {
   for (const segment of segments) {
     path += `/${segment}`;
     let label = SEGMENT_LABELS[segment];
-    if (segment === "new") label = segments[0] === "items" ? "Add item" : "Add contact";
+    if (segment === "new") label = NEW_LABELS[segments[0]];
     // A record id never shows; its page supplies the name.
     if (!label && /^c[a-z0-9]{20,}$/.test(segment)) {
       if (!recordName) continue;

@@ -130,8 +130,18 @@ type Props = {
   sort: string;
   /** The sort choices when the list has more than the default four. */
   sorts?: { value: string; label: string }[];
+  /** The sort that stays out of the URL. */
+  defaultSort?: string;
+  /** More URL params with their own controls, before and after the tabs. */
+  extra?: {
+    values: Record<string, string>;
+    before?: ExtraControls;
+    after?: ExtraControls;
+  };
   count: string;
 };
+
+type ExtraControls = (values: Record<string, string>, set: (patch: Record<string, string>) => void) => ReactNode;
 
 const STATUSES = [
   { value: "active", label: "Active" },
@@ -140,13 +150,13 @@ const STATUSES = [
 ];
 
 /** ListToolbar for server-paged lists: search, one select, tabs, Active · Archived · All and sort, all kept in the URL. */
-export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts, count }: Props) {
+export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts, defaultSort = DEFAULT_SORT, extra, count }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   const tabsDefault = tabs?.options[0]?.value ?? "";
   // Show the chosen filter, tab, status and sort at once, while the new rows load.
-  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", tab: tabs?.value ?? tabsDefault, status: status ?? "active", sort });
+  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", tab: tabs?.value ?? tabsDefault, status: status ?? "active", sort, extra: extra?.values ?? {} });
   const [text, setText] = useState(q);
   // The search text this box last sent to (or took from) the URL.
   const [pushed, setPushed] = useState(q);
@@ -160,22 +170,24 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
     }
   }
 
-  function go(next: { q?: string; filter?: string; tab?: string; status?: string; sort?: string }) {
+  function go(next: { q?: string; filter?: string; tab?: string; status?: string; sort?: string; extra?: Record<string, string> }) {
     const params = new URLSearchParams();
     const nq = next.q ?? text;
     const nf = next.filter ?? view.filter;
     const nt = next.tab ?? view.tab;
     const ns = next.status ?? view.status;
     const nsort = next.sort ?? view.sort;
+    const ne = { ...view.extra, ...next.extra };
     if (nq) params.set("q", nq);
     if (filter && nf) params.set(filter.param, nf);
     if (tabs && nt !== tabsDefault) params.set(tabs.param, nt);
     if (ns !== "active") params.set("status", ns);
-    if (nsort !== DEFAULT_SORT) params.set("sort", nsort);
+    if (nsort !== defaultSort) params.set("sort", nsort);
+    for (const [key, value] of Object.entries(ne)) if (value) params.set(key, value);
     const query = params.toString();
     setPushed(nq);
     startTransition(() => {
-      setView({ filter: nf, tab: nt, status: ns, sort: nsort });
+      setView({ filter: nf, tab: nt, status: ns, sort: nsort, extra: ne });
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     });
   }
@@ -188,7 +200,8 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
-  const filtered = Boolean(q || filter?.value || (tabs && tabs.value !== tabsDefault) || (status && status !== "active"));
+  const extraValues = Object.values(extra?.values ?? {});
+  const filtered = Boolean(q || filter?.value || (tabs && tabs.value !== tabsDefault) || (status && status !== "active") || extraValues.some(Boolean));
   const optionLabels = Object.fromEntries((filter?.options ?? []).map((o) => [o.value, o.label]));
 
   return (
@@ -208,7 +221,8 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
             size="sm"
             onClick={() => {
               setText("");
-              go({ q: "", filter: "", tab: tabsDefault, status: "active" });
+              const cleared = Object.fromEntries(Object.keys(view.extra).map((key) => [key, ""]));
+              go({ q: "", filter: "", tab: tabsDefault, status: "active", extra: cleared });
             }}
           >
             Clear filters
@@ -231,6 +245,7 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
           </SelectContent>
         </Select>
       )}
+      {extra?.before?.(view.extra, (patch) => go({ extra: patch }))}
       {tabs && (
         <Tabs value={view.tab} onValueChange={(v) => go({ tab: v as string })}>
           <TabsList aria-label={tabs.label}>
@@ -253,6 +268,7 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
           </TabsList>
         </Tabs>
       )}
+      {extra?.after?.(view.extra, (patch) => go({ extra: patch }))}
     </ListToolbar>
   );
 }

@@ -1,15 +1,16 @@
 // App navigation, shared by the sidebar and the /settings index page.
 import {
+  BanknoteIcon,
   BarChartIcon,
   Building2Icon,
-  CreditCardIcon,
   FactoryIcon,
+  FileInputIcon,
+  FileOutputIcon,
   LayoutDashboardIcon,
   PackageIcon,
   ReceiptTextIcon,
   SettingsIcon,
   ShoppingCartIcon,
-  TruckIcon,
   UsersIcon,
   WarehouseIcon,
   type LucideIcon,
@@ -42,15 +43,15 @@ export const NAV: (NavLink | NavGroup)[] = [
     id: "buying",
     label: "Buying",
     icon: ShoppingCartIcon,
-    children: [{ href: "/purchases", label: "Purchases", icon: ShoppingCartIcon, disabled: true }],
+    children: [{ href: "/purchases", label: "Purchases", icon: FileInputIcon }],
   },
   {
     id: "selling",
     label: "Selling",
     icon: ReceiptTextIcon,
     children: [
-      { href: "/sales", label: "Sales", icon: CreditCardIcon, disabled: true },
-      { href: "/payments", label: "Payments", icon: TruckIcon, disabled: true },
+      { href: "/sales", label: "Sales", icon: FileOutputIcon, disabled: true },
+      { href: "/payments", label: "Payments", icon: BanknoteIcon, disabled: true },
       // shortcut: placeholder href, the real one is decided when the page is built (O12).
       { href: "/customer-groups", label: "Customer groups & pricing", icon: UsersIcon, disabled: true },
     ],
