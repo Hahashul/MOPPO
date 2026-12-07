@@ -3,6 +3,7 @@ import { getSession } from "@/backend/auth/session";
 import { listRecordActivity } from "@/backend/database/audit";
 import { getContact } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
+import { listPurchasesAction } from "@/backend/modules/purchases/actions";
 import { ContactView } from "@/frontend/features/contacts/ContactView";
 import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
@@ -11,18 +12,21 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [contact, fields, activity] = await Promise.all([
+  const [contact, fields, activity, bills] = await Promise.all([
     getContact(session.companyId, id),
     listFields(session.companyId, "CONTACT"),
     listRecordActivity(session.companyId, "Contact", id),
+    listPurchasesAction({ supplierId: id }),
   ]);
   if (!contact) notFound();
+  if (!bills.ok) throw new Error(bills.error.message);
 
   return (
     <ContactView
       contact={contact}
       fields={toFieldDefs(fields)}
       activity={activity}
+      bills={bills.data}
       canManage={session.role !== "STAFF"}
     />
   );

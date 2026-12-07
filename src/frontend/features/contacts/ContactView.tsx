@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { RecordActivity } from "@/backend/database/audit";
 import { deleteContactAction, setContactActiveAction } from "@/backend/modules/contacts/actions";
+import type { PurchaseList } from "@/backend/modules/purchases/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -10,6 +11,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
+import { SupplierBills } from "@/frontend/features/purchases/SupplierBills";
 import { CONTACT_TYPE_LABELS } from "./labels";
 
 type Contact = {
@@ -31,6 +33,7 @@ type Props = {
   contact: Contact;
   fields: CustomFieldDef[];
   activity: RecordActivity[];
+  bills: PurchaseList;
   canManage: boolean;
 };
 
@@ -38,7 +41,7 @@ function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, canManage }: Props) {
+export function ContactView({ contact, fields, activity, bills, canManage }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
@@ -76,7 +79,7 @@ export function ContactView({ contact, fields, activity, canManage }: Props) {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -121,6 +124,8 @@ export function ContactView({ contact, fields, activity, canManage }: Props) {
               </CardContent>
             </Card>
           )}
+          {/* A customer has no bills, unless they were a supplier before. */}
+          {(contact.type !== "CUSTOMER" || bills.total > 0) && <SupplierBills supplierId={contact.id} bills={bills} />}
         </div>
 
         <div className="space-y-6">

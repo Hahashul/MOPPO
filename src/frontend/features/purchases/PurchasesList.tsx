@@ -39,6 +39,9 @@ const columns: RecordColumn<Row>[] = [
   { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} /> },
 ];
 
+/** A draft opens in its form, any other bill in its view. */
+export const billHref = (r: Pick<Row, "id" | "status">) => (r.status === "DRAFT" ? `/purchases/${r.id}/edit` : `/purchases/${r.id}`);
+
 const addBill = (
   <Button nativeButton={false} render={<Link href="/purchases/new" />}>
     <Plus className="size-4" /> Add bill
@@ -63,7 +66,7 @@ export function PurchasesList({ list, filters, supplier }: Props) {
           columns={columns}
           rows={rows}
           getKey={(r) => r.id}
-          rowHref={(r) => (r.status === "DRAFT" ? `/purchases/${r.id}/edit` : `/purchases/${r.id}`)}
+          rowHref={billHref}
           menu={(r) => <BillRowMenu row={r} canCancel={list.can.cancel} />}
           empty={
             filtered ? (

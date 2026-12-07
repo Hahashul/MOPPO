@@ -355,8 +355,11 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
           version={saved.version}
           supplierName={saved.supplier.name}
           canEditCompany={company.canEdit}
-          onClose={() => {
+          onClose={(refused) => {
             setReceiving(false);
+            // The form then offers the same way out as a refused save.
+            if (refused === "STALE") setBlocked("stale");
+            if (refused === "WRONG_STATUS") setBlocked("closed");
             if (receiveNow) router.replace(pathname, { scroll: false });
           }}
         />

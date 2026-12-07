@@ -17,7 +17,8 @@ type Props = {
   version: number;
   supplierName: string;
   canEditCompany: boolean;
-  onClose: () => void;
+  /** Gets the refusal's code when the dialog is closed on one. */
+  onClose: (refused?: PurchaseError["code"]) => void;
 };
 
 type Refusal = Pick<PurchaseError, "code" | "message">;
@@ -68,7 +69,7 @@ export function ReceiveDialog({ id, version, supplierName, canEditCompany, onClo
   return (
     <ConfirmDialog
       open
-      onOpenChange={(open) => !open && !pending && onClose()}
+      onOpenChange={(open) => !open && !pending && onClose(refusal?.code)}
       title={`Receive bill from ${supplierName}?`}
       description="This puts the stock below on hand and sets each item's cost price. You can cancel the bill later."
       confirmLabel="Receive bill"

@@ -38,7 +38,7 @@ export function toDraft(bill: PurchaseView | null, today: string): Draft {
     supplyType: bill.supplyType,
     note: bill.note ?? "",
     // The service keeps the round-off, not the typed figure: with a round-off, the total is that figure.
-    printedTotal: Number(bill.totals.roundOff) !== 0 ? bill.totals.total : "",
+    printedTotal: Number(bill.totals.roundOff) !== 0 ? Number(bill.totals.total).toFixed(2) : "",
     lines: bill.lines.map((l) => ({
       key: `l${l.lineNo}`,
       item: { id: l.itemId, name: l.itemName, unit: l.unitName, wholeNumbers: l.wholeNumbers, tracksStock: l.tracksStock },
