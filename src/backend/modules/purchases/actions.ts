@@ -17,6 +17,7 @@ import {
   copyPurchase,
   discardDraft,
   getPurchase,
+  getSupplierSummary,
   listPurchases,
   receivePurchase,
   savePurchaseDraft,
@@ -61,6 +62,10 @@ export async function copyPurchaseAction(input: CopyInput) {
 
 export async function getPurchaseAction(id: string) {
   return call((ctx) => getPurchase(ctx, id));
+}
+
+export async function getSupplierSummaryAction(supplierId: string) {
+  return call((ctx) => getSupplierSummary(ctx, supplierId));
 }
 
 export async function listPurchasesAction(input: ListPurchasesInput) {

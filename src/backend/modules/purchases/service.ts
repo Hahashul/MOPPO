@@ -43,6 +43,7 @@ import {
   type ReceiveResult,
   type SaveResult,
   type SupplierOption,
+  type SupplierSummary,
 } from "./schema";
 
 // Supplier bills (T07). Every function takes ctx and returns { ok, data } or
@@ -680,6 +681,31 @@ export function getPurchase(ctx: Ctx, id: unknown): Promise<PurchaseResult<Purch
   return run(ctx, "purchase.read", (_ctx, client, role) => {
     if (typeof id !== "string" || !id || id.length > 40) throw new PurchaseRefusal(refuse.notFound());
     return viewOf(client, role, id);
+  });
+}
+
+/** A contact's bills in figures, over all of them. Cancelled and discarded bills count nowhere. */
+export function getSupplierSummary(ctx: Ctx, supplierId: unknown): Promise<PurchaseResult<SupplierSummary>> {
+  return run(ctx, "purchase.read", async (_ctx, client) => {
+    const contact =
+      typeof supplierId === "string" && supplierId && supplierId.length <= 40
+        ? await client.contact.findFirst({ where: { id: supplierId }, select: { id: true } })
+        : null;
+    if (!contact) throw new PurchaseRefusal(refuse.contactNotFound());
+    const groups = await client.purchase.groupBy({
+      by: ["status"],
+      where: { supplierId: contact.id, status: { in: ["RECEIVED", "DRAFT"] } },
+      _count: { _all: true },
+      _sum: { total: true },
+      _max: { billDate: true },
+    });
+    const received = groups.find((g) => g.status === "RECEIVED");
+    return {
+      billsReceived: received?._count._all ?? 0,
+      valueReceived: received?._sum.total ? text(received._sum.total) : "0",
+      lastBillDate: received?._max.billDate ? day(received._max.billDate) : null,
+      draftCount: groups.find((g) => g.status === "DRAFT")?._count._all ?? 0,
+    };
   });
 }
 

@@ -73,6 +73,7 @@ export const wholeNumberMessage = (unit: string) =>
 export const refuse = {
   invalid: (message: string, field?: string, details?: Record<string, string>): PurchaseError => ({ code: "INVALID_INPUT", message, field, details }),
   notFound: (): PurchaseError => ({ code: "NOT_FOUND", message: "This bill doesn't exist. Reload the list and try again." }),
+  contactNotFound: (): PurchaseError => ({ code: "NOT_FOUND", message: "This contact doesn't exist. Reload the list and try again." }),
   supplier: (): PurchaseError => ({ code: "SUPPLIER_INVALID", message: "Choose an active supplier.", field: "supplierId" }),
   duplicate: (billNo: string): PurchaseError => ({
     code: "DUPLICATE_BILL",
@@ -419,6 +420,14 @@ export const purchaseListSchema = z.object({
   can: z.object({ cancel: z.boolean() }), // owner or admin: show "Cancel bill" on received rows
 });
 export type PurchaseList = z.infer<typeof purchaseListSchema>;
+
+export const supplierSummarySchema = z.object({
+  billsReceived: z.number(),
+  valueReceived: decimalText, // their totals, GST and round-off included; "0" when none
+  lastBillDate: z.string().nullable(), // newest bill date among received bills
+  draftCount: z.number(),
+});
+export type SupplierSummary = z.infer<typeof supplierSummarySchema>;
 
 export const supplierOptionSchema = z.object({
   id: z.string(),

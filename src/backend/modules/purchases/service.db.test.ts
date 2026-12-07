@@ -11,6 +11,7 @@ import {
   copyPurchase,
   discardDraft,
   getPurchase,
+  getSupplierSummary,
   listPurchases,
   receivePurchase,
   savePurchaseDraft,
@@ -604,6 +605,38 @@ describe("reading", () => {
     const items = await searchPurchaseItems(co.staff, {});
     expect(items).toMatchObject({ ok: true, data: [{ id: good.id, unit: "Piece", wholeNumbers: true, taxRate: "18", costPrice: "0", tracksStock: true }] });
     expect(items.ok && items.data).toHaveLength(1);
+  });
+});
+
+describe("supplier summary", () => {
+  it("counts received bills and drafts and sums the totals; cancelled and discarded ones count nowhere", async () => {
+    const sup = await A.supplier();
+    const other = await A.supplier();
+    const it1 = await A.item({ taxRate: "5" });
+    const none = { billsReceived: 0, valueReceived: "0", lastBillDate: null, draftCount: 0 };
+    expect(await getSupplierSummary(A.staff, sup.id)).toEqual({ ok: true, data: none });
+
+    const bill = (billDate: string, rate: string, over: object = {}) => draft(A.owner, sup.id, [l(it1.id, "1", rate)], { billDate, ...over });
+    await receive(A.owner, await bill("2026-11-20", "33.33")); // 33.33 + 2 x 0.83 = 34.99
+    await receive(A.owner, await bill("2026-10-05", "100.10", { printedTotal: "105.50" })); // 105.10 + 0.40 round-off
+    const cancelled = await receive(A.owner, await bill("2026-12-06", "999"));
+    await cancelPurchase(A.owner, { id: cancelled.purchase.id, version: cancelled.purchase.version, reason: "qa summary" });
+    await bill("2026-12-05", "500"); // draft
+    const gone = await bill("2026-12-05", "700");
+    await discardDraft(A.owner, { id: gone.id, version: gone.version });
+    await receive(A.owner, await draft(A.owner, other.id, [l(it1.id, "1", "10")]));
+
+    expect(await getSupplierSummary(A.staff, sup.id)).toEqual({
+      ok: true,
+      data: { billsReceived: 2, valueReceived: "140.49", lastBillDate: "2026-11-20", draftCount: 1 },
+    });
+  });
+
+  it("another company's contact, or an unknown one, is NOT_FOUND", async () => {
+    const sup = await A.supplier();
+    for (const [ctx, id] of [[B.owner, sup.id], [A.owner, "missing"], [A.owner, ""]] as const) {
+      expect(await getSupplierSummary(ctx, id)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    }
   });
 });
 
