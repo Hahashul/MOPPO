@@ -23,7 +23,7 @@ function FormField({ label, required = false, optional = false, hint, error, id,
             *
           </span>
         ) : null}
-        {optional ? <span className="text-xs font-normal text-muted-foreground">Optional</span> : null}
+        {optional ? <span className="text-xs font-normal text-muted-foreground">(optional)</span> : null}
       </Label>
       {children}
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}

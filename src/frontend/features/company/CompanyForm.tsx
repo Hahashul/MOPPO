@@ -200,7 +200,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
     ? "Choose a registration type first."
     : gstinRequired
       ? "Required. The first two digits are your state's code."
-      : "Optional. Add it only if you have one.";
+      : "Add it only if you have one.";
   const selectedState = STATES.find((s) => s.code === values.stateCode) ?? null;
 
   return (
@@ -260,7 +260,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
                 </ComboboxContent>
               </Combobox>
             </FormField>
-            <FormField label="GSTIN" required={gstinRequired} id="gstin" hint={gstinHint} error={errors.gstin} wide>
+            <FormField label="GSTIN" required={gstinRequired} optional={values.gstRegistration === "UNREGISTERED"} id="gstin" hint={gstinHint} error={errors.gstin} wide>
               <Input
                 id="gstin"
                 value={values.gstin}
