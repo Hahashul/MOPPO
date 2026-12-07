@@ -44,7 +44,8 @@ import {
   Avatar,
   AvatarFallback,
 } from "@/frontend/components/ui/avatar";
-import { ChevronDownIcon, ChevronRightIcon, LogOutIcon, SettingsIcon, UserIcon } from "lucide-react";
+import { cn } from "cn";
+import { ChevronDownIcon, ChevronRightIcon, HouseIcon, LogOutIcon, SettingsIcon, UserIcon } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
 import { RecordNameProvider, useRecordName } from "@/frontend/components/moppo/record-name";
 import { NAV, NAV_GROUPS_COOKIE, type NavGroup, type NavLink } from "@/frontend/components/moppo/nav";
@@ -275,17 +276,17 @@ const SEGMENT_LABELS: Record<string, string> = {
 
 const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill" };
 
-// Segments with no page of their own are shown as plain text.
-const NO_PAGE = new Set(["edit"]);
-
+// The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
 function computeBreadcrumbs(pathname: string, recordName: string | null) {
   const segments = pathname.split("/").filter(Boolean);
-  // Dashboard is the root crumb; on the dashboard it is the only one.
-  const items: { label: string; href?: string }[] =
-    segments[0] === "dashboard" ? [] : [{ label: "Dashboard", href: "/dashboard" }];
+  // A page inside a sidebar group starts with the group's name, which is not a page, so not a link.
+  const group = NAV.filter(isGroup).find((g) => g.children.some((c) => c.href === `/${segments[0]}`));
+  const items: { label: string; href?: string }[] = group ? [{ label: group.label }] : [];
   let path = "";
   for (const segment of segments) {
     path += `/${segment}`;
+    // A draft bill has no view page, so its form is just "Draft".
+    if (segment === "edit" && segments[0] === "purchases") continue;
     let label = SEGMENT_LABELS[segment];
     if (segment === "new") label = NEW_LABELS[segments[0]];
     // A record id never shows; its page supplies the name.
@@ -293,7 +294,7 @@ function computeBreadcrumbs(pathname: string, recordName: string | null) {
       if (!recordName) continue;
       label = recordName;
     }
-    items.push({ label: label ?? segment, href: NO_PAGE.has(segment) ? undefined : path });
+    items.push({ label: label ?? segment, href: path });
   }
   return items;
 }
@@ -305,28 +306,47 @@ interface TopBarProps {
 export function TopBar({ user }: TopBarProps) {
   const pathname = usePathname();
   const logoutForm = useRef<HTMLFormElement>(null);
-  const breadcrumbItems = computeBreadcrumbs(pathname, useRecordName());
-  
+  const crumbs = computeBreadcrumbs(pathname, useRecordName());
+  const home = pathname !== "/dashboard";
+  // One crumb gives way when space runs out: the last, or the record name before "Edit".
+  const shrinks = crumbs.length - (crumbs.at(-1)?.label === "Edit" ? 2 : 1);
+
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
       <div className="flex flex-1 min-w-0 items-center gap-2">
-        <SidebarTrigger aria-label="Toggle navigation" className="size-10" />
-        <Breadcrumb className="truncate">
-          <BreadcrumbList>
-            {breadcrumbItems.map((item, i) => (
-              <BreadcrumbItem key={i}>
-                {i > 0 && <BreadcrumbSeparator />}
-                {item.href && i < breadcrumbItems.length - 1 ? (
-                  <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
+        <SidebarTrigger aria-label="Toggle navigation" className="size-10 shrink-0" />
+        <Breadcrumb className="min-w-0 flex-1">
+          <BreadcrumbList className="flex-nowrap">
+            {home && (
+              <BreadcrumbItem className="shrink-0">
+                <BreadcrumbLink
+                  href="/dashboard"
+                  aria-label="Dashboard"
+                  className="relative flex size-8 items-center justify-center rounded-md outline-none after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <HouseIcon className="size-4" />
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+            )}
+            {crumbs.map((crumb, i) => (
+              // Phones keep the last two.
+              <BreadcrumbItem key={i} className={cn(i === shrinks ? "min-w-0" : "shrink-0", i < crumbs.length - 2 && "max-sm:hidden")}>
+                {home && <BreadcrumbSeparator />}
+                {i === crumbs.length - 1 ? (
+                  <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
+                ) : crumb.href ? (
+                  <BreadcrumbLink href={crumb.href} className="truncate">
+                    {crumb.label}
+                  </BreadcrumbLink>
                 ) : (
-                  <BreadcrumbPage>{item.label}</BreadcrumbPage>
+                  <span className="truncate">{crumb.label}</span>
                 )}
               </BreadcrumbItem>
             ))}
           </BreadcrumbList>
         </Breadcrumb>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-4">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
