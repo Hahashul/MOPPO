@@ -64,9 +64,9 @@ export async function setContactActiveAction(
 export async function deleteContactAction(id: string): Promise<ContactResult> {
   try {
     const s = await requireRole(["OWNER", "ADMIN"]);
-    await deleteContact(s.companyId, id, s.userId);
-    revalidatePath("/contacts");
-    return { ok: true, id };
+    const res = await deleteContact(s.companyId, id, s.userId);
+    if ("ok" in res) revalidatePath("/contacts");
+    return res;
   } catch (e) {
     return fail(e);
   }

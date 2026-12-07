@@ -367,7 +367,7 @@ export async function setItemActive(
 }
 
 // Permanent, for active and archived items alike. Refused once the item has
-// stock movements (the ledger is append-only); archive it instead. The
+// stock movements (the ledger is append-only) or is on a purchase bill; archive it instead. The
 // foreign key also blocks a movement written between the check and the delete.
 export async function deleteItem(
   companyId: string,
@@ -379,6 +379,9 @@ export async function deleteItem(
   if (!existing) return { errors: ["Item not found."] };
   if (await client.stockMovement.count({ where: { itemId: id } })) {
     return { errors: ["This item has stock movements. Archive it instead."] };
+  }
+  if (await client.purchaseLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is on purchase bills. Archive it instead."] };
   }
 
   await client.$transaction(async (tx) => {

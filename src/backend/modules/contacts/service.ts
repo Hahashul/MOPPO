@@ -246,13 +246,20 @@ export async function setContactActive(
   });
 }
 
-// Permanent, for active and archived contacts alike. Nothing in the schema
-// references a contact yet; when purchases or sales link to contacts, refuse
-// here while any exist, like deleteItem does for stock movements.
-export async function deleteContact(companyId: string, id: string, userId: string) {
+// Permanent, for active and archived contacts alike. Refused once a supplier
+// bill uses the contact (the bill keeps its supplier); archive it instead. The
+// foreign key also blocks a bill written between the check and the delete.
+export async function deleteContact(
+  companyId: string,
+  id: string,
+  userId: string
+): Promise<ContactResult> {
   const client = db(companyId);
   const existing = await client.contact.findFirst({ where: { id } });
-  if (!existing) throw new Error("Contact not found.");
+  if (!existing) return { errors: ["Contact not found."] };
+  if (await client.purchase.count({ where: { supplierId: id } })) {
+    return { errors: ["This contact is used by purchase bills. Archive it instead."] };
+  }
 
   await client.$transaction(async (tx) => {
     const res = await tx.contact.deleteMany({ where: { id } });
@@ -266,4 +273,5 @@ export async function deleteContact(companyId: string, id: string, userId: strin
       oldValue: snapshot({ ...existing, address: (existing.address ?? null) as Address | null }),
     });
   });
+  return { ok: true, id };
 }
