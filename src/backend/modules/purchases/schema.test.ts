@@ -1,0 +1,107 @@
+import { Prisma } from "@prisma/client";
+import { describe, expect, it } from "vitest";
+import {
+  cancelInput,
+  copyInput,
+  isMismatch,
+  keys,
+  listPurchasesInput,
+  priceBill,
+  receiveInput,
+  saveDraftInput,
+} from "./schema";
+
+const D = (v: string) => new Prisma.Decimal(v);
+const line = { quantity: D("10"), rate: D("100"), discountPercent: D("0"), taxRate: D("18") };
+const requestId = "0b0e8e5a-6f0e-4b43-9d52-0d5b2f2c9a11";
+const base = { supplierId: "s1", billNo: "A-1", billDate: "2026-12-01", lines: [{ itemId: "i1", quantity: "2", rate: "10.50" }], requestId };
+
+describe("priceBill", () => {
+  it("same state: CGST and SGST halves, totals are sums of the lines", () => {
+    const b = priceBill([line, { ...line, quantity: D("3"), rate: D("33.33"), taxRate: D("5") }], "INTRA", null);
+    if (isMismatch(b)) throw new Error("unexpected mismatch");
+    expect(b.lines.map((l) => l.taxable.toString())).toEqual(["1000", "99.99"]);
+    expect(b.cgst.toString()).toBe("92.5"); // 90 + 2.50 (2.4998 rounds to 2.50)
+    expect(b.sgst.toString()).toBe("92.5");
+    expect(b.igst.toString()).toBe("0");
+    expect(b.subtotal.toString()).toBe("1099.99");
+    expect(b.total.toString()).toBe("1284.99");
+    expect(b.roundOff.toString()).toBe("0");
+  });
+
+  it("other state: IGST only", () => {
+    const b = priceBill([line], "INTER", null);
+    if (isMismatch(b)) throw new Error("unexpected mismatch");
+    expect([b.cgst.toString(), b.sgst.toString(), b.igst.toString(), b.total.toString()]).toEqual(["0", "0", "180", "1180"]);
+  });
+
+  it("applies the discount before GST", () => {
+    const b = priceBill([{ ...line, discountPercent: D("10") }], "INTRA", null);
+    if (isMismatch(b)) throw new Error("unexpected mismatch");
+    expect([b.subtotal.toString(), b.total.toString()]).toEqual(["900", "1062"]);
+  });
+
+  it("a printed total within ₹1 becomes the round-off; further apart is a mismatch", () => {
+    const near = priceBill([line], "INTRA", D("1180.40"));
+    if (isMismatch(near)) throw new Error("unexpected mismatch");
+    expect([near.roundOff.toString(), near.total.toString()]).toEqual(["0.4", "1180.4"]);
+    const far = priceBill([line], "INTRA", D("1182"));
+    expect(isMismatch(far) && far.mismatch.computed.toString()).toBe("1180");
+  });
+});
+
+describe("save input", () => {
+  it("a new bill needs a requestId, an existing one an id and version", () => {
+    expect(saveDraftInput.safeParse(base).success).toBe(true);
+    expect(saveDraftInput.safeParse({ ...base, requestId: undefined }).error?.issues[0].path).toEqual(["requestId"]);
+    expect(saveDraftInput.safeParse({ ...base, requestId: undefined, id: "p1" }).error?.issues[0].path).toEqual(["version"]);
+    expect(saveDraftInput.safeParse({ ...base, requestId: undefined, id: "p1", version: 2 }).success).toBe(true);
+  });
+
+  it("a preview may leave the bill number and date empty; a save may not", () => {
+    const empty = { ...base, billNo: "", billDate: "" };
+    expect(saveDraftInput.safeParse({ ...empty, dryRun: true }).success).toBe(true);
+    expect(saveDraftInput.safeParse(empty).error?.issues[0]).toMatchObject({ path: ["billNo"], message: "Enter the supplier's bill number." });
+  });
+
+  it("checks quantities, rates, percents, dates and the printed total with plain messages", () => {
+    const bad = (over: object) => saveDraftInput.safeParse({ ...base, ...over }).error?.issues[0];
+    expect(bad({ lines: [{ itemId: "i1", quantity: "0", rate: "1" }] })?.path).toEqual(["lines", 0, "quantity"]);
+    expect(bad({ lines: [{ itemId: "i1", quantity: "1", rate: "-1" }] })?.path).toEqual(["lines", 0, "rate"]);
+    expect(bad({ lines: [{ itemId: "i1", quantity: "1", rate: "1", discountPercent: "101" }] })?.path).toEqual(["lines", 0, "discountPercent"]);
+    expect(bad({ lines: [{ itemId: "i1", quantity: "1", rate: "1", taxRate: "x" }] })?.path).toEqual(["lines", 0, "taxRate"]);
+    expect(bad({ billDate: "2026-02-30" })?.message).toBe("Enter a valid bill date.");
+    expect(bad({ printedTotal: "12.345" })?.path).toEqual(["printedTotal"]);
+  });
+
+  it("the discount defaults to 0 and the GST rate to the item's (left out)", () => {
+    const r = saveDraftInput.parse(base);
+    expect(r.lines[0]).toMatchObject({ discountPercent: "0" });
+    expect(r.lines[0].taxRate).toBeUndefined();
+  });
+});
+
+describe("other inputs", () => {
+  it("cancel needs a reason except for a preview", () => {
+    expect(cancelInput.safeParse({ id: "p1", version: 3 }).error?.issues[0].path).toEqual(["reason"]);
+    expect(cancelInput.safeParse({ id: "p1", version: 3, dryRun: true }).success).toBe(true);
+    expect(cancelInput.safeParse({ id: "p1", version: 3, reason: "Wrong supplier" }).success).toBe(true);
+  });
+
+  it("receive and copy check their ids", () => {
+    expect(receiveInput.safeParse({ id: "p1" }).error?.issues[0].path).toEqual(["version"]);
+    expect(copyInput.safeParse({ id: "p1", requestId: "nope" }).success).toBe(false);
+  });
+
+  it("list filters fall back to the defaults when mistyped", () => {
+    expect(listPurchasesInput.parse({ status: "bogus", sort: 3, page: "-2", from: "yesterday" })).toMatchObject({
+      status: "all", sort: "newest", page: 1, from: undefined,
+    });
+  });
+
+  it("idempotency keys follow refType:refId:lineNo", () => {
+    expect(keys.stockIn("p1", 2)).toBe("PURCHASE:p1:2");
+    expect(keys.stockOut("p1", 2)).toBe("PURCHASE_CANCEL:p1:2");
+    expect(keys.newPurchase("r")).toBe("PURCHASE_NEW:r");
+  });
+});
