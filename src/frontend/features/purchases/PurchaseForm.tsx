@@ -221,7 +221,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
                   ) : (
                     <span>
                       No suppliers yet.{" "}
-                      <Link href="/contacts/new" target="_blank" className="text-primary underline-offset-4 hover:underline">
+                      <Link href="/contacts/new?type=SUPPLIER" target="_blank" className="text-primary underline-offset-4 hover:underline">
                         Add a supplier
                       </Link>
                     </span>
