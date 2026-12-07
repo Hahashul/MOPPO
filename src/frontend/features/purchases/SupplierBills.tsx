@@ -20,7 +20,7 @@ export function SupplierBills({ supplierId, bills }: { supplierId: string; bills
           <ul className="divide-y">
             {bills.rows.map((r) => (
               <li key={r.id}>
-                <Link href={billHref(r)} className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted">
+                <Link href={billHref(r)} className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">Bill {r.billNo}</span>
                     <span className="block text-xs text-muted-foreground">{[r.number, formatDay(r.billDate)].filter(Boolean).join(" · ")}</span>

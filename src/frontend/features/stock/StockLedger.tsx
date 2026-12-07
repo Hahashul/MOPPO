@@ -23,26 +23,23 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
   REVERSAL: "Reversal",
 };
 
-/** A line from a purchase bill (or its cancellation) says so and opens the bill. */
-function entryLabel(l: Line) {
-  if (!l.purchaseNumber) return ENTRY_LABELS[l.entry];
-  // On a phone the number may break only before its running part, so Balance stays on screen.
-  const cut = l.purchaseNumber.lastIndexOf("/") + 1;
+/** What the line was. One from a purchase bill (or its cancellation) opens the bill. */
+function entry(l: Line) {
   return (
-    <Link href={`/purchases/${l.refId}`} className="inline-block whitespace-normal text-primary underline-offset-4 hover:underline">
-      {l.refType === "PURCHASE_CANCEL" ? (
-        "Purchase cancelled"
+    <>
+      {l.purchaseNumber ? (
+        <Link
+          href={`/purchases/${l.refId}`}
+          className="inline-block rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"}{" "}
+          <span className="block text-xs">{l.purchaseNumber}</span>
+        </Link>
       ) : (
-        <>
-          Purchase{" "}
-          <span className="block text-xs">
-            <span className="whitespace-nowrap">{l.purchaseNumber.slice(0, cut)}</span>
-            <wbr className="sm:hidden" />
-            <span className="whitespace-nowrap">{l.purchaseNumber.slice(cut)}</span>
-          </span>
-        </>
+        ENTRY_LABELS[l.entry]
       )}
-    </Link>
+      {l.reversedBy && <span className="block text-xs text-muted-foreground">Reversed</span>}
+    </>
   );
 }
 
@@ -63,8 +60,8 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
         <>
           <span className="block">{formatDay(l.createdAt)}</span>
           <span className="block text-xs font-normal text-muted-foreground">{formatTime(l.createdAt)}</span>
-          {/* Phones hide the Entry column; the way to the bill stays. */}
-          {l.purchaseNumber && <span className="block text-xs font-normal sm:hidden">{entryLabel(l)}</span>}
+          {/* Phones hide the Entry column. */}
+          <span className="block text-xs font-normal text-muted-foreground sm:hidden">{entry(l)}</span>
         </>
       ),
     },
@@ -72,12 +69,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       key: "entry",
       header: "Entry",
       hideOnMobile: true,
-      cell: (l) => (
-        <>
-          {entryLabel(l)}
-          {l.reversedBy && <span className="block text-xs text-muted-foreground">Reversed</span>}
-        </>
-      ),
+      cell: entry,
     },
     { key: "quantity", header: "Quantity", align: "right", cell: (l) => `${formatSigned(l.quantity)} ${unit}` },
     { key: "balance", header: "Balance", align: "right", cell: (l) => `${l.balance} ${unit}` },
@@ -88,7 +80,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       cell: (l) =>
         // Notes wrap (two lines at most) so the table fits beside the Summary card.
         l.note && (
-          <span className="line-clamp-2 min-w-24 whitespace-normal" title={l.note}>
+          <span className="line-clamp-2 min-w-20 whitespace-normal" title={l.note}>
             {l.note}
           </span>
         ),
@@ -134,7 +126,8 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
+        {/* Tighter cells on phones, so Date, Quantity, Balance and the menu fit 375px without a sideways scroll. */}
+        <div className="min-w-0 space-y-4 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <RecordTable
             columns={columns}
             rows={lines}
