@@ -5,7 +5,8 @@ import { DetailList, type Detail } from "@/frontend/components/moppo/detail-list
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 
-const LINK = "rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+// The ::after is a 44px tap area on phones; it takes no room in the layout.
+const LINK = "relative rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring max-sm:after:absolute max-sm:after:-inset-x-5 max-sm:after:-inset-y-3.5";
 
 type Props = {
   contactId: string;
