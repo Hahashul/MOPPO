@@ -85,7 +85,7 @@ Every list (contacts, items, custom fields, item types, units) has the same tool
 
 ### O6. Edit / new form
 
-Same grid as O5. Left: Cards of fields, `grid sm:grid-cols-2 gap-x-6 gap-y-5`; full-width fields span 2. Right: sticky (`top-20`) Card "Summary" echoing the record name and type as typed. Footer bar inside content: `border-t pt-4 mt-6 flex justify-end gap-3`: Cancel (`ghost`), Save (`default`). Archive is not on this page. Optional fields: label then "Optional" caption in muted, not "(optional)".
+Same grid as O5. Left: Cards of fields, `grid sm:grid-cols-2 gap-x-6 gap-y-5`; full-width fields span 2. Right: sticky (`top-20`) Card "Summary" echoing the record name and type as typed. Footer bar inside content: `border-t pt-4 mt-6 flex justify-end gap-3`: Cancel (`ghost`), Save (`default`). Archive is not on this page. Optional fields: label then "(optional)" in muted `text-xs`, for example "Phone (optional)".
 
 ### O7. Confirm dialog
 
@@ -111,7 +111,7 @@ Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square
 - Select values "SUPPLIER"/"CUSTOMER" → "Supplier"/"Customer".
 - "2 active contacts" under title → count in toolbar ("2 contacts").
 - Breadcrumb "Details" → record name.
-- "Code (optional)" → "Code" + "Optional" caption.
+- Optional fields read "Code (optional)".
 - "In recipe" → "Used in recipes"; drop the "Active" and "Actions" columns.
 - Custom fields description → "Add your own fields to contact and item forms. Hidden fields keep their saved data."
 - Remove "Welcome back", "Enter your credentials to continue", "v1.0", "OR".
@@ -318,7 +318,7 @@ Skeletons use the shadcn default pulse and match the final layout exactly (same 
 **Inline validation.**
 - Error: the field gets `aria-invalid`, border `border-destructive`, ring `ring-destructive/20`. The message is `text-xs text-destructive` directly under the field with a 12px gap, preceded by an `AlertCircle` icon (12px) so colour is never the only signal. The field's `aria-describedby` points at the message `id`.
 - Success after an async unique check (optional): `border-success`, ring `ring-success/20`, text `text-xs text-success`.
-- Required fields: a `text-destructive` asterisk (`aria-hidden="true"`) after the label. Optional fields show an "Optional" caption (O6).
+- Required fields: a `text-destructive` asterisk (`aria-hidden="true"`) after the label. Optional fields show "(optional)" after the label (O6).
 - The submit button stays enabled on invalid input; the handler returns early when any field is `aria-invalid`.
 
 **Loading skeletons.** Lists: 5 rows, as in O8. Forms: `Skeleton` `h-9 w-full` per input and `h-9 w-48` per select.
@@ -401,7 +401,7 @@ Pages: `/contacts` (list), `/contacts/new`, `/contacts/[id]` (view, O5), `/conta
 
 **Form** — `/contacts/new` and `/contacts/[id]/edit`, layout O6; shared `ContactForm`. Title "Add contact" or "Edit contact"; an archived contact shows the caption "This contact is archived."
 - Cards: "Basic details", "Address", "Extra details" (only when custom fields exist).
-- Fields, labels exactly: "Type" (`Select`: Customer, Supplier, Customer & supplier; default Customer), "Name" (required, autofocus), "Phone", "Email", "GSTIN / Tax ID", "Code" with caption "Optional" (placeholder "e.g. DLR-001"), "Customer group" with caption "Optional" (only when the type is not Supplier; placeholder "e.g. Dealer"), "Credit limit" (only when the type is not Supplier; plain decimals, minimum 0; `tabular-nums`, right-aligned), then Address: "Street address", "City", "State", "Pincode".
+- Fields, labels exactly: "Type" (`Select`: Customer, Supplier, Customer & supplier; default Customer), "Name" (required, autofocus), "Phone", "Email", "GSTIN / Tax ID", "Code (optional)" (placeholder "e.g. DLR-001"), "Customer group (optional)" (only when the type is not Supplier; placeholder "e.g. Dealer"), "Credit limit" (only when the type is not Supplier; plain decimals, minimum 0; `tabular-nums`, right-aligned), then Address: "Street address", "City", "State", "Pincode".
 - Extra details (`CustomFieldInputs`): Dropdown → `Select`; Yes/No → `Checkbox`; Date → `Input type="date"`; Number → `Input type="number"` step any; Text → `Input`. Required fields show the asterisk.
 - Buttons: "Cancel" (`ghost`) and "Add contact" / "Save changes" (`default`; pending → "Saving…" and disabled). Cancel returns to `/contacts`.
 - Toasts: "Contact added.", "Contact saved.", "Contact archived.", "Contact restored."; after saving, go to `/contacts`.
@@ -442,12 +442,12 @@ The business profile: name, GST registration, GSTIN, state, address and contact 
 **Page.** Title "Company". Description: "Your business name, GST registration and address. Purchase bills use these details." Layout O6: cards on the left, one sticky card on the right (`lg:grid-cols-[minmax(0,1fr)_360px]`). Below `lg` it is one column and the right card sits directly under the GST card.
 
 **Left cards and fields** (labels exactly; two columns of fields from `sm`, as in O6):
-- Card "Business": "Business name" (required, up to 120 characters, autofocus), "Phone" (Optional), "Email" (Optional).
+- Card "Business": "Business name" (required, up to 120 characters, autofocus), "Phone (optional)", "Email (optional)".
 - Card "GST":
   - "GST registration" (`Select`: "Regular", "Composition", "Not registered"; empty until chosen, shown as "Choose a type").
   - "State" (`Combobox`, type to filter; options "Gujarat", "Maharashtra", … each with its two-digit code muted on the right; includes the union territories; required for every registration type). Caption: "Decides CGST + SGST or IGST on purchase bills."
-  - "GSTIN" (`Input`, `font-mono`, uppercased and trimmed as typed; placeholder "e.g. 27ABCDE1234F1Z5"). The caption follows the registration: Regular and Composition → "Required. The first two digits are your state's code."; Not registered → "Optional. Add it only if you have one."; nothing chosen yet → "Choose a registration type first." The asterisk shows only when it is required. When the state is still empty and a full valid GSTIN is typed, the state fills in from its first two digits.
-- Card "Address": "Address" (one line, Optional), "City" (Optional), "Pincode" (Optional, 6 digits).
+  - "GSTIN" (`Input`, `font-mono`, uppercased and trimmed as typed; placeholder "e.g. 27ABCDE1234F1Z5"). The caption follows the registration: Regular and Composition → "Required. The first two digits are your state's code."; Not registered → "Add it only if you have one."; nothing chosen yet → "Choose a registration type first." The asterisk shows only when it is required, and the label reads "GSTIN (optional)" for Not registered. When the state is still empty and a full valid GSTIN is typed, the state fills in from its first two digits.
+- Card "Address": "Address (optional)" (one line), "City (optional)", "Pincode (optional)" (6 digits).
 
 **Right card "Your registration"** changes with the chosen type, and always ends with the line "Changing it affects bills received afterwards. Earlier bills keep the registration they were filed under."
 - Nothing chosen: "Choose a registration type to see what it changes."
@@ -537,9 +537,9 @@ Layout O6: cards on the left, a sticky "Totals" card on the right (below `lg` it
 
 **Card "Supplier and bill".**
 - "Supplier" (`Combobox`, required; active contacts of type Supplier or Customer & supplier). Once chosen, a caption shows "GSTIN 27ABCDE1234F1Z5 · Maharashtra", or "No GSTIN on file". With no suppliers at all the list says "No suppliers yet." with an "Add a supplier" link that opens `/contacts/new` in a new tab, so the draft is not lost.
-- "Bill no." (required, up to 40 characters; caption "The supplier's own number, as printed."), "Bill date" (required; today by default), "Due date" (Optional).
+- "Bill no." (required, up to 40 characters; caption "The supplier's own number, as printed."), "Bill date" (required; today by default), "Due date (optional)".
 - "Supply type" (`Select`: "Same state (CGST + SGST)", "Other state (IGST)"). When the supplier has a GSTIN it is set from the two GSTINs, shown disabled with the caption "Set from the GSTINs: supplier in Maharashtra, you in Gujarat." When the supplier has none, you choose (default "Same state") and the caption reads "This supplier has no GSTIN, so choose it yourself. An unregistered supplier usually charges no GST: set GST % to 0 on each line." Before a supplier is chosen it is disabled with "Choose a supplier first."
-- "Note" (`Textarea`, Optional, up to 500 characters).
+- "Note (optional)" (`Textarea`, up to 500 characters).
 
 **Card "Items" (line editor).** Up to 100 lines; a new bill starts with one empty line. A shadcn `Table` from `md` up, one stacked block per line below `md` (item on its own row, then Qty, Rate, Discount % and GST % two by two, then Amount).
 - Columns: "#" (muted), "Item" (`Combobox`: name with the SKU muted; only active items whose type can be bought), "Qty" (number; the unit shows muted after the value, "pcs"), "Rate" (`₹`, per unit before GST), "Discount %" (default 0), "GST %" (fills from the item and can be changed), "Amount" (read-only, from the service, "—" until it is calculated), and a `Trash2` `ghost` `icon-sm` button "Remove line".
@@ -548,7 +548,7 @@ Layout O6: cards on the left, a sticky "Totals" card on the right (below `lg` it
 - Line errors show under the cell and mark the row `aria-invalid`: "Enter a quantity above 0.", "Enter a rate.", "Discount is 0 to 100.", "GST is 0 to 100.", "Pieces can't be fractions. Enter a whole number." (the unit's name is used), "This item's type can't be bought. Change it in Item types and units.", "This item is archived."
 
 **Right card "Totals".** Rows: "Subtotal"; for a same-state bill "CGST" and "SGST", for another state "IGST"; "Round-off" (only when not zero, signed); "Total" (`text-base`, 600). Under a divider, one line by the company's registration: Regular → "Input tax credit ₹X"; Composition or Not registered → "GST paid ₹X, added to cost". Under it, a hint: Composition → "Composition business: GST can't be claimed back."; Not registered → "Not GST-registered: GST can't be claimed back."; Regular has none.
-- "Total on the bill" (`Input`, Optional): the total printed on the supplier's bill. Caption "Moppo records a difference of up to ₹1 as round-off." If the difference is more than ₹1 the error is "Moppo works out ₹1,182.00 but the bill says ₹1,183.50. That's more than ₹1 apart. Check quantities, rates and GST %." (both figures come from the service).
+- "Total on the bill (optional)" (`Input`): the total printed on the supplier's bill. Caption "Moppo records a difference of up to ₹1 as round-off." If the difference is more than ₹1 the error is "Moppo works out ₹1,182.00 but the bill says ₹1,183.50. That's more than ₹1 apart. Check quantities, rates and GST %." (both figures come from the service).
 - Totals recalculate 400 ms after the last change. While they do, the figures dim to 50% and a spinner sits beside the title (as in O4). With no valid line yet: "—" and "Totals appear once a line has an item, quantity and rate." If the calculation fails: "Couldn't work out the totals." with a "Try again" `ghost` button.
 - If the company's GST details are incomplete, an `Alert` tops this card with the wording from "Company" (admins get the link, STAFF the "ask" version) and "Receive" is disabled. "Save draft" still works.
 
