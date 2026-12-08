@@ -39,6 +39,7 @@ export const PURCHASE_ERROR_CODES = [
   "STALE",
   "WRONG_STATUS",
   "BILL_TOTAL_MISMATCH",
+  "GST_MISMATCH",
   "TOO_MANY_LINES",
   "COMPANY_PROFILE_MISSING",
   // passed on from the stock ledger
@@ -90,6 +91,14 @@ export const refuse = {
     message: `Moppo works out ${inr(computed)} but the bill says ${inr(printed)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
     field: "printedTotal",
     details: { computed: computed.toString(), printed: printed.toString() },
+  }),
+  gstMismatch: (tax: TaxName, computed: Decimal, entered: Decimal): PurchaseError => ({
+    code: "GST_MISMATCH",
+    message: computed.isZero()
+      ? `This bill has no ${tax.toUpperCase()}, so leave that box blank.`
+      : `Moppo works out ${tax.toUpperCase()} ${inr(computed)} but you entered ${inr(entered)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
+    field: BILL_TAX_FIELD[tax],
+    details: { computed: computed.toString(), entered: entered.toString() },
   }),
   tooManyLines: (): PurchaseError => ({
     code: "TOO_MANY_LINES",
@@ -170,6 +179,7 @@ export const lineInput = z.object({
   discountPercent: percent("Discount is 0 to 100.").default("0"),
   // Left out: the item's GST rate. The person can change it per line.
   taxRate: percent("GST is 0 to 100.").optional(),
+  gstNotClaimable: z.boolean().default(false),
 });
 export type LineInput = z.input<typeof lineInput>;
 
@@ -190,14 +200,19 @@ export const saveDraftInput = z
     note: z.string().trim().max(500, "Keep the note to 500 characters.").default(""),
     // The total printed on the supplier's bill; a difference up to ₹1 becomes the round-off.
     printedTotal: z.string().trim().default(""),
+    // GST as printed on the bill, each up to ₹1 from the worked-out figure; "" = worked out.
+    billCgst: z.string().trim().default(""),
+    billSgst: z.string().trim().default(""),
+    billIgst: z.string().trim().default(""),
     lines: z.array(lineInput),
     dryRun,
   })
   .superRefine((v, c) => {
     const bad = (path: string, message: string) => c.addIssue({ code: "custom", path: [path], message });
-    if (v.printedTotal !== "") {
-      if (!PLAIN_DECIMAL.test(v.printedTotal) || v.printedTotal.startsWith("-") || decimals(v.printedTotal) > 2) {
-        bad("printedTotal", "Enter the total as a plain number, like 1182.50.");
+    for (const field of ["printedTotal", "billCgst", "billSgst", "billIgst"] as const) {
+      const text = v[field];
+      if (text !== "" && (!PLAIN_DECIMAL.test(text) || text.startsWith("-") || decimals(text) > 2)) {
+        bad(field, `Enter ${field === "printedTotal" ? "the total" : "the GST"} as a plain number, like 1182.50.`);
       }
     }
     if (v.dryRun) return; // a preview may come before these are typed
@@ -274,6 +289,7 @@ export const amountsSchema = z.object({
 });
 
 export const lineViewSchema = amountsSchema.extend({
+  gstNotClaimable: z.boolean(),
   lineNo: z.number(),
   itemId: z.string(),
   itemName: z.string(),
@@ -294,7 +310,9 @@ export const totalsSchema = z.object({
   igst: decimalText,
   roundOff: decimalText, // signed; "0" when none
   total: decimalText,
-  gstTotal: decimalText, // cgst + sgst + igst: the "Input tax credit" or "GST paid" figure
+  gstTotal: decimalText, // cgst + sgst + igst
+  inputTaxCredit: decimalText, // GST claimed back: claimable lines of a Regular business, else "0"
+  gstAddedToCost: decimalText, // gstTotal - inputTaxCredit
 });
 
 const personSchema = z.object({ userId: z.string().nullable(), name: z.string().nullable() });
@@ -322,6 +340,10 @@ export const purchaseViewSchema = z.object({
   claimsInputTax: z.boolean(), // true: "Input tax credit"; false: "GST paid, added to cost"
   companyStateCode: z.string().nullable(),
   totals: totalsSchema,
+  // What was typed from the supplier's bill (refill the boxes with these); null: worked out.
+  billCgst: decimalText.nullable(),
+  billSgst: decimalText.nullable(),
+  billIgst: decimalText.nullable(),
   lines: z.array(lineViewSchema),
   stock: z.array(
     z.object({
@@ -451,7 +473,12 @@ export type ItemOption = z.infer<typeof itemOptionSchema>;
 
 // ---------- Pure helpers ----------
 
-export type PricedLine = LineAmounts & { taxRate: Decimal };
+export type PricedLine = LineAmounts & { taxRate: Decimal; gstNotClaimable: boolean };
+
+export const BILL_TAX_FIELD = { cgst: "billCgst", sgst: "billSgst", igst: "billIgst" } as const;
+type TaxName = keyof typeof BILL_TAX_FIELD;
+export type EnteredTax = Partial<Record<TaxName, Decimal | null>>;
+type Mismatch = { mismatch: { computed: Decimal; printed: Decimal; tax?: TaxName } };
 
 export type PricedBill = {
   lines: PricedLine[];
@@ -468,15 +495,33 @@ export type PricedBill = {
  * Works out every line and the bill: lines first (plan section 4), then the
  * totals as sums of the lines. `printed` is the total on the supplier's bill:
  * the round-off is printed minus computed, or null when they are more than
- * ₹1 apart. Without it the round-off is 0.
+ * ₹1 apart. Without it the round-off is 0. `entered` is the GST printed on the
+ * bill: within ₹1 it replaces the worked-out figure, the difference going on
+ * the line with the most of that tax; further apart is a mismatch naming `tax`.
  */
 export function priceBill(
-  lines: { quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal }[],
+  lines: { quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal; gstNotClaimable?: boolean }[],
   supply: "INTRA" | "INTER",
-  printed: Decimal | null
-): PricedBill | { mismatch: { computed: Decimal; printed: Decimal } } {
-  const priced = lines.map((l) => ({ ...lineAmounts({ ...l, supply }), taxRate: l.taxRate }));
+  printed: Decimal | null,
+  entered: EnteredTax = {}
+): PricedBill | Mismatch {
+  const priced = lines.map((l) => ({ ...lineAmounts({ ...l, supply }), taxRate: l.taxRate, gstNotClaimable: !!l.gstNotClaimable }));
   const sum = (pick: (l: PricedLine) => Decimal) => priced.reduce((s, l) => s.plus(pick(l)), new Decimal(0));
+  for (const tax of ["cgst", "sgst", "igst"] as const) {
+    const want = entered[tax];
+    if (!want) continue;
+    const worked = sum((l) => l[tax]);
+    let diff = roundOffFor(want, worked);
+    if (!diff || (worked.isZero() && !want.isZero())) return { mismatch: { computed: worked, printed: want, tax } };
+    // Biggest first; a reduction larger than one line's tax carries on, so no line goes below 0.
+    for (const l of [...priced].sort((a, b) => b[tax].cmp(a[tax]))) {
+      const add = Decimal.max(diff, l[tax].neg());
+      l[tax] = l[tax].plus(add);
+      l.total = l.total.plus(add);
+      diff = diff.minus(add);
+      if (diff.isZero()) break;
+    }
+  }
   const computed = sum((l) => l.total);
   const roundOff = printed ? roundOffFor(printed, computed) : new Decimal(0);
   if (!roundOff) return { mismatch: { computed, printed: printed as Decimal } };
@@ -492,4 +537,4 @@ export function priceBill(
   };
 }
 
-export const isMismatch = (b: PricedBill | { mismatch: unknown }): b is { mismatch: { computed: Decimal; printed: Decimal } } => "mismatch" in b;
+export const isMismatch = (b: PricedBill | Mismatch): b is Mismatch => "mismatch" in b;

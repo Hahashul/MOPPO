@@ -330,6 +330,26 @@ describe("receiving", () => {
     }
   });
 
+  it("typed GST survives receive and not copy; a line marked unclaimable adds its GST to cost", async () => {
+    const sup = await A.supplier();
+    const [it1, it2] = [await A.item(), await A.item()];
+    const lines = [l(it1.id, "10", "100"), l(it2.id, "1", "100", { gstNotClaimable: true })];
+    const refused = await savePurchaseDraft(A.owner, input(sup.id, lines, { billCgst: "101" }));
+    expect(refused).toMatchObject({ ok: false, error: { code: "GST_MISMATCH", field: "billCgst" } });
+
+    const p = await draft(A.owner, sup.id, lines, { billCgst: "99.50", billSgst: "99.50" });
+    const typed = { billCgst: "99.5", billIgst: null, totals: { cgst: "99.5", total: "1299", gstTotal: "199", inputTaxCredit: "181", gstAddedToCost: "18" } };
+    expect(p).toMatchObject(typed);
+    const done = await receive(A.owner, p);
+    expect(done.purchase).toMatchObject(typed);
+    expect(done.purchase.lines.map((x) => [x.cgst, x.gstNotClaimable])).toEqual([["90.5", false], ["9", true]]);
+    expect([await costOf(it1.id), await costOf(it2.id)]).toEqual(["100", "118"]);
+
+    const copy = await copyPurchase(A.owner, { id: p.id, requestId: randomUUID() });
+    expect(copy.ok && copy.data.purchase).toMatchObject({ billCgst: null, billSgst: null, totals: { cgst: "99", total: "1298" } });
+    expect(copy.ok && copy.data.purchase.lines.map((x) => [x.cgst, x.gstNotClaimable])).toEqual([["90", false], ["9", true]]);
+  });
+
   it("unit cost is kept to 4 decimals and the item's cost price to 2", async () => {
     const sup = await A.supplier();
     const it1 = await A.item({ taxRate: "0" });

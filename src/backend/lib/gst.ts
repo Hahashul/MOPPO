@@ -49,8 +49,9 @@ export function lineAmounts(a: {
 
 /**
  * What a purchase line costs the business: the taxable amount, plus its GST
- * when the business can't claim that GST back (Composition, Not registered).
+ * when that GST can't be claimed back (Composition, Not registered, or a line
+ * marked so).
  */
-export function costBase(l: LineAmounts, registration: GstRegistration): Decimal {
-  return claimsInputTax(registration) ? l.taxable : l.taxable.plus(l.cgst).plus(l.sgst).plus(l.igst);
+export function costBase(l: LineAmounts, registration: GstRegistration, notClaimable = false): Decimal {
+  return claimsInputTax(registration) && !notClaimable ? l.taxable : l.taxable.plus(l.cgst).plus(l.sgst).plus(l.igst);
 }

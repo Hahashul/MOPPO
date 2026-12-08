@@ -34,6 +34,7 @@ import {
   wholeNumberMessage,
   type CancelResult,
   type DraftPreview,
+  type EnteredTax,
   type ItemOption,
   type PricedBill,
   type PurchaseError,
@@ -139,7 +140,7 @@ async function assertNoDuplicate(tx: StockTx, supplierId: string, billNo: string
 
 // ---------- Checking and pricing lines ----------
 
-type LineIn = { itemId: string; quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal | null };
+type LineIn = { itemId: string; quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal | null; gstNotClaimable: boolean };
 
 /** Every line's item must exist, be active and buyable, and fit its unit; one refusal names all bad lines. */
 function checkLines(lines: LineIn[], items: Map<string, ItemRow>, named: boolean) {
@@ -170,23 +171,39 @@ type Priced = {
   registration: CompanyRow["gstRegistration"];
 };
 
-function price(lines: LineIn[], items: Map<string, ItemRow>, company: CompanyRow, gstin: string | null, chosen: "INTRA" | "INTER", printed: Decimal | null): Priced {
+function price(lines: LineIn[], items: Map<string, ItemRow>, company: CompanyRow, gstin: string | null, chosen: "INTRA" | "INTER", printed: Decimal | null, entered: EnteredTax): Priced {
   const derivedSupply = supplyTypeFor(company.stateCode, gstin);
   const supply = derivedSupply ?? chosen;
   const bill = priceBill(
-    lines.map((l) => ({ quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxRate: l.taxRate ?? (items.get(l.itemId) as ItemRow).taxRate })),
+    lines.map((l) => ({ ...l, taxRate: l.taxRate ?? (items.get(l.itemId) as ItemRow).taxRate })),
     supply,
-    printed
+    printed,
+    entered
   );
-  if (isMismatch(bill)) throw new PurchaseRefusal(refuse.mismatch(bill.mismatch.computed, bill.mismatch.printed));
+  if (isMismatch(bill)) {
+    const { computed, printed: typed, tax } = bill.mismatch;
+    throw new PurchaseRefusal(tax ? refuse.gstMismatch(tax, computed, typed) : refuse.mismatch(computed, typed));
+  }
   const biggest = [bill.total, bill.subtotal, ...bill.lines.map((l) => l.total)].reduce((a, b) => (b.gt(a) ? b : a));
   if (biggest.gt(MAX_MONEY)) throw new PurchaseRefusal(refuse.tooLarge());
   return { supply, derived: derivedSupply !== null, bill, registration: company.gstRegistration };
 }
 
-const totalsOf = (b: PricedBill) => ({
+/** How much of the bill's GST is claimed back and how much becomes cost. */
+function gstSplit(lines: { cgst: Decimal; sgst: Decimal; igst: Decimal; gstNotClaimable: boolean }[], registration: CompanyRow["gstRegistration"]) {
+  let total = new Decimal(0);
+  let credit = new Decimal(0);
+  for (const l of lines) {
+    const gst = l.cgst.plus(l.sgst).plus(l.igst);
+    total = total.plus(gst);
+    if (registration && claimsInputTax(registration) && !l.gstNotClaimable) credit = credit.plus(gst);
+  }
+  return { gstTotal: text(total), inputTaxCredit: text(credit), gstAddedToCost: text(total.minus(credit)) };
+}
+
+const totalsOf = (b: PricedBill, registration: CompanyRow["gstRegistration"]) => ({
   subtotal: text(b.subtotal), cgst: text(b.cgst), sgst: text(b.sgst), igst: text(b.igst),
-  roundOff: text(b.roundOff), total: text(b.total), gstTotal: text(b.cgst.plus(b.sgst).plus(b.igst)),
+  roundOff: text(b.roundOff), total: text(b.total), ...gstSplit(b.lines, registration),
 });
 
 const previewOf = (p: Priced): DraftPreview => ({
@@ -198,7 +215,7 @@ const previewOf = (p: Priced): DraftPreview => ({
     lineNo: i + 1, taxRate: text(l.taxRate), taxableAmount: text(l.taxable),
     cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.total),
   })),
-  totals: totalsOf(p.bill),
+  totals: totalsOf(p.bill, p.registration),
 });
 
 // ---------- Reading a bill ----------
@@ -248,12 +265,16 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
     companyStateCode: stateCode,
     totals: {
       subtotal: text(p.subtotal), cgst: text(p.cgst), sgst: text(p.sgst), igst: text(p.igst),
-      roundOff: text(p.roundOff), total: text(p.total), gstTotal: text(p.cgst.plus(p.sgst).plus(p.igst)),
+      roundOff: text(p.roundOff), total: text(p.total), ...gstSplit(p.lines, registration),
     },
+    billCgst: p.billCgst && text(p.billCgst),
+    billSgst: p.billSgst && text(p.billSgst),
+    billIgst: p.billIgst && text(p.billIgst),
     lines: p.lines.map((l) => ({
       lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName,
       quantity: text(l.quantity), rate: text(l.rate), discountPercent: text(l.discountPercent), taxRate: text(l.taxRate),
       taxableAmount: text(l.taxableAmount), cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
+      gstNotClaimable: l.gstNotClaimable,
       tracksStock: flags.get(l.itemId)?.kind.tracksStock ?? false,
       wholeNumbers: flags.get(l.itemId)?.unitRelation.wholeNumbers ?? false,
     })),
@@ -294,10 +315,11 @@ type Header = {
   supplierId: string; supplierName: string; supplierGstin: string | null; supplierStateCode: string | null;
   billNo: string; billDate: Date; dueDate: Date | null; supplyType: "INTRA" | "INTER";
   subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; roundOff: Decimal; total: Decimal; note: string | null;
+  billCgst: Decimal | null; billSgst: Decimal | null; billIgst: Decimal | null;
 };
 type LineRow = {
   lineNo: number; itemId: string; itemName: string; hsn: string | null; unitName: string; quantity: Decimal; rate: Decimal;
-  discountPercent: Decimal; taxableAmount: Decimal; taxRate: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; lineTotal: Decimal;
+  discountPercent: Decimal; taxableAmount: Decimal; taxRate: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; lineTotal: Decimal; gstNotClaimable: boolean;
 };
 
 /** The saved values as plain JSON: for the audit row and to see whether a save changed anything. */
@@ -306,10 +328,11 @@ const snapshotOf = (h: Header, lines: LineRow[]) => ({
   billNo: h.billNo, billDate: day(h.billDate), dueDate: h.dueDate ? day(h.dueDate) : null, supplyType: h.supplyType,
   subtotal: text(h.subtotal), cgst: text(h.cgst), sgst: text(h.sgst), igst: text(h.igst), roundOff: text(h.roundOff), total: text(h.total),
   note: h.note,
+  billCgst: h.billCgst && text(h.billCgst), billSgst: h.billSgst && text(h.billSgst), billIgst: h.billIgst && text(h.billIgst),
   lines: lines.map((l) => ({
     lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName, quantity: text(l.quantity),
     rate: text(l.rate), discountPercent: text(l.discountPercent), taxableAmount: text(l.taxableAmount), taxRate: text(l.taxRate),
-    cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
+    cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal), gstNotClaimable: l.gstNotClaimable,
   })),
 });
 
@@ -317,6 +340,7 @@ const headerOf = (p: PurchaseRow): Header => ({
   supplierId: p.supplierId, supplierName: p.supplierName, supplierGstin: p.supplierGstin, supplierStateCode: p.supplierStateCode,
   billNo: p.billNo, billDate: p.billDate, dueDate: p.dueDate, supplyType: p.supplyType,
   subtotal: p.subtotal, cgst: p.cgst, sgst: p.sgst, igst: p.igst, roundOff: p.roundOff, total: p.total, note: p.note,
+  billCgst: p.billCgst, billSgst: p.billSgst, billIgst: p.billIgst,
 });
 
 /** The bill's lines as stored: the item's name, HSN and unit now, with the priced amounts. */
@@ -326,14 +350,14 @@ const lineRows = (bill: PricedBill, lines: LineIn[], items: Map<string, ItemRow>
     const item = items.get(line.itemId) as ItemRow;
     return {
       lineNo: i + 1, itemId: item.id, itemName: item.name, hsn: item.hsn, unitName: item.unitName, quantity: line.quantity, rate: line.rate,
-      discountPercent: line.discountPercent, taxableAmount: l.taxable, taxRate: l.taxRate, cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.total,
+      discountPercent: line.discountPercent, taxableAmount: l.taxable, taxRate: l.taxRate, cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.total, gstNotClaimable: l.gstNotClaimable,
     };
   });
 
-const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; discountPercent: string; taxRate?: string }[] }): LineIn[] =>
+const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; discountPercent: string; taxRate?: string; gstNotClaimable: boolean }[] }): LineIn[] =>
   v.lines.map((l) => ({
     itemId: l.itemId, quantity: new Decimal(l.quantity), rate: new Decimal(l.rate),
-    discountPercent: new Decimal(l.discountPercent), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate),
+    discountPercent: new Decimal(l.discountPercent), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate), gstNotClaimable: l.gstNotClaimable,
   }));
 
 /**
@@ -350,7 +374,9 @@ export async function savePurchaseDraft(ctx: Ctx, input: unknown): Promise<Purch
 
   return run(ctx, "purchase.save", async (ctx, client, role) => {
     const co = ctx.companyId;
-    const printed = v.printedTotal ? new Decimal(v.printedTotal) : null;
+    const typed = (s: string) => (s ? new Decimal(s) : null);
+    const printed = typed(v.printedTotal);
+    const entered = { cgst: typed(v.billCgst), sgst: typed(v.billSgst), igst: typed(v.billIgst) };
 
     // Everything a save checks, in lock order; `lock` is false for a preview.
     const check = async (tx: StockTx, lock: boolean) => {
@@ -364,7 +390,7 @@ export async function savePurchaseDraft(ctx: Ctx, input: unknown): Promise<Purch
       const items = await loadItems(tx, co, ids);
       checkLines(lines, items, false);
       const snap = supplier ? supplierSnapshot(supplier) : { gstin: null, stateCode: null };
-      return { supplier, snap, items, lines, priced: price(lines, items, company, snap.gstin, v.supplyType ?? "INTRA", printed) };
+      return { supplier, snap, items, lines, priced: price(lines, items, company, snap.gstin, v.supplyType ?? "INTRA", printed, entered) };
     };
 
     if (v.dryRun) {
@@ -389,6 +415,7 @@ export async function savePurchaseDraft(ctx: Ctx, input: unknown): Promise<Purch
         supplierId: v.supplierId, supplierName: c.supplier!.name, supplierGstin: c.snap.gstin, supplierStateCode: c.snap.stateCode,
         billNo: v.billNo, billDate: dayDate(v.billDate), dueDate: v.dueDate ? dayDate(v.dueDate) : null, supplyType: c.priced.supply,
         subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total, note: v.note || null,
+        billCgst: entered.cgst, billSgst: entered.sgst, billIgst: entered.igst,
       };
       const rows = lineRows(bill, c.lines, c.items);
       const after = snapshotOf(header, rows);
@@ -430,7 +457,7 @@ function lineRefusal(e: StockRefusal, i: number, message?: string): PurchaseRefu
 }
 
 const asLineIn = (l: PurchaseRow["lines"][number]): LineIn => ({
-  itemId: l.itemId, quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxRate: l.taxRate,
+  itemId: l.itemId, quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxRate: l.taxRate, gstNotClaimable: l.gstNotClaimable,
 });
 
 /**
@@ -468,7 +495,7 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
 
       // Redo the maths with what is true now. A bill entered with a printed total keeps that total.
       const snap = supplierSnapshot(supplier);
-      const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total);
+      const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total, { cgst: cur.billCgst, sgst: cur.billSgst, igst: cur.billIgst });
       const { bill } = priced;
 
       const note = `Bill ${cur.billNo} from ${supplier.name}`;
@@ -477,7 +504,7 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
       const moveLine: number[] = []; // moves[k] is bill line moveLine[k]
       for (const [i, l] of cur.lines.entries()) {
         const item = items.get(l.itemId) as ItemRow;
-        const base = costBase(bill.lines[i], registration);
+        const base = costBase(bill.lines[i], registration, l.gstNotClaimable);
         newCost.set(item.id, perUnit(base, l.quantity, 2)); // the last line of an item wins
         if (!item.tracksStock) continue;
         moveLine.push(i);
@@ -653,21 +680,26 @@ export async function copyPurchase(ctx: Ctx, input: unknown): Promise<PurchaseRe
       const done = await tx.purchase.findFirst({ where: { requestKey }, select: { id: true } });
       if (done) return { id: done.id, replayed: true };
       const src = await lockPurchase(tx, co, p.data.id, false);
-      const header = headerOf(src);
+      const bill = priceBill(src.lines.map((l) => ({ ...l })), src.supplyType, null) as PricedBill; // no printed figures: never a mismatch
+      const header: Header = {
+        ...headerOf(src), billCgst: null, billSgst: null, billIgst: null,
+        cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, total: bill.computed.plus(src.roundOff),
+      };
+      const rows = src.lines.map((l, i) => ({ ...l, cgst: bill.lines[i].cgst, sgst: bill.lines[i].sgst, igst: bill.lines[i].igst, lineTotal: bill.lines[i].total }));
       const created = await tx.purchase.create({
         data: { companyId: co, ...header, requestKey, createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null },
       });
       await lockItems(tx, co, src.lines.map((l) => l.itemId));
       await tx.purchaseLine.createMany({
-        data: src.lines.map((l) => ({
+        data: rows.map((l) => ({
           companyId: co, purchaseId: created.id, lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName,
           quantity: l.quantity, rate: l.rate, discountPercent: l.discountPercent, taxableAmount: l.taxableAmount, taxRate: l.taxRate,
-          cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.lineTotal,
+          cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.lineTotal, gstNotClaimable: l.gstNotClaimable,
         })),
       });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "Purchase", entityId: created.id, action: "CREATE",
-        newValue: { ...snapshotOf(header, src.lines), copiedFrom: src.id },
+        newValue: { ...snapshotOf(header, rows), copiedFrom: src.id },
       });
       return { id: created.id, replayed: false };
     });

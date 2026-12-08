@@ -345,6 +345,9 @@ model Purchase {
   sgst                   Decimal         @default(0) @db.Decimal(14, 2)
   igst                   Decimal         @default(0) @db.Decimal(14, 2)
   roundOff               Decimal         @default(0) @db.Decimal(14, 2)
+  billCgst               Decimal?        @db.Decimal(14, 2) // as typed from the supplier's bill; null: worked out
+  billSgst               Decimal?        @db.Decimal(14, 2)
+  billIgst               Decimal?        @db.Decimal(14, 2)
   total                  Decimal         @default(0) @db.Decimal(14, 2)
   note                   String?
   receivedAt             DateTime?
@@ -389,6 +392,7 @@ model PurchaseLine {
   sgst            Decimal  @default(0) @db.Decimal(14, 2)
   igst            Decimal  @default(0) @db.Decimal(14, 2)
   lineTotal       Decimal  @db.Decimal(14, 2)
+  gstNotClaimable Boolean  @default(false)
   createdAt       DateTime @default(now())
 
   @@unique([purchaseId, lineNo])

@@ -110,3 +110,34 @@ describe("other inputs", () => {
     expect(keys.newPurchase("r")).toBe("PURCHASE_NEW:r");
   });
 });
+
+describe("GST as printed on the supplier's bill", () => {
+  const small = { ...line, quantity: D("1"), rate: D("10") }; // CGST 0.90
+  const priced = (entered: Parameters<typeof priceBill>[3], lines = [small, line], printed: string | null = null) => {
+    const b = priceBill(lines, "INTRA", printed ? D(printed) : null, entered);
+    if (isMismatch(b)) throw new Error("unexpected mismatch");
+    return b;
+  };
+
+  it("puts the difference on the line with the most of that tax; round-off applies on top", () => {
+    const b = priced({ cgst: D("91.50"), sgst: null }, [small, line], "1193");
+    expect(b.lines.map((l) => [l.cgst.toString(), l.sgst.toString(), l.total.toString()])).toEqual([
+      ["0.9", "0.9", "11.8"],
+      ["90.6", "90", "1180.6"],
+    ]);
+    expect([b.cgst, b.sgst, b.computed, b.roundOff, b.total].map(String)).toEqual(["91.5", "90.9", "1192.4", "0.6", "1193"]);
+  });
+
+  it("never takes a line's tax below 0", () => {
+    const b = priced({ cgst: D("1.70") }, [small, small, small]);
+    expect(b.lines.map((l) => l.cgst.toString())).toEqual(["0", "0.8", "0.9"]);
+    expect(b.cgst.toString()).toBe("1.7");
+  });
+
+  it("refuses more than ₹1 apart, or any figure for a tax the bill doesn't have", () => {
+    for (const entered of [{ cgst: D("91.91") }, { igst: D("0.50") }]) {
+      expect(isMismatch(priceBill([small, line], "INTRA", null, entered))).toBe(true);
+    }
+    expect(priced({ cgst: D("91.90"), igst: D("0") }).cgst.toString()).toBe("91.9");
+  });
+});
