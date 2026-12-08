@@ -2,7 +2,7 @@
 
 **Stock, purchases, production and GST sales in one system, built for small Indian factories and traders.**
 
-![Status](https://img.shields.io/badge/status-in%20development-orange) ![V1 progress](https://img.shields.io/badge/V1-6%20of%2013%20modules-blue) ![Made for India](https://img.shields.io/badge/GST%20%26%20INR-built%20in-green)
+![Status](https://img.shields.io/badge/status-in%20development-orange) ![V1 progress](https://img.shields.io/badge/V1-7%20of%2013%20modules-blue) ![Made for India](https://img.shields.io/badge/GST%20%26%20INR-built%20in-green)
 
 ## The problem
 
@@ -22,13 +22,14 @@ Moppo is built first for an LED lighting factory that buys parts, assembles ligh
 
 ## What works today
 
-As of 5 Dec 2026, six of the 13 V1 modules are done.
+As of 8 Dec 2026, seven of the 13 V1 modules are done.
 
 - **Your own setup.** You can add custom fields to contacts and items, and change your item types and units. A unit such as pieces or boxes can be limited to whole numbers, so nobody enters 2.5 boxes.
 - **Contacts.** Keep customers and suppliers in one list, with their GSTIN, segment (such as dealer, retail or project) and credit limit.
 - **Items.** Each item has an SKU, an HSN code, a GST rate, a cost price and a selling price, and a reorder level. You can see the stock on hand at a glance.
 - **Stock you can check.** You can enter opening stock, make adjustments with a reason, and reverse a wrong entry. Each item shows its full history, with the balance after every entry.
 - **Stock warnings.** Each item is marked green (in stock), amber (at or below its reorder level) or red (out of stock).
+- **Purchases.** Record a supplier's bill and its items. Receiving the bill adds the stock in the same step. Type in the GST printed on the bill and Moppo checks it against the lines, within ₹1. A regular business gets its GST back. Mark a line's GST as not claimable and it goes into cost instead.
 - **Roles.** There are owner, admin and staff roles. Only owners and admins can enter opening stock or reverse an entry.
 - **Finding records and keeping them safe.** Every list has search, sorting, and Active/Archived/All tabs. An old contact or item can be archived instead of deleted. Owners and admins can delete a record permanently, but not while it is still in use.
 
@@ -38,8 +39,7 @@ These modules are planned for V1, in this order:
 
 | Module | What you'll get | Status |
 |---|---|---|
-| Purchases | Record supplier bills, and your stock goes up in the same step | Next |
-| Production | Record a recipe (bill of materials) for each product. A production order uses up the parts and adds the finished goods. | Planned |
+| Production | Record a recipe (bill of materials) for each product. A production order uses up the parts and adds the finished goods. | Next |
 | Sales with GST | GST invoices, with the tax rate and HSN code taken from each item | Planned |
 | Payments | Money received and paid, and how much each contact still owes | Planned |
 | Reports | Stock, low stock, sales, receivables and payables | Planned |

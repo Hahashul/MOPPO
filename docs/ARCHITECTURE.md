@@ -93,6 +93,11 @@ Custom fields, item types and units can be deleted for good from Settings, and c
 
 Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which added `Membership.createdAt`, `Warehouse.isActive`/`createdAt` and `Unit.updatedAt`; every table now meets the list above. `StockBalance` (T06) is a stored total, not a ledger, so it has `updatedAt`.
 
+### GST on purchases (T07)
+
+- **Typed bill GST.** The GST printed on a supplier's bill can be typed in. Within ₹1 of the worked-out figure it replaces that figure, and the difference goes on the line with the most of that tax. Further apart is refused as `GST_MISMATCH`. The printed bill total works the same way, as round-off.
+- **Input tax credit.** A Regular company claims GST back, so cost is the taxable amount. Composition and Not-registered companies add the GST to cost. A line marked "GST can't be claimed" adds its GST to cost even for a Regular company.
+
 ## 8. API and errors
 
 Server actions only; no REST layer.
