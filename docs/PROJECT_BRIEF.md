@@ -28,13 +28,21 @@ Agreed with the owner on 20 Nov 2026; status updated 8 Dec 2026. The original pr
 
 Each task ships as `schema.ts` + `service.ts` + `actions.ts` with company-id scoping, tests wherever money or stock moves, its screens, and one commit.
 
+Also in V1 (added by the owner, 8 Dec 2026):
+
+- Dark mode and skeleton screens, next after T07.
+- Tests: run automatically on every push (next after T07), tests for each new module, screen tests, and tests for older untested parts.
+- Before the pilot: plain rewrite of on-screen text, "Adjust stock" button on the opening stock page, phone layout, login and signup safety fixes.
+
+Detailed documentation follows V1.
+
 ## 3. Nice-to-have (V2)
 
-Analytics trends, customer-group pricing, batch tracking, CSV import, editable roles, guided setup improvements, role-based dashboards, command palette, business templates, full accounting, payroll, error monitoring, CI.
+Analytics trends, customer-group pricing, batch tracking, CSV import, editable roles, guided setup improvements, role-based dashboards, command palette, business templates, full accounting, payroll, error monitoring.
 
 ## 4. Out of scope for V1
 
-Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules, templates for other business types, customer-group pricing, batch tracking, CSV import, analytics trends, design polish beyond the design system, CI.
+Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules, templates for other business types, customer-group pricing, batch tracking, CSV import, analytics trends, design polish beyond the design system.
 
 ## 5. Risks
 
