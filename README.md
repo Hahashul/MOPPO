@@ -40,7 +40,7 @@ These modules are planned for V1, in this order:
 | Module | What you'll get | Status |
 |---|---|---|
 | Production | Record a recipe (bill of materials) for each product. A production order uses up the parts and adds the finished goods. | Next |
-| Sales with GST | GST invoices, with the tax rate and HSN code taken from each item | Planned |
+| Sales with GST | GST invoices, with the tax rate and HSN code taken from each item, and an invoice PDF | Planned |
 | Payments | Money received and paid, and how much each contact still owes | Planned |
 | Reports | Stock, low stock, sales, receivables and payables | Planned |
 | Team roles | Settings and company details for owners and admins only, with the same rules on every screen | Planned |
