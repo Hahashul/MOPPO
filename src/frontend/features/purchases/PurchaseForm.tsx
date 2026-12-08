@@ -20,7 +20,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { DiscardDialog } from "./bill-actions";
-import { fieldErrors, isBlank, isComplete, lineInput, toDraft, type Draft } from "./draft";
+import { fieldErrors, isBlank, isComplete, lineInput, NO_BILL_GST, toDraft, type Draft } from "./draft";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchSuppliers } from "./lookups";
 import { ReceiveDialog } from "./ReceiveDialog";
@@ -40,7 +40,7 @@ const SUPPLY_LABELS: Record<string, string> = { INTRA: "Same state (CGST + SGST)
 const CONTROL = "h-11 sm:h-9";
 
 // Where focus goes for a refused field, in page order.
-const FIELD_IDS = ["supplierId", "billNo", "billDate", "dueDate", "note", "printedTotal"];
+const FIELD_IDS = ["supplierId", "billNo", "billDate", "dueDate", "note", "billCgst", "billSgst", "billIgst", "printedTotal"];
 
 export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
   const router = useRouter();
@@ -71,6 +71,8 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
           billDate: draft.billDate,
           supplyType: draft.supplyType,
           printedTotal: draft.printedTotal,
+          // With no priced line there is no GST to compare the bill's figures with.
+          ...(priced.length ? { billCgst: draft.billCgst, billSgst: draft.billSgst, billIgst: draft.billIgst } : NO_BILL_GST),
           lines: priced.map(lineInput),
           dryRun: true,
         }
@@ -117,6 +119,10 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
           supplyType: draft.supplyType,
           note: draft.note,
           printedTotal: draft.printedTotal,
+          // Only the taxes this supply type has; a figure in a hidden box must not refuse the save.
+          billCgst: supplyType === "INTRA" ? draft.billCgst : "",
+          billSgst: supplyType === "INTRA" ? draft.billSgst : "",
+          billIgst: supplyType === "INTER" ? draft.billIgst : "",
           lines: lines.map(lineInput),
         });
         if (!res.ok) {
@@ -215,7 +221,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
               <SearchCombobox<SupplierOption>
                 id="supplierId"
                 value={draft.supplier}
-                onChange={(supplier) => edit({ supplier }, "supplierId", "billNo")}
+                onChange={(supplier) => edit({ supplier, ...NO_BILL_GST }, "supplierId", "billNo", "billCgst", "billSgst", "billIgst")}
                 search={searchSuppliers}
                 empty={(q) =>
                   q ? (
@@ -245,7 +251,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
               {text("dueDate", { type: "date" })}
             </FormField>
             <FormField label="Supply type" id="supplyType" hint={supplyHint} error={shown.supplyType}>
-              <Select value={supplyType} onValueChange={(v) => v && edit({ supplyType: v as Draft["supplyType"] }, "supplyType")} disabled={!draft.supplier || known !== false}>
+              <Select value={supplyType} onValueChange={(v) => v && edit({ supplyType: v as Draft["supplyType"], ...NO_BILL_GST }, "supplyType", "billCgst", "billSgst", "billIgst")} disabled={!draft.supplier || known !== false}>
                 <SelectTrigger id="supplyType" className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-9" size="default">
                   <SelectValue>{(v: string) => SUPPLY_LABELS[v]}</SelectValue>
                 </SelectTrigger>
@@ -270,6 +276,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
             calculating={calculating}
             errors={shown}
             error={shown.lines}
+            claimsInputTax={preview?.claimsInputTax ?? saved?.claimsInputTax ?? false}
           />
         </div>
 
@@ -298,7 +305,10 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
                 </div>
               ) : (
                 <div className={calculating ? "opacity-50" : undefined} aria-live="polite">
-                  <TotalsRows totals={totals} supplyType={supplyType} registration={preview?.registration ?? null} claimsInputTax={preview?.claimsInputTax ?? false} />
+                  <TotalsRows
+                    totals={totals} supplyType={supplyType} registration={preview?.registration ?? null} claimsInputTax={preview?.claimsInputTax ?? false}
+                    gstBoxes={{ values: draft, errors: shown, onChange: (field, value) => edit({ [field]: value }, field) }}
+                  />
                 </div>
               )}
               {!priced.length && <p className="text-xs text-muted-foreground">Totals appear once a line has an item, quantity and rate.</p>}

@@ -610,6 +610,11 @@ Layout O6: cards on the left, a sticky "Totals" card on the right (below `lg` it
 
 **Receive dialog** (from the form and from the view page; `max-w-[640px]`). Title "Receive bill from {supplier}?". Body (muted): "This puts the stock below on hand and sets each item's cost price. You can cancel the bill later." A table (scrolls past about 8 rows) from the service's dry run: "Item", "On hand" (before → after, "No stock change" for a service), "Cost price" (old → new, `₹`). Buttons: "Cancel" (`outline`, initial focus), "Receive bill" (`default`). While the preview loads: `Skeleton` rows and "Receive bill" disabled. A refusal shows as `text-destructive` (`role="alert"`) above the buttons, naming the line ("Line 3: Pieces can't be fractions. Enter a whole number.") and the dialog stays open; the company-details refusal uses the wording from "Company". Success: toast "Bill PUR/2026-27/0001 received." and the view page.
 
+**GST as on the bill, and GST that can't be claimed (8 Dec 2026).**
+- On the draft form "CGST" and "SGST" (or "IGST") are boxes. Empty shows the worked-out figure as the placeholder; only a typed figure is saved. Caption "If the bill's GST differs by up to ₹1, type the bill's figure." A refused figure shows its message under that box. Changing the supplier or supply type empties the boxes.
+- Regular businesses only: each line has a "GST can't be claimed" checkbox under Item, and the bill view repeats that text under the item name.
+- Regular totals: "Input tax credit ₹X", plus "GST added to cost ₹Y" when above 0.
+
 #### Bill view (`/purchases/[id]`)
 
 Layout O5. Header: the bill number as the title (a never-received draft that was discarded: "Discarded draft"), the status chip beside it, description "{Supplier} · Bill {bill no.}". Actions: Received → "Copy to new draft" (`outline`) and "Cancel bill" (`outline`; OWNER and ADMIN only; STAFF do not see it). Cancelled → "Copy to new draft". A cancelled bill shows an `Alert`: "Cancelled on 12 Dec 2026 by {name}. Reason: {reason}. Its stock was taken back out." and a discarded draft "Discarded on 12 Dec 2026 by {name}. It never got a number and changed no stock."

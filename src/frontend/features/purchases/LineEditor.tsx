@@ -5,7 +5,9 @@ import { Plus, Trash2 } from "lucide-react";
 import type { ItemOption } from "@/backend/modules/purchases/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/frontend/components/ui/input-group";
+import { Label } from "@/frontend/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -24,6 +26,8 @@ type Props = {
   errors: Record<string, string>;
   /** An error about the lines as a whole, e.g. "Add at least one item." */
   error?: string;
+  /** Only then can a line be marked as one whose GST can't be claimed. */
+  claimsInputTax: boolean;
 };
 
 // Below md each line is a block: item on its own row, then the numbers two by two.
@@ -62,7 +66,7 @@ function NumberInput({ label, prefix, suffix, invalid, ...props }: React.Compone
   );
 }
 
-export function LineEditor({ lines, onChange, amounts, calculating, errors, error }: Props) {
+export function LineEditor({ lines, onChange, amounts, calculating, errors, error, claimsInputTax }: Props) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   const set = (key: string, patch: Partial<DraftLine>) =>
@@ -133,6 +137,12 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                         className="h-11 w-full md:h-9"
                       />
                       {line.item && !line.item.tracksStock && <p className="mt-1 text-xs text-muted-foreground">Service — no stock change</p>}
+                      {claimsInputTax && (
+                        <Label className="mt-1 min-h-11 text-xs font-normal md:min-h-6">
+                          <Checkbox checked={line.gstNotClaimable} onCheckedChange={(c) => set(line.key, { gstNotClaimable: c === true })} />
+                          GST can&apos;t be claimed
+                        </Label>
+                      )}
                     </Cell>
                     <Cell label="Qty" error={at("quantity")}>
                       <NumberInput

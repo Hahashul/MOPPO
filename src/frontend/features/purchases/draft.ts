@@ -11,6 +11,7 @@ export type DraftLine = {
   rate: string;
   discountPercent: string;
   taxRate: string;
+  gstNotClaimable: boolean;
 };
 
 export type Draft = {
@@ -21,14 +22,20 @@ export type Draft = {
   supplyType: PurchaseView["supplyType"];
   note: string;
   printedTotal: string;
+  /** The bill's own GST figures; "" means as worked out. */
+  billCgst: string;
+  billSgst: string;
+  billIgst: string;
   lines: DraftLine[];
 };
 
-export const emptyLine = (key: string): DraftLine => ({ key, item: null, quantity: "", rate: "", discountPercent: "0", taxRate: "" });
+export const emptyLine = (key: string): DraftLine => ({ key, item: null, quantity: "", rate: "", discountPercent: "0", taxRate: "", gstNotClaimable: false });
+
+export const NO_BILL_GST = { billCgst: "", billSgst: "", billIgst: "" };
 
 export function toDraft(bill: PurchaseView | null, today: string): Draft {
   if (!bill) {
-    return { supplier: null, billNo: "", billDate: today, dueDate: "", supplyType: "INTRA", note: "", printedTotal: "", lines: [emptyLine("l0")] };
+    return { supplier: null, billNo: "", billDate: today, dueDate: "", supplyType: "INTRA", note: "", printedTotal: "", ...NO_BILL_GST, lines: [emptyLine("l0")] };
   }
   return {
     supplier: bill.supplier,
@@ -39,6 +46,9 @@ export function toDraft(bill: PurchaseView | null, today: string): Draft {
     note: bill.note ?? "",
     // The service keeps the round-off, not the typed figure: with a round-off, the total is that figure.
     printedTotal: Number(bill.totals.roundOff) !== 0 ? Number(bill.totals.total).toFixed(2) : "",
+    billCgst: bill.billCgst ? Number(bill.billCgst).toFixed(2) : "",
+    billSgst: bill.billSgst ? Number(bill.billSgst).toFixed(2) : "",
+    billIgst: bill.billIgst ? Number(bill.billIgst).toFixed(2) : "",
     lines: bill.lines.map((l) => ({
       key: `l${l.lineNo}`,
       item: { id: l.itemId, name: l.itemName, unit: l.unitName, wholeNumbers: l.wholeNumbers, tracksStock: l.tracksStock },
@@ -46,6 +56,7 @@ export function toDraft(bill: PurchaseView | null, today: string): Draft {
       rate: l.rate,
       discountPercent: l.discountPercent,
       taxRate: l.taxRate,
+      gstNotClaimable: l.gstNotClaimable,
     })),
   };
 }
@@ -59,6 +70,7 @@ export const lineInput = (l: DraftLine) => ({
   rate: l.rate,
   discountPercent: l.discountPercent.trim() || undefined,
   taxRate: l.taxRate.trim() || undefined,
+  gstNotClaimable: l.gstNotClaimable,
 });
 
 /** The service's error paths as form keys: "lines.1.rate" becomes "<that line's key>.rate". */

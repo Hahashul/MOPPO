@@ -113,6 +113,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                       <TableCell className={PIN_ITEM}>
                         <span className="block">{l.itemName}</span>
                         {l.hsn && <span className="block text-xs text-muted-foreground">HSN {l.hsn}</span>}
+                        {bill.claimsInputTax && l.gstNotClaimable && <span className="block text-xs text-muted-foreground">GST can&apos;t be claimed</span>}
                       </TableCell>
                       <TableCell className="text-right">
                         {l.quantity} {l.unitName}

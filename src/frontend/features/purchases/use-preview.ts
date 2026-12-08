@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { savePurchaseDraftAction } from "@/backend/modules/purchases/actions";
 import type { DraftPreview, PurchaseError, SaveDraftInput } from "@/backend/modules/purchases/schema";
+import { NO_BILL_GST } from "./draft";
 
 type Result = {
   key: string;
@@ -17,7 +18,8 @@ type Result = {
 function without(field: string): Partial<SaveDraftInput> | null {
   if (field === "billNo") return { billNo: "" };
   if (field === "printedTotal") return { printedTotal: "" };
-  return field.startsWith("lines") ? { lines: [], printedTotal: "" } : null;
+  if (/^bill(Cgst|Sgst|Igst)$/.test(field)) return NO_BILL_GST;
+  return field.startsWith("lines") ? { lines: [], printedTotal: "", ...NO_BILL_GST } : null;
 }
 
 /** Live totals: the dry run of Save, 400 ms after the last change. null input: nothing to ask yet. */
