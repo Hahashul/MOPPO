@@ -4,7 +4,9 @@ Planner, 14 Dec 2026. Plan only; nothing is built until the owner approves it. A
 
 Binding: `PROJECT_BRIEF.md` (T08: recipes and orders through the ledger; D2: no batch tracking, trace is recipe plus order), `ARCHITECTURE.md` (sections 1 tenancy, 4 "services are the API", 5 audit, 6 stock ledger and lock order, 7 conventions). Model: `T06_PLAN.md` (stock) and `T07_PLAN.md` (documents, numbers, cancel by reversal, locking).
 
-## 0. Decisions for the owner to confirm
+## 0. Decisions (approved by the owner, 14 Dec 2026)
+
+All six recommendations in section 13 were approved as written there.
 
 | # | Decision | Why |
 |---|---|---|
@@ -14,7 +16,7 @@ Binding: `PROJECT_BRIEF.md` (T08: recipes and orders through the ledger; D2: no 
 | 4 | Cancelling a completed order posts reversals, like T07's cancel. Nothing is edited or deleted. | Append-only ledger. |
 | 5 | A numbered order (`PRD/2026-27/0001`) gets its number on completion, not on creation. Drafts and cancelled drafts have no number. | Same as bills in T07. |
 | 6 | No batch numbers. Trace is the recipe plus the order (D2). | Owner decision. |
-| 7 | Scrap and wastage are out of V1 (see section 13, question 1). | Waiting for owner answer. |
+| 7 | Scrap and wastage are out of V1: a loss is a plain stock adjustment (section 13, question 1). | Decided. |
 
 ## 1. V1 scope
 
@@ -32,14 +34,14 @@ Binding: `PROJECT_BRIEF.md` (T08: recipes and orders through the ledger; D2: no 
 - **Recipe**: the fixed list of components that makes a given quantity of one output.
 - **Order**: one run of a recipe for a quantity of the output.
 
-## 3. Data model (migration M3, exact SQL to be written after approval)
+## 3. Data model (migration M3: approved to write; not to apply to the live database until the owner says so)
 
 **`Recipe`**
 
 | Field | Note |
 |---|---|
 | `id`, `companyId` | cuid; company scoped (tenant model). |
-| `outputItemId` → Item (Restrict) | The item must allow production (see the flag decision in question 3). |
+| `outputItemId` → Item (Restrict) | The item must have `canBeProduced` on (decided, section 13, question 3). |
 | `outputQuantity` | Decimal(14,3), > 0, whole when the output's unit says so. The recipe makes this much output. |
 | `isActive` | Soft delete. At most one active recipe per output item (enforced in the service, under the output item's lock). |
 | `notes?` | Up to 500 characters. |
@@ -89,7 +91,7 @@ Binding: `PROJECT_BRIEF.md` (T08: recipes and orders through the ledger; D2: no 
 
 ### 4.1 Recipes
 
-- Output item: must exist in this company, be active, and its item type must allow production. See question 3.
+- Output item: must exist in this company, be active, and have `canBeProduced` on (question 3).
 - Component items: must exist, be active, have an item type with `canBeInBom` on, and track stock (`tracksStock` on). Services or items that don't track stock are refused.
 - The output item may not appear as a component of its own recipe (same item as input and output: refused).
 - Circular sub-assemblies: on save, walk the graph of recipes from each component. If the output item is reached again, refuse with a message naming the item that closes the loop.
@@ -191,7 +193,7 @@ Phone (375 wide): lists keep the name and status; the component table becomes a 
 Each task is one commit. Schema changes wait for owner approval first.
 
 - **B0 Approval.** Owner answers the section 0 decisions and the section 13 questions; M3 contents approved.
-- **B1 Migration M3** (recipe, order and line tables; NumberSequence reuse; guards on deleteItem). Test on the direct endpoint first.
+- **B1 Migration M3** (recipe, order and line tables; the `canBeProduced` flag on Item; NumberSequence reuse; guards on deleteItem). Write it and test it on a Neon branch first. Do not apply it to the live database until the owner says so.
 - **B2 Recipe service and actions** (validation, cycle check, lists). Unit tests.
 - **B3 Order service:** create, scaled lines, draft edit, preview, complete, cancel. DB tests.
 - **B4 Audit and guards:** audit rows and the deleteItem guard, with tests.
@@ -212,21 +214,21 @@ Each task is one commit. Schema changes wait for owner approval first.
 ## 12. Risks
 
 1. **Scaling rounding.** Recipes with fractions can make component quantities that are not whole. The whole-number check stops them, but it may annoy users. Mitigation: show the scaled quantity before the order is saved.
-2. **Output flag missing.** Item types have no "can be produced" flag yet, so the rule for outputs is unclear (question 3). Until answered, outputs are limited to finished good and sub-assembly by name, which breaks if the owner renames them.
+2. **Output flag.** The `canBeProduced` flag is decided (section 13, question 3). Until M3 is applied, outputs can't be checked by flag, so the service must not allow a production order to be created on the live database.
 3. **Cancel after use.** A completed order whose output was already used cannot be cancelled cleanly. The refusal is correct, but users will ask for a way round it; the answer is a reversal of the later document, not a delete.
-4. **Costs are not rolled up.** Finished goods have no cost price from components until question 2 is answered.
+4. **Costs are rolled onto the order, not into item cost** (decided, question 2). An item's cost price changes only through purchases, so a finished good's cost can lag its components until the next purchase.
 5. **No screen test setup.** The repo has none yet; the screen tests in section 9 depend on it.
 
-## 13. Open questions for the owner
+## 13. Questions for the owner (all six decided 14 Dec 2026)
 
-Plain-word questions; each has a recommended answer.
+Plain-word questions, each with the answer the owner approved.
 
-1. **Scrap and wastage.** When a component is lost in making a light (broken parts, solder waste), is that stock lost, or does it go to a scrap item? Recommended: leave it out of V1. Use a plain stock adjustment for the loss, and add a scrap step later.
-2. **Cost of a finished good.** Should a finished light's cost price be the total cost of its components when an order is completed, and should it update the item's cost price? Recommended: yes, roll up the cost of the components onto the produce line, store it on the order, and do not change the item's cost price automatically. Only purchases change cost prices (T07 rule 6).
-3. **Which items can be made.** Item types have no "can be produced" flag, so the system can't tell a finished good from a raw material as an output. Adding a flag `canBeProduced` on item types is a small schema change. Recommended: add the flag, default on for finished good and sub-assembly, so renaming a type doesn't break production.
-4. **Who may cancel and change recipes.** Recommended: any member creates and completes orders; OWNER/ADMIN cancel completed orders and deactivate recipes, the same as cancelling a bill in T07.
-5. **Recipe changes on a draft.** Recommended: the draft keeps its copy, and a button rebuilds it from the current recipe.
-6. **Order quantity without a recipe.** Can someone make an order with no recipe (a one-off build)? Recommended: no in V1; a recipe is required, so the trace stays clear.
+1. **Scrap and wastage.** When a component is lost in making a light (broken parts, solder waste), is that stock lost, or does it go to a scrap item? **Decided (14 Dec 2026):** leave it out of V1. Use a plain stock adjustment for the loss, and add a scrap step later.
+2. **Cost of a finished good.** Should a finished light's cost price be the total cost of its components when an order is completed, and should it update the item's cost price? **Decided (14 Dec 2026):** yes. Roll up the cost of the components onto the produce line and store it on the order. Do not change the item's cost price automatically. Only purchases change cost prices (T07 rule 6).
+3. **Which items can be made.** Item types have no "can be produced" flag, so the system can't tell a finished good from a raw material as an output. Adding a flag `canBeProduced` on item types is a small schema change. **Decided (14 Dec 2026):** add a `canBeProduced` flag on Item, default on for finished good and sub-assembly, so renaming a type doesn't break production. Migration M3 may be written but not applied to the live database until the owner says so.
+4. **Who may cancel and change recipes.** **Decided (14 Dec 2026):** any member creates and completes orders; OWNER/ADMIN cancel completed orders and deactivate recipes, the same as cancelling a bill in T07.
+5. **Recipe changes on a draft.** **Decided (14 Dec 2026):** the draft keeps its copy, with a button that rebuilds it from the current recipe.
+6. **Order quantity without a recipe.** Can someone make an order with no recipe (a one-off build)? **Decided (14 Dec 2026):** no recipe-less orders in V1; a recipe is required, so the trace stays clear.
 
 ## 14. Done means
 
