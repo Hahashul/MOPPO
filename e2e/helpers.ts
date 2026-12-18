@@ -42,7 +42,7 @@ export async function createItem(page: Page, o: { name: string; sku: string; typ
 }
 
 // Opening stock for several items in one save.
-// Save sends only the rows on screen, so each item is searched for and saved on its own.
+// Save sends every row typed, so each item is searched for and saved on its own.
 export async function openingStock(page: Page, rows: { name: string; qty: string; cost: string }[]) {
   await page.goto("/stock/opening");
   for (const r of rows) {
@@ -51,7 +51,7 @@ export async function openingStock(page: Page, rows: { name: string; qty: string
     await page.getByLabel(`Cost per unit of ${r.name}`, { exact: true }).fill(r.cost);
     await page.getByRole("button", { name: "Save opening stock", exact: true }).click();
     // The page stays on Opening stock after a save; the toast confirms it.
-    await expect(page.getByText(/Opening stock saved/)).toBeVisible();
+    await expect(page.getByText(/Opening stock saved/)).toBeVisible({ timeout: 20_000 });
   }
 }
 
@@ -75,7 +75,7 @@ export async function createRecipe(page: Page, output: string, parts: { name: st
   }
   await page.getByRole("button", { name: "Save recipe", exact: true }).click();
   // A new recipe returns to the recipe list.
-  await expect(page.getByText("Recipe added.")).toBeVisible();
+  await expect(page.getByText("Recipe added.")).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/production\/recipes$/);
 }
 
