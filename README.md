@@ -122,6 +122,7 @@ Set these in `.env`, and never commit that file.
 | `npx tsc --noEmit` | Checks types |
 | `npm test` | Runs the tests that don't need a database |
 | `npm run test:db` | Runs the service tests against the test database |
+| `npm run e2e` | Browser tests (Playwright, Chromium) against the test database. Starts the app on port 3101 and makes a fresh QA company with an owner and a staff user each run; passwords are random and never shown. One file per flow in `e2e/`. Run `npx playwright install chromium` once. |
 | `npm run check` | Runs types, lint, unit tests, database tests and the stock check in order, stops at the first failure, prints PASS or FAIL per step and the total time. Run it before every push. `npm run check:fast` skips the two database steps (about 30 seconds). Needs `DATABASE_URL_TEST` and `DIRECT_URL_TEST` in `.env`; the database steps use only those. |
 | `npm run stock:check` | Checks every stock balance against its rows on the test database. It changes nothing, and exits with code 1 if a balance doesn't match. |
 | `npm run stock:check -- --fix` | Rebuilds wrong balances from the rows, with an audit entry for each one |

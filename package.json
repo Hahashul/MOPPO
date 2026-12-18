@@ -12,6 +12,7 @@
     "stock:check": "tsx scripts/stock-check.ts",
     "typecheck": "tsc --noEmit",
     "check": "tsx scripts/check.ts",
+    "e2e": "playwright test",
     "check:fast": "tsx scripts/check.ts --fast"
   },
   "dependencies": {
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19",
