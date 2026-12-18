@@ -44,7 +44,7 @@ export function RecipesList({ list, q, status, canArchive }: { list: RecipeList;
       <PageHeader title="Production" caption="Recipes list the parts that go into each item you make." action={total > 0 || filtered ? addRecipe : undefined} />
       <ProductionTabs />
       <div className="has-data-pending:[&_tbody]:opacity-50">
-        <ListFilters q={q} searchLabel="Search item made" status={status} sort="" sorts={[]} count={`${total} ${total === 1 ? "recipe" : "recipes"}`} />
+        <ListFilters q={q} searchLabel="Search item made" status={status} sort="" sorts={[]} defaultSort="" count={`${total} ${total === 1 ? "recipe" : "recipes"}`} />
         <RecordTable
           columns={columns}
           rows={items}

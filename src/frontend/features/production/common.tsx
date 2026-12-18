@@ -17,13 +17,13 @@ export const failMessage = (error: { code: string; message: string }) => (error.
 /** "2.500" → "2.5", "100.000" → "100": text only, no arithmetic. */
 export const qty = (v: string) => (v.includes(".") ? v.replace(/\.?0+$/, "") : v);
 
-export async function searchProducible(q: string) {
-  const res = await searchProducibleItemsAction({ q });
+export async function searchProducible(q: string, limit = 20) {
+  const res = await searchProducibleItemsAction({ q, limit });
   return res.ok ? res.data : [];
 }
 /** Only items that already have an active recipe can be ordered. */
 export async function searchOrderable(q: string) {
-  return (await searchProducible(q)).filter((i) => i.hasActiveRecipe);
+  return (await searchProducible(q, 50)).filter((i) => i.hasActiveRecipe);
 }
 export async function searchParts(q: string) {
   const res = await searchComponentItemsAction({ q });
