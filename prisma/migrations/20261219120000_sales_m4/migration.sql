@@ -118,4 +118,4 @@ ALTER TABLE "SaleLine" ADD CONSTRAINT "SaleLine_itemId_fkey" FOREIGN KEY ("itemI
 ALTER TABLE "SaleLine" ADD CONSTRAINT "SaleLine_quantity_positive" CHECK ("quantity" > 0);
 ALTER TABLE "SaleLine" ADD CONSTRAINT "SaleLine_unitPrice_nonneg" CHECK ("unitPrice" >= 0);
 ALTER TABLE "SaleLine" ADD CONSTRAINT "SaleLine_taxRate_range" CHECK ("taxRate" >= 0 AND "taxRate" <= 100);
-ALTER TABLE "Sale" ADD CONSTRAINT "Sale_issued_has_number" CHECK ("status" = 'DRAFT' OR ("number" IS NOT NULL AND "issuedAt" IS NOT NULL));
+ALTER TABLE "Sale" ADD CONSTRAINT "Sale_issued_has_number" CHECK ("status" <> 'ISSUED' OR ("number" IS NOT NULL AND "issuedAt" IS NOT NULL));
