@@ -30,13 +30,13 @@ export function RecipesList({ list, q, status, canArchive }: { list: RecipeList;
       primary: true,
       cell: (r) => (
         <>
-          <span className="block max-w-48 truncate sm:max-w-xs">{r.outputItemName}</span>
+          <span className="block max-w-36 truncate sm:max-w-xs">{r.outputItemName}</span>
           {!r.isActive && status === "all" && <span className="block text-xs font-normal text-muted-foreground">Archived</span>}
         </>
       ),
     },
     { key: "makes", header: "Makes", align: "right", cell: (r) => `${qty(r.outputQuantity)} ${r.unit}` },
-    { key: "parts", header: "Parts", align: "right", cell: (r) => r.lineCount },
+    { key: "parts", header: "Parts", align: "right", hideOnMobile: true, cell: (r) => r.lineCount },
     { key: "changed", header: "Changed", hideOnMobile: true, cell: (r) => <span className="text-muted-foreground">{formatDay(r.updatedAt)}</span> },
   ];
 
