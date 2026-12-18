@@ -17,15 +17,19 @@ type Props = { order: OrderView; onClose: () => void };
 type Res<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
 
 /** Runs the dry run on open; the lines it returns, or the refusal. */
-function useDryRun(run: () => Promise<Res<{ lines: StockCheckLine[] }>>) {
+function useDryRun(run: () => Promise<Res<{ lines: StockCheckLine[]; costExcludes?: string[] }>>) {
   const [lines, setLines] = useState<StockCheckLine[] | null>(null);
+  const [costExcludes, setCostExcludes] = useState<string[]>([]);
   const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     let stale = false;
     run()
       .then((res) => {
         if (stale) return;
-        if (res.ok) setLines(res.data.lines);
+        if (res.ok) {
+          setLines(res.data.lines);
+          setCostExcludes(res.data.costExcludes ?? []);
+        }
         else setRefusal(failMessage(res.error));
       })
       .catch(() => !stale && setRefusal(NOT_SAVED));
@@ -35,7 +39,7 @@ function useDryRun(run: () => Promise<Res<{ lines: StockCheckLine[] }>>) {
     // Mounting the dialog is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { lines, refusal, setLines, setRefusal };
+  return { lines, refusal, costExcludes, setLines, setRefusal };
 }
 
 function StockTable({ lines }: { lines: StockCheckLine[] }) {
@@ -97,7 +101,7 @@ function useWrite(onClose: () => void, done: string | ((data: never) => string))
 /** Shows what completing changes (a dry run), then completes. Mount it to open it. */
 export function CompleteOrderDialog({ order, onClose }: Props) {
   const { id, version } = order;
-  const { lines, refusal } = useDryRun(() => completeOrderAction({ id, version, dryRun: true }));
+  const { lines, refusal, costExcludes } = useDryRun(() => completeOrderAction({ id, version, dryRun: true }));
   const w = useWrite(onClose, (d: { order: OrderView }) => `Order ${d.order.number} completed.`);
   return (
     <ConfirmDialog
@@ -115,6 +119,7 @@ export function CompleteOrderDialog({ order, onClose }: Props) {
       className="sm:max-w-[640px]"
     >
       {lines ? <StockTable lines={lines} /> : !refusal && <Skeleton className="h-16" aria-label="Loading" />}
+      {costExcludes.length > 0 && <p className="text-sm text-warning">Cost will be left out for {costExcludes.join(", ")}: no cost price. Complete anyway?</p>}
     </ConfirmDialog>
   );
 }
