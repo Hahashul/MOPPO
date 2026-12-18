@@ -321,7 +321,7 @@ export async function updateItem(
       await lockRecipes(tx, companyId);
       const to = await tx.itemKind.findFirst({ where: { id: data.kindId }, select: { canBeProduced: true } });
       if (!to?.canBeProduced && (await tx.recipe.count({ where: { outputItemId: id, isActive: true } }))) {
-        throw new Error(`Deactivate the recipe for ${existing.name} first.`);
+        throw new Error(`Archive the recipe for ${existing.name} first.`);
       }
     }
     await guardCustomValues(tx, companyId, "ITEM", cv.values);

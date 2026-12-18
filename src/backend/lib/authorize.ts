@@ -21,7 +21,7 @@ const RULES = {
   "purchase.cancel": "Only an owner or admin can cancel a received bill.",
   "production.read": null,
   "recipe.save": null,
-  "recipe.deactivate": "Only an owner or admin can deactivate a recipe.",
+  "recipe.deactivate": "Only an owner or admin can archive a recipe.",
   "order.save": null,
   "order.complete": null,
   "order.discard": null,

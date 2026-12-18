@@ -64,16 +64,16 @@ export const refuse = {
   recipeNotFound: (): ProductionError => ({ code: "NOT_FOUND", message: "This recipe doesn't exist. Reload the list and try again." }),
   orderNotFound: (): ProductionError => ({ code: "NOT_FOUND", message: "This production order doesn't exist. Reload the list and try again." }),
   itemNotFound: (field: string): ProductionError => ({ code: "ITEM_NOT_FOUND", message: "Choose an item from the list.", field }),
-  archived: (name: string, field?: string): ProductionError => ({ code: "ITEM_ARCHIVED", message: `${name} is archived. Unarchive it or choose another item.`, field }),
+  archived: (name: string, field?: string): ProductionError => ({ code: "ITEM_ARCHIVED", message: `${name} is archived. Restore it or choose another item.`, field }),
   notTracked: (name: string, field?: string): ProductionError => ({ code: "NOT_TRACKED", message: `${name} doesn't track stock, so it can't be used in production.`, field }),
   notProducible: (name: string): ProductionError => ({
     code: "NOT_PRODUCIBLE",
-    message: `${name}'s item type can't be made in production. Turn on "Can be made in production" for that type in Item types and units.`,
+    message: `${name}'s item type can't be made in production. Turn on "Can be made" for that type in Item types and units.`,
     field: "outputItemId",
   }),
   notComponent: (name: string, field: string): ProductionError => ({
     code: "INVALID_INPUT",
-    message: `${name}'s item type can't be used as an ingredient. Change it in Item types and units.`,
+    message: `${name}'s item type can't be used as a part. Change it in Item types and units.`,
     field,
   }),
   whole: (unit: string, name: string, field?: string): ProductionError => ({
@@ -87,22 +87,23 @@ export const refuse = {
   }),
   selfInput: (name: string, field: string): ProductionError => ({
     code: "RECIPE_SELF_INPUT",
-    message: `${name} can't be an ingredient of itself.`,
+    message: `${name} can't be a part of its own recipe.`,
     field,
   }),
   cycle: (output: string, closing: string, field: string): ProductionError => ({
     code: "RECIPE_CYCLE",
-    message: `${closing} is already made from ${output}, so ${output} can't be made from ${closing}. A recipe can't loop back on itself.`,
+    message: `${output} needs ${closing}, which already needs ${output} in its recipe. Remove one of these parts.`,
     field,
   }),
-  recipeExists: (name: string): ProductionError => ({
+  recipeExists: (name: string, recipeId: string): ProductionError => ({
     code: "RECIPE_EXISTS",
-    message: `${name} already has an active recipe. Edit it, or deactivate it first.`,
+    message: `${name} already has an active recipe. Archive that one first, or edit it.`,
     field: "outputItemId",
+    details: { recipeId },
   }),
   recipeInactive: (name: string): ProductionError => ({
     code: "RECIPE_INACTIVE",
-    message: `The recipe for ${name} is deactivated. Reactivate it, or refresh this order from the current recipe.`,
+    message: `The recipe for ${name} is archived. Restore it, or refresh this order from the current recipe.`,
   }),
   noRecipe: (name: string): ProductionError => ({
     code: "NO_ACTIVE_RECIPE",
@@ -111,9 +112,9 @@ export const refuse = {
   }),
   notDraft: (): ProductionError => ({ code: "ORDER_NOT_DRAFT", message: "This order is no longer a draft." }),
   notCompleted: (): ProductionError => ({ code: "ORDER_NOT_COMPLETED", message: "Only a completed order can be cancelled. Discard a draft instead." }),
-  tooMany: (): ProductionError => ({ code: "INVALID_INPUT", message: `A recipe can have up to ${MAX_LINES} ingredients.`, field: "lines" }),
-  noLines: (): ProductionError => ({ code: "INVALID_INPUT", message: "Add at least one ingredient.", field: "lines" }),
-  duplicate: (name: string, field: string): ProductionError => ({ code: "INVALID_INPUT", message: `${name} is listed twice. Combine the quantities into one line.`, field }),
+  tooMany: (): ProductionError => ({ code: "INVALID_INPUT", message: `A recipe can have up to ${MAX_LINES} parts.`, field: "lines" }),
+  noLines: (): ProductionError => ({ code: "INVALID_INPUT", message: "Add at least one part.", field: "lines" }),
+  duplicate: (name: string, field: string): ProductionError => ({ code: "INVALID_INPUT", message: `${name} is listed twice. Merge the two lines into one.`, field }),
   tooSmall: (name: string, field?: string): ProductionError => ({
     code: "INVALID_INPUT",
     message: `The quantity of ${name} for this order rounds to 0. Make a larger quantity.`,
@@ -191,8 +192,8 @@ const dryRun = z.boolean().default(false);
 const version = z.number({ message: "Send the version you loaded." }).int().min(1);
 const notes = z.string().trim().max(500, "Keep the notes to 500 characters.").default("");
 
-const recipeLine = z.object({ itemId: id("Choose an ingredient."), quantity: quantitySchema });
-const recipeLines = z.array(recipeLine, { message: "Add at least one ingredient." });
+const recipeLine = z.object({ itemId: id("Choose a part, or remove the line."), quantity: quantitySchema });
+const recipeLines = z.array(recipeLine, { message: "Add at least one part." });
 
 export const createRecipeInput = z.object({
   requestId: requestId("new recipe"),

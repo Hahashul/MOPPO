@@ -86,7 +86,7 @@ export async function updateKind(
         select: { outputItem: { select: { name: true } } },
       });
       if (recipe) {
-        throw new Error(`Deactivate the recipe for ${recipe.outputItem.name} first.`);
+        throw new Error(`Archive the recipe for ${recipe.outputItem.name} first.`);
       }
     }
     await tx.itemKind.updateMany({ where: { id }, data });

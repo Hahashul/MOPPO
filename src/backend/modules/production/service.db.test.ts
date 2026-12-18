@@ -195,7 +195,7 @@ describe("recipes", () => {
     expect(await mk(y.id, x.id)).toMatchObject({ ok: true });
     expect(await setRecipeActive(A.owner, { id: rx.id, isActive: true })).toMatchObject({ ok: false, error: { code: "RECIPE_CYCLE" } });
     // and a second active recipe for one item blocks reactivation of the other
-    expect(await setRecipeActive(A.owner, { id: ry.id, isActive: true })).toMatchObject({ ok: false, error: { code: "RECIPE_EXISTS" } });
+    expect(await setRecipeActive(A.owner, { id: ry.id, isActive: true })).toMatchObject({ ok: false, error: { code: "RECIPE_EXISTS", details: { recipeId: expect.any(String) } } });
   });
 
   it("a loop cannot be made by two recipes saved at the same moment", async () => {
@@ -208,7 +208,7 @@ describe("recipes", () => {
 
   it("reactivation re-checks the ingredients; only an owner or admin deactivates", async () => {
     const { r, steel } = await widgetSetup(A, "1", "1");
-    expect(await setRecipeActive(A.staff, { id: r.id, isActive: false })).toMatchObject({ ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can deactivate a recipe." } });
+    expect(await setRecipeActive(A.staff, { id: r.id, isActive: false })).toMatchObject({ ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can archive a recipe." } });
     const off = await setRecipeActive(A.admin, { id: r.id, isActive: false });
     expect(off).toMatchObject({ ok: true, data: { changed: true, recipe: { isActive: false, version: 2, can: { activate: true } } } });
     expect(await setRecipeActive(A.admin, { id: r.id, isActive: false })).toMatchObject({ ok: true, data: { changed: false } });
@@ -507,7 +507,7 @@ describe("guards on items and item types", () => {
     const out = await A.item({ kindId: kind.id });
     const r = await recipe(A.owner, out.id, "1", [{ itemId: steel.id, quantity: "1" }]);
     const flags = { name: kind.name, tracksStock: true, canBuy: false, canSell: true, canBeInBom: false };
-    await expect(updateKind(A.company.id, kind.id, { ...flags, canBeProduced: false }, A.owner.userId)).rejects.toThrow(`Deactivate the recipe for ${out.name} first.`);
+    await expect(updateKind(A.company.id, kind.id, { ...flags, canBeProduced: false }, A.owner.userId)).rejects.toThrow(`Archive the recipe for ${out.name} first.`);
     await expect(updateKind(A.company.id, kind.id, { ...flags, canBuy: true }, A.owner.userId)).resolves.toBeUndefined(); // flag left out: unchanged
     expect((await prisma.itemKind.findUniqueOrThrow({ where: { id: kind.id } })).canBeProduced).toBe(true);
 
@@ -516,7 +516,7 @@ describe("guards on items and item types", () => {
       { name: out.name, sku: out.sku ?? "", hsn: "", kindId: A.plain.id, unitId: A.kg.id, taxRate: "18", salePrice: "0", costPrice: "0", reorderLevel: "0" } as never,
       {}, A.owner.userId
     );
-    await expect(move).rejects.toThrow("Deactivate the recipe");
+    await expect(move).rejects.toThrow("Archive the recipe");
     expect((await prisma.item.findUniqueOrThrow({ where: { id: out.id } })).kindId).toBe(kind.id);
 
     await setRecipeActive(A.owner, { id: r.id, isActive: false });

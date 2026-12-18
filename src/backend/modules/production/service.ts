@@ -285,8 +285,9 @@ export async function createRecipe(ctx: Ctx, input: unknown): Promise<Production
 
       const rin: RecipeIn = { ...v, outputQuantity: new Decimal(v.outputQuantity), lines: v.lines.map((l) => ({ itemId: l.itemId, quantity: new Decimal(l.quantity) })) };
       const out = await checkRecipe(tx, co, rin);
-      if (await tx.recipe.findFirst({ where: { outputItemId: out.id, isActive: true }, select: { id: true } })) {
-        throw new ProductionRefusal(refuse.recipeExists(out.name));
+      const other = await tx.recipe.findFirst({ where: { outputItemId: out.id, isActive: true }, select: { id: true } });
+      if (other) {
+        throw new ProductionRefusal(refuse.recipeExists(out.name, other.id));
       }
       const recipe = await tx.recipe.create({
         data: { companyId: co, outputItemId: out.id, requestKey: key, outputQuantity: rin.outputQuantity, notes: v.notes || null, createdById: ctx.userId },
@@ -348,8 +349,9 @@ export async function setRecipeActive(ctx: Ctx, input: unknown): Promise<Product
       if (cur.isActive === isActive) return false;
       if (isActive) {
         const out = await checkRecipe(tx, co, asRecipeIn(cur), cur.id);
-        if (await tx.recipe.findFirst({ where: { outputItemId: out.id, isActive: true, NOT: { id } }, select: { id: true } })) {
-          throw new ProductionRefusal(refuse.recipeExists(out.name));
+        const other = await tx.recipe.findFirst({ where: { outputItemId: out.id, isActive: true, NOT: { id } }, select: { id: true } });
+        if (other) {
+          throw new ProductionRefusal(refuse.recipeExists(out.name, other.id));
         }
       }
       await tx.recipe.updateMany({ where: { id }, data: { isActive, version: { increment: 1 } } });
