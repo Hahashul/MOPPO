@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { createOrderAction } from "@/backend/modules/production/actions";
+import { getOnHandAction } from "@/backend/modules/stock/actions";
 import type { DraftLine } from "@/backend/modules/production/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -16,7 +17,7 @@ import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { failMessage, NOT_SAVED, OptionRow, QtyInput, searchOrderable, type Option } from "./common";
 import { LINK, qty } from "./format";
 
-type Preview = { key: string; lines: DraftLine[]; error: string | null };
+type Preview = { key: string; lines: DraftLine[]; onHand: Record<string, string>; error: string | null };
 
 export function AddOrderForm() {
   const router = useRouter();
@@ -39,9 +40,12 @@ export function AddOrderForm() {
       let next: Preview;
       try {
         const res = await createOrderAction({ requestId, outputItemId: item.id, quantity, dryRun: true });
-        next = res.ok ? { key, lines: res.data.lines, error: null } : { key, lines: [], error: failMessage(res.error) };
+        if (res.ok) {
+          const stock = await getOnHandAction(res.data.lines.filter((l) => l.role === "CONSUME").map((l) => l.itemId));
+          next = { key, lines: res.data.lines, onHand: stock.ok ? stock.data : {}, error: null };
+        } else next = { key, lines: [], onHand: {}, error: failMessage(res.error) };
       } catch {
-        next = { key, lines: [], error: "Couldn't work out the parts. Check your connection and try again." };
+        next = { key, lines: [], onHand: {}, error: "Couldn't work out the parts. Check your connection and try again." };
       }
       if (!stale) setPreview(next);
     }, 400);
@@ -156,6 +160,7 @@ export function AddOrderForm() {
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Part</TableHead>
                       <TableHead className="text-right">Needed</TableHead>
+                      <TableHead className="text-right">On hand</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="tabular-nums">
@@ -165,6 +170,7 @@ export function AddOrderForm() {
                         <TableCell className="text-right">
                           {qty(l.quantity)} {l.unitName}
                         </TableCell>
+                        <TableCell className="text-right">{shown?.onHand[l.itemId] === undefined ? "—" : `${qty(shown.onHand[l.itemId])} ${l.unitName}`}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
