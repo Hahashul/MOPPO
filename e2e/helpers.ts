@@ -1,0 +1,96 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+// Shared steps for the browser specs. Every spec makes its own item names with tag(),
+// because all specs in one `npm run e2e` run share the same fresh QA company.
+
+export function tag(): string {
+  return (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
+}
+
+export async function signIn(page: Page, who: "OWNER" | "STAFF") {
+  const email = who === "OWNER" ? process.env.E2E_OWNER_EMAIL! : process.env.E2E_STAFF_EMAIL!;
+  const password = who === "OWNER" ? process.env.E2E_OWNER_PASSWORD! : process.env.E2E_STAFF_PASSWORD!;
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+// Plain select (Type, Unit): click the trigger by id, then the option by text.
+async function pickSelect(page: Page, triggerId: string, option: string) {
+  await page.locator(`#${triggerId}`).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+// Search box (item made, part, supplier): type, then click the matching row.
+export async function pickSearch(page: Page, input: Locator, text: string, match: string) {
+  await input.fill(text);
+  await page.locator('[role="option"]', { hasText: match }).first().click();
+}
+
+export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string }) {
+  await page.goto("/items/new");
+  await page.locator("#name").fill(o.name);
+  await pickSelect(page, "kindId", o.type);
+  await page.locator("#sku").fill(o.sku);
+  await pickSelect(page, "unitId", o.unit);
+  await page.locator("#taxRate").fill(o.gst);
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await expect(page).toHaveURL(/\/items\/[a-z0-9]+$/);
+}
+
+// Opening stock for several items in one save.
+// Save sends only the rows on screen, so each item is searched for and saved on its own.
+export async function openingStock(page: Page, rows: { name: string; qty: string; cost: string }[]) {
+  await page.goto("/stock/opening");
+  for (const r of rows) {
+    await page.getByRole("searchbox", { name: "Search name or SKU" }).fill(r.name);
+    await page.getByLabel(`Quantity of ${r.name}`, { exact: true }).fill(r.qty);
+    await page.getByLabel(`Cost per unit of ${r.name}`, { exact: true }).fill(r.cost);
+    await page.getByRole("button", { name: "Save opening stock", exact: true }).click();
+    // The page stays on Opening stock after a save; the toast confirms it.
+    await expect(page.getByText(/Opening stock saved/)).toBeVisible();
+  }
+}
+
+// The stock row text for one item on the stock page, e.g. "200 Metre".
+export async function onHandRow(page: Page, name: string): Promise<string> {
+  await page.goto("/stock");
+  const row = page.locator('tr, [role="row"]').filter({ hasText: name }).first();
+  await expect(row).toBeVisible();
+  return (await row.innerText()).replace(/\s+/g, " ");
+}
+
+export async function createRecipe(page: Page, output: string, parts: { name: string; qty: string }[]) {
+  await page.goto("/production/recipes/new");
+  await pickSearch(page, page.locator("#outputItemId"), output, output);
+  await page.locator("#outputQuantity").fill("1");
+  for (let i = 0; i < parts.length; i++) {
+    const n = i + 1;
+    if (n > 1) await page.getByRole("button", { name: "Add part", exact: true }).click();
+    await pickSearch(page, page.getByLabel(`Part ${n}`, { exact: true }), parts[i].name, parts[i].name);
+    await page.getByLabel(`Part ${n} quantity`, { exact: true }).fill(parts[i].qty);
+  }
+  await page.getByRole("button", { name: "Save recipe", exact: true }).click();
+  // A new recipe returns to the recipe list.
+  await expect(page.getByText("Recipe added.")).toBeVisible();
+  await expect(page).toHaveURL(/\/production\/recipes$/);
+}
+
+// Creates an order for qty of output and completes it. Returns the order URL.
+export async function createAndCompleteOrder(page: Page, output: string, qty: string): Promise<string> {
+  await page.goto("/production/orders/new");
+  await pickSearch(page, page.locator("#outputItemId"), output, output);
+  await page.locator("#quantity").fill(qty);
+  await page.getByRole("button", { name: "Create order", exact: true }).click();
+  // The order page, not /new (a bare [a-z0-9]+ would also match "new").
+  await expect(page).toHaveURL(/\/production\/orders\/(?!new$)[a-z0-9]+$/);
+  const url = page.url();
+  await page.getByRole("button", { name: "Complete order", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Complete order", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  return url;
+}

@@ -18,7 +18,10 @@ export async function seedE2e() {
   const staffEmail = `${tag}-staff@e2e.moppo.test`;
 
   const companyId = await prisma.$transaction(async (tx) => {
-    const c = await tx.company.create({ data: { name: `QA e2e ${tag}` } });
+    // A complete GST profile, so bills can be received (Settings > Company is otherwise empty).
+    const c = await tx.company.create({
+      data: { name: `QA e2e ${tag}`, gstRegistration: "REGULAR", taxId: "27QAE2E0000Q1Z5", stateCode: "27" },
+    });
     await tx.warehouse.create({ data: { companyId: c.id, name: "Main Store", isDefault: true } });
     await seedItemSetup(tx, c.id);
     for (const [role, email, password] of [
