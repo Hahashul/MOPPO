@@ -30,6 +30,7 @@ import {
 import {
   Button,
 } from "@/frontend/components/ui/button";
+import { ThemeMenu } from "@/frontend/components/moppo/theme";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/frontend/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip";
 import {
@@ -384,6 +385,7 @@ export function TopBar({ user }: TopBarProps) {
             <DropdownMenuItem render={<Link href="/settings" />}>
               <SettingsIcon /> Settings
             </DropdownMenuItem>
+            <ThemeMenu />
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => logoutForm.current?.requestSubmit()}>
               <LogOutIcon /> Sign out
