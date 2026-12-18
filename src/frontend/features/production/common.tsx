@@ -14,8 +14,7 @@ export const LINK = "text-primary underline-offset-4 hover:underline";
 /** The service's own sentence, except for a dropped or busy connection. */
 export const failMessage = (error: { code: string; message: string }) => (error.code === "RETRY" ? NOT_SAVED : error.message);
 
-/** "2.500" → "2.5", "100.000" → "100": text only, no arithmetic. */
-export const qty = (v: string) => (v.includes(".") ? v.replace(/\.?0+$/, "") : v);
+export { qty } from "./format";
 
 export async function searchProducible(q: string, limit = 20) {
   const res = await searchProducibleItemsAction({ q, limit });
