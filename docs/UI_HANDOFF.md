@@ -25,8 +25,8 @@ One neutral ramp, hue 250, chroma ≤0.005. No blue page ground. Accent unchange
 | `--foreground` | `oklch(0.20 0.005 250)` | `oklch(0.96 0.003 250)` | text |
 | `--muted-foreground` | `oklch(0.50 0.008 250)` | `oklch(0.70 0.006 250)` | secondary text, headers |
 | `--border` | `oklch(0.20 0.01 250 / 0.08)` | `oklch(1 0 0 / 0.09)` | hairlines |
-| `--input` | `oklch(0.20 0.01 250 / 0.14)` | `oklch(1 0 0 / 0.14)` | control borders |
-| `--primary`, `--ring` | `oklch(0.62 0.19 262)` | `oklch(0.70 0.17 262)` | unchanged |
+| `--input` | `oklch(0.20 0.01 250 / 0.14)` | `oklch(0.52 0.004 250)` | control borders |
+| `--primary`, `--ring` | `oklch(0.56 0.19 262)` | `oklch(0.70 0.17 262)` | darker in light for AA contrast with white text |
 | `--success` (new) | `oklch(0.52 0.12 155)` | `oklch(0.72 0.13 155)` | text/icon only |
 | `--warning` (new) | `oklch(0.56 0.12 70)` | `oklch(0.78 0.13 75)` | low stock text |
 | `--destructive` | unchanged | unchanged | |
@@ -155,7 +155,8 @@ Inside the table wrapper, `py-16 text-center`: 40px `rounded-lg bg-muted` square
 
 - The auth panel is the neutral `bg-muted` panel from O9.
 - "Recent activity" filters `AuditLog` by `entity` + `entityId`, and the only index today is `[companyId, createdAt]`. If the query gets slow, add `[companyId, entity, entityId, createdAt]`.
-- Dark-mode values are defined in `globals.css` but not shipped: there is no dark-mode toggle in V1.
+- **Theme toggle:** account menu → Theme → Light, Dark, System. The choice is kept in the `moppo_theme` cookie (one year, this browser only, no database). The root layout reads it so the first paint is already right; System follows the OS. Dark tokens sit inside `@media screen`, so print and PDF are always light. In dark, control backgrounds are `--card` (not tinted), control borders use `--input`, and shadows become a 1px `--border` ring. Toasts stay text-only with a coloured icon.
+- **Skeletons:** each `loading.tsx` is shaped like its page and wrapped in `LoadingRegion`. It stays invisible for the first 200ms (`.skeleton-delay`) so fast loads never flash. Screen readers get one "Loading …" line; the bars are hidden from them. Under reduced motion the bars do not pulse.
 
 ### O12. Collapsible sidebar groups
 
