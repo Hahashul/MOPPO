@@ -8,9 +8,6 @@ import { Button } from "@/frontend/components/ui/button";
 import { CancelDialog } from "./CancelDialog";
 import { DiscardDialog, IssueDialog } from "./sale-actions";
 
-/** "Short of: Wire 4 m, Cable 1 kg" */
-export const shortOf = (shortages: StockCheckLine[]) => `Short of: ${shortages.map((s) => `${s.itemName} ${s.shortBy} ${s.unit}`).join(", ")}`;
-
 type Props = { sale: Pick<SaleView, "id" | "number" | "version" | "status" | "can">; shortages: StockCheckLine[] };
 
 /** The invoice view's header actions. */

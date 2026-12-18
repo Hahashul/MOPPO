@@ -9,7 +9,8 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
-import { SaleButtons, shortOf } from "./SaleButtons";
+import { SaleButtons } from "./SaleButtons";
+import { shortOf } from "./shortage";
 import { StatusChip } from "./StatusChip";
 import { ProfileMissing, TotalsRows } from "./Totals";
 

@@ -7,9 +7,9 @@ export function tag(): string {
   return (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 }
 
-export async function signIn(page: Page, who: "OWNER" | "STAFF") {
-  const email = who === "OWNER" ? process.env.E2E_OWNER_EMAIL! : process.env.E2E_STAFF_EMAIL!;
-  const password = who === "OWNER" ? process.env.E2E_OWNER_PASSWORD! : process.env.E2E_STAFF_PASSWORD!;
+export async function signIn(page: Page, who: "OWNER" | "STAFF" | "COMP") {
+  const email = process.env[`E2E_${who}_EMAIL`]!;
+  const password = process.env[`E2E_${who}_PASSWORD`]!;
   await page.context().clearCookies();
   await page.goto("/login");
   await page.locator("#email").fill(email);
@@ -30,13 +30,14 @@ export async function pickSearch(page: Page, input: Locator, text: string, match
   await page.locator('[role="option"]', { hasText: match }).first().click();
 }
 
-export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string }) {
+export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string; price?: string }) {
   await page.goto("/items/new");
   await page.locator("#name").fill(o.name);
   await pickSelect(page, "kindId", o.type);
   await page.locator("#sku").fill(o.sku);
   await pickSelect(page, "unitId", o.unit);
   await page.locator("#taxRate").fill(o.gst);
+  if (o.price) await page.locator("#salePrice").fill(o.price);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/[a-z0-9]+$/);
 }
@@ -44,9 +45,13 @@ export async function createItem(page: Page, o: { name: string; sku: string; typ
 // Opening stock for several items in one save.
 // Save sends every row typed, so each item is searched for and saved on its own.
 export async function openingStock(page: Page, rows: { name: string; qty: string; cost: string }[]) {
-  await page.goto("/stock/opening");
   for (const r of rows) {
-    await page.getByRole("searchbox", { name: "Search name or SKU" }).fill(r.name);
+    // The search is in the address, so the row is there as soon as the page loads.
+    // A just-made item can take a moment to show up in the list, so load again until its row is there.
+    await expect(async () => {
+      await page.goto(`/stock/opening?q=${encodeURIComponent(r.name)}`);
+      await expect(page.getByLabel(`Quantity of ${r.name}`, { exact: true })).toBeVisible({ timeout: 4_000 });
+    }).toPass({ timeout: 40_000 });
     await page.getByLabel(`Quantity of ${r.name}`, { exact: true }).fill(r.qty);
     await page.getByLabel(`Cost per unit of ${r.name}`, { exact: true }).fill(r.cost);
     await page.getByRole("button", { name: "Save opening stock", exact: true }).click();

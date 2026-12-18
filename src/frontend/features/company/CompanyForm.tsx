@@ -19,6 +19,7 @@ import {
   ComboboxList,
 } from "@/frontend/components/ui/combobox";
 import { Input } from "@/frontend/components/ui/input";
+import { Textarea } from "@/frontend/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { FormField } from "@/frontend/components/moppo/form-field";
@@ -35,6 +36,8 @@ type Values = {
   pincode: string;
   phone: string;
   email: string;
+  invoicePrefix: string;
+  invoiceFooter: string;
 };
 
 const REGISTRATIONS: { value: GstRegistrationValue; label: string }[] = [
@@ -58,7 +61,7 @@ const MEANING: Record<GstRegistrationValue | "", string> = {
   UNREGISTERED: NO_CREDIT,
 };
 
-const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email"] as const;
+const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter"] as const;
 
 // 44px controls on a phone, the usual 36px from sm up.
 const CONTROL = "h-11 sm:h-9";
@@ -73,6 +76,8 @@ const toValues = (p: CompanyProfile): Values => ({
   pincode: p.pincode ?? "",
   phone: p.phone ?? "",
   email: p.email ?? "",
+  invoicePrefix: p.invoicePrefix ?? "",
+  invoiceFooter: p.invoiceFooter ?? "",
 });
 
 function RegistrationCard({ registration }: { registration: GstRegistrationValue | "" }) {
@@ -90,15 +95,16 @@ function RegistrationCard({ registration }: { registration: GstRegistrationValue
 }
 
 /** Cards in reading order; from lg the registration card takes the right column beside all three. */
-function CompanyLayout({ registration, business, gst, address }: { registration: GstRegistrationValue | ""; business: ReactNode; gst: ReactNode; address: ReactNode }) {
+function CompanyLayout({ registration, business, gst, address, invoices }: { registration: GstRegistrationValue | ""; business: ReactNode; gst: ReactNode; address: ReactNode; invoices: ReactNode }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="lg:col-start-1">{business}</div>
       <div className="lg:col-start-1">{gst}</div>
-      <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1">
+      <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
         <RegistrationCard registration={registration} />
       </div>
       <div className="lg:col-start-1">{address}</div>
+      <div className="lg:col-start-1">{invoices}</div>
     </div>
   );
 }
@@ -276,6 +282,16 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
             </FormField>
           </FormSection>
         }
+        invoices={
+          <FormSection title="Invoices">
+            <FormField label="Invoice prefix" optional id="invoicePrefix" hint="1 to 8 letters or digits. Numbers read PREFIX/2026-27/0001. Blank uses INV. Applies to invoices issued afterwards." error={errors.invoicePrefix}>
+              <Input id="invoicePrefix" value={values.invoicePrefix} onChange={(e) => set("invoicePrefix", e.target.value.toUpperCase().replace(/\s/g, ""))} maxLength={8} autoComplete="off" placeholder="INV" className={`${CONTROL} font-mono sm:max-w-40`} {...invalid("invoicePrefix")} />
+            </FormField>
+            <FormField label="Invoice footer" optional id="invoiceFooter" hint="Printed at the bottom of every invoice, up to 300 characters." error={errors.invoiceFooter} wide>
+              <Textarea id="invoiceFooter" rows={3} maxLength={300} value={values.invoiceFooter} onChange={(e) => set("invoiceFooter", e.target.value)} {...invalid("invoiceFooter")} />
+            </FormField>
+          </FormSection>
+        }
         address={
           <FormSection title="Address">
             <FormField label="Address" optional id="addressLine" error={errors.addressLine} wide>
@@ -352,6 +368,21 @@ export function CompanyDetails({ profile }: { profile: CompanyProfile }) {
                   { label: "GST registration", value: registration ? REGISTRATION_LABELS[registration] : "Not set" },
                   { label: "State", value: profile.stateName && `${profile.stateName} (${profile.stateCode})` },
                   { label: "GSTIN", value: profile.gstin && <span className="font-mono">{profile.gstin}</span>, wide: true },
+                ]}
+              />
+            </CardContent>
+          </Card>
+        }
+        invoices={
+          <Card>
+            <CardHeader>
+              <CardTitle>Invoices</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  { label: "Invoice prefix", value: profile.invoicePrefix ?? "INV" },
+                  { label: "Invoice footer", value: profile.invoiceFooter, wide: true },
                 ]}
               />
             </CardContent>

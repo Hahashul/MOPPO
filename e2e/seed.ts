@@ -8,6 +8,8 @@ import { testDatabaseEnv } from "../test/db-env";
 
 export type SeedResult = { companyId: string; ownerEmail: string; staffEmail: string };
 
+const E2E_FOOTER = "QA footer: thank you for your business";
+
 export async function seedE2e() {
   // Refuses a missing or live database URL (R2/R3); the client below can only reach the test branch.
   const prisma = new PrismaClient({ datasourceUrl: testDatabaseEnv().DATABASE_URL });
@@ -16,11 +18,13 @@ export async function seedE2e() {
   const staffPassword = randomBytes(12).toString("base64url");
   const ownerEmail = `${tag}-owner@e2e.moppo.test`;
   const staffEmail = `${tag}-staff@e2e.moppo.test`;
+  const compPassword = randomBytes(12).toString("base64url");
+  const compEmail = `${tag}-comp@e2e.moppo.test`;
 
   const companyId = await prisma.$transaction(async (tx) => {
     // A complete GST profile, so bills can be received (Settings > Company is otherwise empty).
     const c = await tx.company.create({
-      data: { name: `QA e2e ${tag}`, gstRegistration: "REGULAR", taxId: "27QAE2E0000Q1Z5", stateCode: "27" },
+      data: { name: `QA e2e ${tag}`, gstRegistration: "REGULAR", taxId: "27QAE2E0000Q1Z5", stateCode: "27", addressLine: "1 QA Road", city: "Mumbai", pincode: "400001", settings: { invoicePrefix: "QAI", invoiceFooter: E2E_FOOTER } },
     });
     await tx.warehouse.create({ data: { companyId: c.id, name: "Main Store", isDefault: true } });
     await seedItemSetup(tx, c.id);
@@ -39,7 +43,18 @@ export async function seedE2e() {
       });
     }
     await tx.contact.create({ data: { companyId: c.id, type: "SUPPLIER", name: "QA Supplier" } });
-    await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Customer" } });
+    await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Customer", address: { state: "Maharashtra" } } });
+    await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Delhi Customer", address: { state: "Delhi" } } });
+
+    // A second company on the composition scheme: its invoices are bills of supply.
+    const comp = await tx.company.create({
+      data: { name: `QA comp ${tag}`, gstRegistration: "COMPOSITION", taxId: "27QAEEE0001Q1Z8", stateCode: "27" },
+    });
+    await tx.warehouse.create({ data: { companyId: comp.id, name: "Main Store", isDefault: true } });
+    await seedItemSetup(tx, comp.id);
+    const compUser = await tx.user.create({ data: { name: "QA COMP", email: compEmail, passwordHash: await bcrypt.hash(compPassword, 10) } });
+    await tx.membership.create({ data: { userId: compUser.id, companyId: comp.id, role: "OWNER" } });
+    await tx.contact.create({ data: { companyId: comp.id, type: "CUSTOMER", name: "QA Comp Customer", address: { state: "Maharashtra" } } });
     return c.id;
   }, { timeout: 60_000 });
   await prisma.$disconnect();
@@ -50,6 +65,8 @@ export async function seedE2e() {
     E2E_OWNER_PASSWORD: ownerPassword,
     E2E_STAFF_EMAIL: staffEmail,
     E2E_STAFF_PASSWORD: staffPassword,
+    E2E_COMP_EMAIL: compEmail,
+    E2E_COMP_PASSWORD: compPassword,
   });
   return { companyId, ownerEmail, staffEmail } satisfies SeedResult;
 }
