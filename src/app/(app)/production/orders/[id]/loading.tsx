@@ -11,7 +11,11 @@ export default function Loading() {
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-4 w-56" />
           </div>
-          <Skeleton className="h-9 w-full sm:w-36" />
+          {/* The usual open order: Complete order and the More actions menu, stacked on a phone. */}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Skeleton className="h-11 w-full sm:h-9 sm:w-36" />
+            <Skeleton className="size-7" />
+          </div>
         </div>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="min-w-0">
@@ -19,7 +23,7 @@ export default function Loading() {
               <Skeleton className="h-5 w-20" />
             </CardHeader>
             <CardContent className="space-y-3">
-              {Array.from({ length: 3 }, (_, i) => (
+              {Array.from({ length: 5 }, (_, i) => (
                 <Skeleton key={i} className="h-8 w-full" />
               ))}
             </CardContent>
@@ -32,6 +36,7 @@ export default function Loading() {
               <CardContent className="space-y-3">
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-4 w-1/2" />
               </CardContent>
             </Card>
             <Card>
@@ -41,6 +46,7 @@ export default function Loading() {
               <CardContent className="space-y-3">
                 <Skeleton className="h-4 w-3/4" />
                 <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-2/3" />
               </CardContent>
             </Card>
           </div>
