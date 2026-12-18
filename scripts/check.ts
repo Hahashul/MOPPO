@@ -1,4 +1,5 @@
 // npm run check: types, lint, unit tests, database tests and stock check, in order.
+// npm run check:fast (--fast): the same without the two database steps.
 // Stops at the first failure. Database steps run on the Neon test branch only.
 import { spawnSync } from "node:child_process";
 import { testDatabaseEnv } from "../test/db-env";
@@ -11,6 +12,7 @@ const steps: [string, string][] = [
   ["stock check", "npm run stock:check"],
 ];
 
+const fast = process.argv.includes("--fast");
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 const t0 = Date.now();
 
@@ -27,7 +29,7 @@ try {
   finish(false);
 }
 
-for (const [name, cmd] of steps) {
+for (const [name, cmd] of fast ? steps.slice(0, 3) : steps) {
   const t = Date.now();
   const r = spawnSync(cmd, { shell: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const ok = r.status === 0;
