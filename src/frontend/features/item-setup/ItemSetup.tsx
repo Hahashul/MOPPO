@@ -56,7 +56,7 @@ const FLAGS: { key: keyof Flags; column: string; label: string; hint?: string }[
   { key: "canBuy", column: "Can buy", label: "Can be bought" },
   { key: "canSell", column: "Can sell", label: "Can be sold" },
   { key: "canBeInBom", column: "Used in recipes", label: "Can be a part in a recipe" },
-  { key: "canBeProduced", column: "Made in recipes", label: "Can be made", hint: "Items of this type can be the item a recipe makes." },
+  { key: "canBeProduced", column: "Made in recipes", label: "Can be made in production", hint: "Items of this type can be the item a recipe makes." },
 ];
 
 const nameColumn: RecordColumn<{ name: string }> = { key: "name", header: "Name", primary: true, cell: (r) => r.name };
