@@ -41,6 +41,9 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
   const stock = new Map((check?.lines ?? []).map((l) => [l.lineNo, l]));
   const shortages = check?.shortages ?? [];
   const shortage = shortages.length ? shortages.map((s) => `${s.itemName} ${qty(s.shortBy)} ${s.unit}`).join(", ") : null;
+  // Some parts have no cost price: the totals would be wrong, so show a dash and say why.
+  const unknownCost = order.costExcludes.length > 0;
+  const costNote = unknownCost ? `Cost not worked out: no cost price on ${order.costExcludes.join(", ")}.` : null;
   const events = [
     { text: "Draft created", by: order.createdBy.name, at: order.createdAt },
     order.completedAt && { text: `Completed as ${order.number}`, by: order.completedBy?.name ?? null, at: order.completedAt },
@@ -120,19 +123,19 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
                         </TableCell>
                       )}
                       {draft && <TableCell className={`text-right ${short ? "text-destructive" : ""}`}>{short ? `${qty(s.shortBy)} ${s.unit}` : "—"}</TableCell>}
-                      {!draft && <TableCell className="text-right">{l.lineCost ? formatMoney(l.lineCost) : "—"}</TableCell>}
+                      {!draft && <TableCell className="text-right">{l.lineCost && !order.costExcludes.includes(l.itemName) ? formatMoney(l.lineCost) : "—"}</TableCell>}
                     </TableRow>
                   );
                 })}
               </TableBody>
             </Table>
-            {order.componentCost && (
+            {!draft && (
               <p className="flex justify-between gap-3 text-sm tabular-nums">
                 <span>Total cost of parts</span>
-                <span>{formatMoney(order.componentCost)}</span>
+                <span>{order.componentCost && !unknownCost ? formatMoney(order.componentCost) : "—"}</span>
               </p>
             )}
-            {order.costExcludes.length > 0 && <p className="text-xs text-muted-foreground">Cost excludes: {order.costExcludes.join(", ")} (no cost price)</p>}
+            {costNote && <p className="text-xs text-warning">{costNote}</p>}
             <p className="text-xs text-muted-foreground">Item cost prices are not changed by this order.</p>
           </CardContent>
         </Card>
@@ -154,10 +157,11 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
                     ),
                   },
                   { label: "Quantity", value: `${qty(order.quantity)} ${order.outputUnitName}` },
-                  { label: `Cost per ${order.outputUnitName}`, value: made?.unitCost && formatMoney(made.unitCost) },
+                  { label: `Cost per ${order.outputUnitName}`, value: made?.unitCost && !unknownCost ? formatMoney(made.unitCost) : null },
                 ]}
               />
               {draft && <p className="mt-3 text-xs text-muted-foreground">Cost is worked out when the order is completed.</p>}
+              {costNote && <p className="mt-3 text-xs text-warning">{costNote}</p>}
             </CardContent>
           </Card>
           <Card>
