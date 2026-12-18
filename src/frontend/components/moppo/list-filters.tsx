@@ -25,7 +25,7 @@ type ToolbarProps<S extends string> = {
   /** null: no sort chosen yet ("Custom order"). */
   sort: S | null;
   onSort: (value: S) => void;
-  /** The sort choices; the four name and date sorts by default. */
+  /** The sort choices; the four name and date sorts by default. Empty: a fixed order, no sort box. */
   sorts?: { value: S; label: string }[];
   /** e.g. "2 contacts" */
   count: string;
@@ -65,18 +65,20 @@ export function ListToolbar<S extends string = SortKey>({
         />
       </div>
       {children}
-      <Select value={sort} onValueChange={(v) => v && onSort(v as S)}>
-        <SelectTrigger className="h-9 w-36" size="default" aria-label="Sort">
-          <SelectValue>{(v: string | null) => (v ? sortLabels[v] : "Custom order")}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {sorts.map((s) => (
-            <SelectItem key={s.value} value={s.value}>
-              {s.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {sorts.length > 0 && (
+        <Select value={sort} onValueChange={(v) => v && onSort(v as S)}>
+          <SelectTrigger className="h-9 w-36" size="default" aria-label="Sort">
+            <SelectValue>{(v: string | null) => (v ? sortLabels[v] : "Custom order")}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {sorts.map((s) => (
+              <SelectItem key={s.value} value={s.value}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <div className="ml-auto flex items-center gap-3">
         {clear}
         {pending && <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />}
