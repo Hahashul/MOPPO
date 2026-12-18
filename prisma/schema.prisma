@@ -49,6 +49,19 @@ enum SupplyType {
   INTER
 }
 
+// Sales (T09): NONE is a bill of supply, issued by a Composition or unregistered seller; no tax.
+enum SaleStatus {
+  DRAFT
+  ISSUED
+  CANCELLED
+}
+
+enum SaleSupplyType {
+  INTRA
+  INTER
+  NONE
+}
+
 // Regular claims input tax credit; Composition and Unregistered don't (T07 plan, section 5).
 enum GstRegistration {
   REGULAR
@@ -98,6 +111,8 @@ model Company {
   customFields     CustomFieldDefinition[]
   purchases        Purchase[]
   purchaseLines    PurchaseLine[]
+  sales            Sale[]
+  saleLines        SaleLine[]
   numberSequences  NumberSequence[]
   recipes          Recipe[]
   recipeLines      RecipeLine[]
@@ -212,6 +227,7 @@ model Contact {
   updatedAt    DateTime    @updatedAt
 
   purchases Purchase[]
+  sales     Sale[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -242,6 +258,7 @@ model Item {
   movements        StockMovement[]
   balances         StockBalance[]
   purchaseLines    PurchaseLine[]
+  saleLines        SaleLine[]
   recipesMade      Recipe[]
   recipeLines      RecipeLine[]
   productionOrders ProductionOrder[]
@@ -523,4 +540,76 @@ model ProductionOrderLine {
 
   @@unique([orderId, lineNo])
   @@index([itemId])
+}
+
+// A sales invoice (T09). A draft has no number; issuing takes the number and posts the stock out.
+model Sale {
+  id                     String           @id @default(cuid())
+  companyId              String
+  company                Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status                 SaleStatus       @default(DRAFT)
+  number                 String? // INV/2026-27/0001, set on issue
+  contactId              String
+  contact                Contact          @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  buyerName              String // snapshots, frozen on issue
+  buyerGstin             String?
+  buyerStateCode         String?
+  companyGstin           String?
+  companyStateCode       String?
+  companyGstRegistration GstRegistration?
+  invoiceDate            DateTime         @db.Date
+  supplyType             SaleSupplyType   @default(INTRA)
+  subtotal               Decimal          @default(0) @db.Decimal(14, 2)
+  cgst                   Decimal          @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal          @default(0) @db.Decimal(14, 2)
+  igst                   Decimal          @default(0) @db.Decimal(14, 2)
+  total                  Decimal          @default(0) @db.Decimal(14, 2)
+  note                   String?
+  requestKey             String // SALE_NEW:<requestId>
+  issuedAt               DateTime?
+  issuedById             String?
+  cancelledAt            DateTime?
+  cancelledById          String?
+  cancelReason           String?
+  amendCount             Int              @default(0)
+  amendedAt              DateTime?
+  amendedById            String?
+  amendReason            String?
+  version                Int              @default(1)
+  createdById            String
+  source                 MovementSource   @default(USER)
+  agentId                String?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  lines                  SaleLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, status, invoiceDate])
+  @@index([companyId, contactId])
+}
+
+model SaleLine {
+  id            String  @id @default(cuid())
+  companyId     String
+  company       Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  saleId        String
+  sale          Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  lineNo        Int
+  itemId        String
+  item          Item    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName      String // snapshots
+  hsn           String?
+  unitName      String
+  quantity      Decimal @db.Decimal(14, 3)
+  unitPrice     Decimal @db.Decimal(14, 2)
+  taxRate       Decimal @db.Decimal(5, 2)
+  taxableAmount Decimal @db.Decimal(14, 2)
+  cgst          Decimal @default(0) @db.Decimal(14, 2)
+  sgst          Decimal @default(0) @db.Decimal(14, 2)
+  igst          Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal @db.Decimal(14, 2)
+
+  @@unique([saleId, lineNo])
+  @@index([companyId, itemId])
 }
