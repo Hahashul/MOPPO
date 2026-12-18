@@ -589,6 +589,16 @@ describe("the M3 migration", () => {
 });
 
 describe("costs, replays and locks", () => {
+  it("refuses a fractional part quantity when its unit is whole-number, on create and on edit", async () => {
+    const cap = await A.item({ unitId: A.piece.id });
+    const widget = await A.item({ kindId: A.product.id, unitId: A.piece.id });
+    const bad = await createRecipe(A.owner, { requestId: randomUUID(), outputItemId: widget.id, outputQuantity: "1", lines: [{ itemId: cap.id, quantity: "2.5" }] });
+    expect(bad).toMatchObject({ ok: false, error: { code: "WHOLE_NUMBER_REQUIRED", field: "lines.0.quantity" } });
+    expect(bad.ok ? "" : bad.error.message).toContain(cap.name);
+    const r = await recipe(A.owner, widget.id, "1", [{ itemId: cap.id, quantity: "2" }]);
+    expect(await updateRecipe(A.owner, { id: r.id, version: r.version, outputQuantity: "1", lines: [{ itemId: cap.id, quantity: "2.5" }] })).toMatchObject({ ok: false, error: { code: "WHOLE_NUMBER_REQUIRED" } });
+  });
+
   /** A widget made from one costed part (steel, 10) and one with no cost price (glue). */
   async function mixedSetup() {
     const steel = await A.item({ costPrice: "10" });

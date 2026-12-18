@@ -144,6 +144,7 @@ async function checkRecipe(tx: StockTx, co: string, v: RecipeIn, selfId?: string
     if (!it.isActive) throw new ProductionRefusal(refuse.archived(it.name, field));
     if (!it.tracksStock) throw new ProductionRefusal(refuse.notTracked(it.name, field));
     if (!it.canBeInBom) throw new ProductionRefusal(refuse.notComponent(it.name, field));
+    if (it.wholeNumbers && !l.quantity.isInteger()) throw new ProductionRefusal(refuse.whole(it.unitName, it.name, `lines.${i}.quantity`));
   });
 
   // No loop: no ingredient may itself be made, through any chain of active recipes, from this item.
