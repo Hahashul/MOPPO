@@ -1,7 +1,9 @@
 // npm run stock:check            compares every stored balance with the sum of its
 //                                lines, for every company; changes nothing.
 // npm run stock:check -- --fix   rebuilds the ones that differ (one audit row each).
+// Runs on the Neon test branch only (DATABASE_URL_TEST); it refuses the real database.
 // Exits 1 when a check finds mismatches, so a run can be scripted.
+import "./use-test-db";
 import { prisma } from "../src/backend/database/db";
 import { checkBalances, rebuildBalances } from "../src/backend/modules/stock/service";
 

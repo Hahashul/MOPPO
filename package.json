@@ -9,7 +9,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.mts",
-    "stock:check": "tsx --env-file=.env scripts/stock-check.ts"
+    "stock:check": "tsx scripts/stock-check.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "tsx scripts/check.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
