@@ -30,13 +30,13 @@ type Props = {
   claimsInputTax: boolean;
 };
 
-// Below md each line is a block: item on its own row, then the numbers two by two.
-const CELL = "px-1 align-top whitespace-normal max-md:p-0";
+// Below 46rem of card width (not of the screen: the totals column narrows the card) each line is a block: item on its own row, then the numbers two by two.
+const CELL = "px-1 align-top whitespace-normal @max-[46rem]:p-0";
 
 function Cell({ label, wide, error, children }: { label: string; wide?: boolean; error?: string; children: ReactNode }) {
   return (
-    <TableCell className={`${CELL} ${wide ? "max-md:col-span-2" : ""}`}>
-      <span className="mb-1 block text-label text-muted-foreground md:hidden" aria-hidden="true">
+    <TableCell className={`${CELL} ${wide ? "@max-[46rem]:col-span-2" : ""}`}>
+      <span className="mb-1 block text-label text-muted-foreground @[46rem]:hidden" aria-hidden="true">
         {label}
       </span>
       {children}
@@ -47,7 +47,7 @@ function Cell({ label, wide, error, children }: { label: string; wide?: boolean;
 
 function NumberInput({ label, prefix, suffix, invalid, ...props }: React.ComponentProps<"input"> & { label: string; prefix?: string; suffix?: string; invalid: boolean }) {
   return (
-    <InputGroup className="h-11 md:h-9">
+    <InputGroup className="h-11 @[46rem]:h-9">
       {prefix && <InputGroupAddon>{prefix}</InputGroupAddon>}
       <InputGroupInput
         aria-label={label}
@@ -86,10 +86,10 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
       <CardHeader>
         <CardTitle>Items</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="@container space-y-3">
         {lines.length > 0 && (
-          <Table className="md:table-fixed max-md:block">
-            <TableHeader className="max-md:hidden">
+          <Table className="@[46rem]:table-fixed @max-[46rem]:block">
+            <TableHeader className="@max-[46rem]:hidden">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-7 px-1">#</TableHead>
                 <TableHead className="min-w-40 px-1">Item</TableHead>
@@ -103,7 +103,7 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="max-md:block">
+            <TableBody className="@max-[46rem]:block">
               {lines.map((line, i) => {
                 const n = i + 1;
                 const at = (field: string) => errors[`${line.key}.${field}`];
@@ -112,10 +112,10 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                   <TableRow
                     key={line.key}
                     aria-invalid={invalid || undefined}
-                    className="hover:bg-transparent max-md:relative max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:px-1.5 max-md:py-3"
+                    className="hover:bg-transparent @max-[46rem]:relative @max-[46rem]:grid @max-[46rem]:grid-cols-2 @max-[46rem]:gap-3 @max-[46rem]:px-1.5 @max-[46rem]:py-3"
                   >
-                    <TableCell className={`${CELL} pt-4 text-muted-foreground max-md:col-span-2 max-md:pt-0 max-md:text-label`}>
-                      <span className="md:hidden">Line </span>
+                    <TableCell className={`${CELL} pt-4 text-muted-foreground @max-[46rem]:col-span-2 @max-[46rem]:pt-0 @max-[46rem]:text-label`}>
+                      <span className="@[46rem]:hidden">Line </span>
                       {n}
                     </TableCell>
                     <Cell label="Item" wide error={at("itemId")}>
@@ -134,11 +134,11 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                         aria-label={`Line ${n} item`}
                         aria-invalid={Boolean(at("itemId")) || undefined}
                         autoFocus={line.key === focusKey}
-                        className="h-11 w-full md:h-9"
+                        className="h-11 w-full @[46rem]:h-9"
                       />
                       {line.item && !line.item.tracksStock && <p className="mt-1 text-xs text-muted-foreground">Service — no stock change</p>}
                       {claimsInputTax && (
-                        <Label className="mt-1 min-h-11 text-xs font-normal md:min-h-6">
+                        <Label className="mt-1 min-h-11 text-xs font-normal @[46rem]:min-h-6">
                           <Checkbox checked={line.gstNotClaimable} onCheckedChange={(c) => set(line.key, { gstNotClaimable: c === true })} />
                           GST can&apos;t be claimed
                         </Label>
@@ -167,11 +167,11 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                     <Cell label="GST %" error={at("taxRate")}>
                       <NumberInput label={`Line ${n} GST %`} value={line.taxRate} onChange={(e) => set(line.key, { taxRate: e.target.value })} invalid={Boolean(at("taxRate"))} />
                     </Cell>
-                    <TableCell className={`${CELL} pt-4 text-right tabular-nums max-md:col-span-2 max-md:flex max-md:justify-between max-md:pt-0`}>
-                      <span className="text-label text-muted-foreground md:hidden">Amount</span>
+                    <TableCell className={`${CELL} pt-4 text-right tabular-nums @max-[46rem]:col-span-2 @max-[46rem]:flex @max-[46rem]:justify-between @max-[46rem]:pt-0`}>
+                      <span className="text-label text-muted-foreground @[46rem]:hidden">Amount</span>
                       <span className={calculating ? "opacity-50" : undefined}>{amounts[line.key] ? formatMoney(amounts[line.key]) : "—"}</span>
                     </TableCell>
-                    <TableCell className={`${CELL} pt-2.5 max-md:absolute max-md:top-1 max-md:right-0`}>
+                    <TableCell className={`${CELL} pt-2.5 @max-[46rem]:absolute @max-[46rem]:top-1 @max-[46rem]:right-0`}>
                       <Button
                         type="button"
                         variant="ghost"
