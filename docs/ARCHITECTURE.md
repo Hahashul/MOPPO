@@ -98,6 +98,13 @@ Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which add
 - **Typed bill GST.** The GST printed on a supplier's bill can be typed in. Within ₹1 of the worked-out figure it replaces that figure, and the difference goes on the line with the most of that tax. Further apart is refused as `GST_MISMATCH`. The printed bill total works the same way, as round-off.
 - **Input tax credit.** A Regular company claims GST back, so cost is the taxable amount. Composition and Not-registered companies add the GST to cost. A line marked "GST can't be claimed" adds its GST to cost even for a Regular company.
 
+### Production (T08)
+
+- **Tables.** `Recipe`, `RecipeLine`, `ProductionOrder` and `ProductionOrderLine` carry `companyId` and are in `TENANT_MODELS`. Recipe edits never touch orders already made: a draft keeps the recipe version it was made from and a completed order keeps its quantities and costs.
+- **Lock order.** Recipe saves, switching "can be made in production" off on an item type, and moving an item to another type take the company recipe advisory lock first (`production/lock.ts`), then the document row, units, items in id order, and the number sequence last. That makes one active recipe per item and loop checking safe against parallel saves.
+- **Stock.** Completing posts the ingredients as `PRODUCTION_OUT` and the output as `PRODUCTION_IN` in one `postMovements` call (`refType` `PRODUCTION`, keys `PRODUCTION:<orderId>:<lineNo>`); cancelling posts the opposite lines (`PRODUCTION_CANCEL`) with `reversing: true`. Production lines are not in `REVERSIBLE_REFS`. The number `PRD/<FY>/0001` is taken last, on completion only.
+- **Cost.** Ingredient lines freeze the item's cost price when the order completes; the output line carries the total spread over its quantity. The output item's own cost price is never changed by production.
+
 ## 8. API and errors
 
 Server actions only; no REST layer.
