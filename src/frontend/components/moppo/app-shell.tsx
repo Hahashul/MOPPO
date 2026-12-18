@@ -265,6 +265,9 @@ const SEGMENT_LABELS: Record<string, string> = {
   items: "Items",
   stock: "Stock",
   purchases: "Purchases",
+  production: "Production",
+  orders: "Orders",
+  recipes: "Recipes",
   opening: "Opening stock",
   settings: "Settings",
   company: "Company",
@@ -275,6 +278,7 @@ const SEGMENT_LABELS: Record<string, string> = {
 };
 
 const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill" };
+const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
 // The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
 function computeBreadcrumbs(pathname: string, recordName: string | null) {
@@ -288,7 +292,12 @@ function computeBreadcrumbs(pathname: string, recordName: string | null) {
     // A draft bill has no view page, so its form is just "Draft".
     if (segment === "edit" && segments[0] === "purchases") continue;
     let label = SEGMENT_LABELS[segment];
-    if (segment === "new") label = NEW_LABELS[segments[0]];
+    if (segment === "new") label = segments[0] === "production" ? NEW_PRODUCTION[segments[1]] : NEW_LABELS[segments[0]];
+    // "Production" names the area and is not a page, so not a link.
+    if (segment === "production") {
+      items.push({ label: label ?? segment });
+      continue;
+    }
     // A record id never shows; its page supplies the name.
     if (!label && /^c[a-z0-9]{20,}$/.test(segment)) {
       if (!recordName) continue;

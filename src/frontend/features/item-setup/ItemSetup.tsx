@@ -39,6 +39,7 @@ type KindRow = {
   canBuy: boolean;
   canSell: boolean;
   canBeInBom: boolean;
+  canBeProduced: boolean;
   isActive: boolean;
   createdAt: string;
 };
@@ -46,15 +47,16 @@ type KindRow = {
 type UnitRow = { id: string; name: string; wholeNumbers: boolean; isActive: boolean; createdAt: string };
 
 type Tab = "KIND" | "UNIT";
-type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom">;
+type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom" | "canBeProduced">;
 
-const NO_FLAGS: Flags = { tracksStock: false, canBuy: false, canSell: false, canBeInBom: false };
+const NO_FLAGS: Flags = { tracksStock: false, canBuy: false, canSell: false, canBeInBom: false, canBeProduced: false };
 
-const FLAGS: { key: keyof Flags; column: string; label: string }[] = [
+const FLAGS: { key: keyof Flags; column: string; label: string; hint?: string }[] = [
   { key: "tracksStock", column: "Tracks stock", label: "Tracks stock" },
   { key: "canBuy", column: "Can buy", label: "Can be bought" },
   { key: "canSell", column: "Can sell", label: "Can be sold" },
-  { key: "canBeInBom", column: "Used in recipes", label: "Can be in a recipe (BOM)" },
+  { key: "canBeInBom", column: "Used in recipes", label: "Can be a part in a recipe" },
+  { key: "canBeProduced", column: "Made in recipes", label: "Can be made", hint: "Items of this type can be the item a recipe makes." },
 ];
 
 const nameColumn: RecordColumn<{ name: string }> = { key: "name", header: "Name", primary: true, cell: (r) => r.name };
@@ -98,7 +100,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
 
   function openKind(kind: KindRow | null) {
     setName(kind?.name ?? "");
-    setFlags(kind ? { tracksStock: kind.tracksStock, canBuy: kind.canBuy, canSell: kind.canSell, canBeInBom: kind.canBeInBom } : NO_FLAGS);
+    setFlags(kind ? { tracksStock: kind.tracksStock, canBuy: kind.canBuy, canSell: kind.canSell, canBeInBom: kind.canBeInBom, canBeProduced: kind.canBeProduced } : NO_FLAGS);
     kinds.setError(null);
     setDialog({ open: true, tab: "KIND", id: kind?.id ?? null });
   }
@@ -289,9 +291,17 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
           <div className="space-y-3">
             {FLAGS.map((f) => (
               <div key={f.key} className="flex items-center justify-between gap-3">
-                <Label htmlFor={`flag-${f.key}`}>{f.label}</Label>
+                <div className="space-y-1">
+                  <Label htmlFor={`flag-${f.key}`}>{f.label}</Label>
+                  {f.hint && (
+                    <p id={`flag-${f.key}-hint`} className="text-xs text-muted-foreground">
+                      {f.hint}
+                    </p>
+                  )}
+                </div>
                 <Switch
                   id={`flag-${f.key}`}
+                  aria-describedby={f.hint ? `flag-${f.key}-hint` : undefined}
                   checked={flags[f.key]}
                   onCheckedChange={(c) => setFlags((prev) => ({ ...prev, [f.key]: c === true }))}
                 />

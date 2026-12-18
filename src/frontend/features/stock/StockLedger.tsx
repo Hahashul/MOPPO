@@ -27,13 +27,15 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
 function entry(l: Line) {
   return (
     <>
-      {l.purchaseNumber ? (
+      {l.purchaseNumber || l.productionNumber ? (
         <Link
-          href={`/purchases/${l.refId}`}
+          href={l.productionNumber ? `/production/orders/${l.refId}` : `/purchases/${l.refId}`}
           className="inline-block rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"}{" "}
-          <span className="block text-xs">{l.purchaseNumber}</span>
+          {l.productionNumber
+            ? l.refType === "PRODUCTION_CANCEL" ? "Production cancelled" : "Production"
+            : l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"}{" "}
+          <span className="block text-xs">{l.productionNumber ?? l.purchaseNumber}</span>
         </Link>
       ) : (
         ENTRY_LABELS[l.entry]

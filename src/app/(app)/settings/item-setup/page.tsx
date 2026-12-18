@@ -18,6 +18,7 @@ export default async function ItemSetupPage() {
     canBuy: k.canBuy,
     canSell: k.canSell,
     canBeInBom: k.canBeInBom,
+    canBeProduced: k.canBeProduced,
     isActive: k.isActive,
     createdAt: k.createdAt.toISOString(),
   }));
