@@ -1,5 +1,6 @@
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
+import { lockRecipes } from "@/backend/modules/production/lock";
 import {
   kindSchema,
   unitSchema,
@@ -7,12 +8,13 @@ import {
   type UnitInput,
 } from "./schema";
 
-const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canSell: boolean; canBeInBom: boolean; isActive: boolean }) => ({
+const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canSell: boolean; canBeInBom: boolean; canBeProduced: boolean; isActive: boolean }) => ({
   name: k.name,
   tracksStock: k.tracksStock,
   canBuy: k.canBuy,
   canSell: k.canSell,
   canBeInBom: k.canBeInBom,
+  canBeProduced: k.canBeProduced,
   isActive: k.isActive,
 });
 const unitSnap = (u: { name: string; wholeNumbers: boolean; isActive: boolean }) => ({
@@ -76,6 +78,17 @@ export async function updateKind(
   const old = await client.itemKind.findFirst({ where: { id } });
   if (!old) throw new Error("Item type not found.");
   await client.$transaction(async (tx) => {
+    if (old.canBeProduced && data.canBeProduced === false) {
+      // Under the company recipe lock, so a recipe saved at the same moment cannot slip past.
+      await lockRecipes(tx, companyId);
+      const recipe = await tx.recipe.findFirst({
+        where: { isActive: true, outputItem: { kindId: id } },
+        select: { outputItem: { select: { name: true } } },
+      });
+      if (recipe) {
+        throw new Error(`Deactivate the recipe for ${recipe.outputItem.name} first.`);
+      }
+    }
     await tx.itemKind.updateMany({ where: { id }, data });
     await writeAudit(tx, {
       companyId, userId, entity: "ItemKind", entityId: id, action: "UPDATE",
@@ -132,6 +145,7 @@ export async function deleteKind(companyId: string, id: string, userId: string) 
         canBuy: kind.canBuy,
         canSell: kind.canSell,
         canBeInBom: kind.canBeInBom,
+        canBeProduced: kind.canBeProduced,
       },
     });
   });

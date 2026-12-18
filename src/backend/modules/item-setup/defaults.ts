@@ -9,14 +9,14 @@ import type { Prisma } from "@prisma/client";
  * read it.
  */
 export const DEFAULT_ITEM_KINDS = [
-  // name, tracks stock, can buy, can sell, can be in a recipe
-  { name: "Raw material", tracksStock: true, canBuy: true, canSell: false, canBeInBom: true },
-  { name: "Component", tracksStock: true, canBuy: true, canSell: false, canBeInBom: true },
-  { name: "Sub-assembly", tracksStock: true, canBuy: false, canSell: false, canBeInBom: true },
-  { name: "Finished good", tracksStock: true, canBuy: false, canSell: true, canBeInBom: false },
-  { name: "Trading item", tracksStock: true, canBuy: true, canSell: true, canBeInBom: false },
-  { name: "Consumable", tracksStock: true, canBuy: true, canSell: false, canBeInBom: false },
-  { name: "Service", tracksStock: false, canBuy: true, canSell: true, canBeInBom: false }, // bought too: freight on a supplier bill
+  // name, tracks stock, can buy, can sell, can be in a recipe, can be made in production
+  { name: "Raw material", tracksStock: true, canBuy: true, canSell: false, canBeInBom: true, canBeProduced: false },
+  { name: "Component", tracksStock: true, canBuy: true, canSell: false, canBeInBom: true, canBeProduced: false },
+  { name: "Sub-assembly", tracksStock: true, canBuy: false, canSell: false, canBeInBom: true, canBeProduced: true },
+  { name: "Finished good", tracksStock: true, canBuy: false, canSell: true, canBeInBom: false, canBeProduced: true },
+  { name: "Trading item", tracksStock: true, canBuy: true, canSell: true, canBeInBom: false, canBeProduced: false },
+  { name: "Consumable", tracksStock: true, canBuy: true, canSell: false, canBeInBom: false, canBeProduced: false },
+  { name: "Service", tracksStock: false, canBuy: true, canSell: true, canBeInBom: false, canBeProduced: false }, // bought too: freight on a supplier bill
 ] as const;
 
 export const DEFAULT_UNITS = [

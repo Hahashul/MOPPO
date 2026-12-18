@@ -70,35 +70,39 @@ enum CustomFieldType {
 }
 
 model Company {
-  id              String                  @id @default(cuid())
-  name            String
-  template        String                  @default("custom") // lights | grocery | medical | custom
-  currency        String                  @default("INR")
-  country         String                  @default("IN")
-  taxId           String? // GSTIN
-  gstRegistration GstRegistration? // empty until the company chooses (Settings > Company)
-  stateCode       String?
-  addressLine     String?
-  city            String?
-  pincode         String?
-  phone           String?
-  email           String?
-  settings        Json                    @default("{}")
-  createdAt       DateTime                @default(now())
-  updatedAt       DateTime                @default(now()) @updatedAt
-  members         Membership[]
-  contacts        Contact[]
-  items           Item[]
-  itemKinds       ItemKind[]
-  units           Unit[]
-  warehouses      Warehouse[]
-  movements       StockMovement[]
-  balances        StockBalance[]
-  audits          AuditLog[]
-  customFields    CustomFieldDefinition[]
-  purchases       Purchase[]
-  purchaseLines   PurchaseLine[]
-  numberSequences NumberSequence[]
+  id               String                  @id @default(cuid())
+  name             String
+  template         String                  @default("custom") // lights | grocery | medical | custom
+  currency         String                  @default("INR")
+  country          String                  @default("IN")
+  taxId            String? // GSTIN
+  gstRegistration  GstRegistration? // empty until the company chooses (Settings > Company)
+  stateCode        String?
+  addressLine      String?
+  city             String?
+  pincode          String?
+  phone            String?
+  email            String?
+  settings         Json                    @default("{}")
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @default(now()) @updatedAt
+  members          Membership[]
+  contacts         Contact[]
+  items            Item[]
+  itemKinds        ItemKind[]
+  units            Unit[]
+  warehouses       Warehouse[]
+  movements        StockMovement[]
+  balances         StockBalance[]
+  audits           AuditLog[]
+  customFields     CustomFieldDefinition[]
+  purchases        Purchase[]
+  purchaseLines    PurchaseLine[]
+  numberSequences  NumberSequence[]
+  recipes          Recipe[]
+  recipeLines      RecipeLine[]
+  productionOrders ProductionOrder[]
+  productionLines  ProductionOrderLine[]
 }
 
 model User {
@@ -113,13 +117,13 @@ model User {
 }
 
 model Membership {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   userId    String
   companyId String
-  role      Role    @default(STAFF)
+  role      Role     @default(STAFF)
   createdAt DateTime @default(now())
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([userId, companyId])
   @@index([companyId])
@@ -152,19 +156,20 @@ model CustomFieldDefinition {
 // The four flags drive stock, purchase, sales and recipe logic.
 // Hidden (isActive = false), never deleted.
 model ItemKind {
-  id          String   @id @default(cuid())
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name        String
-  tracksStock Boolean  @default(true)
-  canBuy      Boolean  @default(false)
-  canSell     Boolean  @default(false)
-  canBeInBom  Boolean  @default(false)
-  sortOrder   Int      @default(0)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  items       Item[]
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  tracksStock   Boolean  @default(true)
+  canBuy        Boolean  @default(false)
+  canSell       Boolean  @default(false)
+  canBeInBom    Boolean  @default(false)
+  canBeProduced Boolean  @default(false)
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  items         Item[]
 
   @@unique([companyId, name])
   @@index([companyId, isActive])
@@ -213,30 +218,34 @@ model Contact {
 }
 
 model Item {
-  id           String          @id @default(cuid())
-  companyId    String
-  company      Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  kindId       String
-  kind         ItemKind        @relation(fields: [kindId], references: [id], onDelete: Restrict)
-  sku          String
-  name         String
-  unitId       String
-  unit         String          @default("pcs") // denormalised display name for lists
-  unitRelation Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  category     String?
-  hsn          String?
-  taxRate      Decimal         @default(0) @db.Decimal(5, 2)
-  salePrice    Decimal         @default(0) @db.Decimal(14, 2)
-  costPrice    Decimal         @default(0) @db.Decimal(14, 2)
-  reorderLevel Decimal         @default(0) @db.Decimal(14, 3)
-  trackBatch   Boolean         @default(false)
-  customFields Json            @default("{}") // template fields: wattage, cct, expiry...
-  isActive     Boolean         @default(true)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  movements    StockMovement[]
-  balances     StockBalance[]
-  purchaseLines PurchaseLine[]
+  id               String                @id @default(cuid())
+  companyId        String
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kindId           String
+  kind             ItemKind              @relation(fields: [kindId], references: [id], onDelete: Restrict)
+  sku              String
+  name             String
+  unitId           String
+  unit             String                @default("pcs") // denormalised display name for lists
+  unitRelation     Unit                  @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  category         String?
+  hsn              String?
+  taxRate          Decimal               @default(0) @db.Decimal(5, 2)
+  salePrice        Decimal               @default(0) @db.Decimal(14, 2)
+  costPrice        Decimal               @default(0) @db.Decimal(14, 2)
+  reorderLevel     Decimal               @default(0) @db.Decimal(14, 3)
+  trackBatch       Boolean               @default(false)
+  customFields     Json                  @default("{}") // template fields: wattage, cct, expiry...
+  isActive         Boolean               @default(true)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  movements        StockMovement[]
+  balances         StockBalance[]
+  purchaseLines    PurchaseLine[]
+  recipesMade      Recipe[]
+  recipeLines      RecipeLine[]
+  productionOrders ProductionOrder[]
+  productionLines  ProductionOrderLine[]
 
   @@unique([companyId, sku])
   @@index([companyId, kindId])
@@ -260,16 +269,16 @@ model Warehouse {
 // Append-only (a trigger refuses UPDATE, DELETE and TRUNCATE); fix mistakes with a
 // new ADJUSTMENT row. Positive = in, negative = out, never 0 (CHECK).
 model StockMovement {
-  id             String       @id @default(cuid())
+  id             String         @id @default(cuid())
   companyId      String
-  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
   itemId         String
-  item           Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  item           Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
   warehouseId    String
-  warehouse      Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  warehouse      Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   type           MovementType
-  quantity       Decimal      @db.Decimal(14, 3)
-  unitCost       Decimal?     @db.Decimal(14, 4)
+  quantity       Decimal        @db.Decimal(14, 3)
+  unitCost       Decimal?       @db.Decimal(14, 4)
   batchNo        String?
   refType        String? // purchase | production | sale ...
   refId          String?
@@ -278,7 +287,7 @@ model StockMovement {
   createdById    String? // always the person, also when source is AGENT
   source         MovementSource @default(USER)
   agentId        String? // e.g. "moppo" when source is AGENT
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime       @default(now())
 
   @@unique([companyId, idempotencyKey])
   @@index([companyId, itemId, createdAt, id])
@@ -323,13 +332,13 @@ model AuditLog {
 // never edited, only cancelled. The number is given on receive. CHECKs are in the
 // migration by hand (Prisma doesn't manage them).
 model Purchase {
-  id                     String          @id @default(cuid())
+  id                     String           @id @default(cuid())
   companyId              String
-  company                Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  status                 PurchaseStatus  @default(DRAFT)
+  company                Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status                 PurchaseStatus   @default(DRAFT)
   number                 String? // PUR/2026-27/0001, set on receive
   supplierId             String
-  supplier               Contact         @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplier               Contact          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   supplierName           String // snapshots, frozen on receive
   supplierGstin          String?
   supplierStateCode      String?
@@ -337,18 +346,18 @@ model Purchase {
   companyStateCode       String?
   companyGstRegistration GstRegistration?
   billNo                 String // the supplier's own number
-  billDate               DateTime        @db.Date
-  dueDate                DateTime?       @db.Date
-  supplyType             SupplyType      @default(INTRA)
-  subtotal               Decimal         @default(0) @db.Decimal(14, 2)
-  cgst                   Decimal         @default(0) @db.Decimal(14, 2)
-  sgst                   Decimal         @default(0) @db.Decimal(14, 2)
-  igst                   Decimal         @default(0) @db.Decimal(14, 2)
-  roundOff               Decimal         @default(0) @db.Decimal(14, 2)
-  billCgst               Decimal?        @db.Decimal(14, 2) // as typed from the supplier's bill; null: worked out
-  billSgst               Decimal?        @db.Decimal(14, 2)
-  billIgst               Decimal?        @db.Decimal(14, 2)
-  total                  Decimal         @default(0) @db.Decimal(14, 2)
+  billDate               DateTime         @db.Date
+  dueDate                DateTime?        @db.Date
+  supplyType             SupplyType       @default(INTRA)
+  subtotal               Decimal          @default(0) @db.Decimal(14, 2)
+  cgst                   Decimal          @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal          @default(0) @db.Decimal(14, 2)
+  igst                   Decimal          @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal          @default(0) @db.Decimal(14, 2)
+  billCgst               Decimal?         @db.Decimal(14, 2) // as typed from the supplier's bill; null: worked out
+  billSgst               Decimal?         @db.Decimal(14, 2)
+  billIgst               Decimal?         @db.Decimal(14, 2)
+  total                  Decimal          @default(0) @db.Decimal(14, 2)
   note                   String?
   receivedAt             DateTime?
   receivedById           String?
@@ -356,12 +365,12 @@ model Purchase {
   cancelledById          String?
   cancelReason           String?
   requestKey             String // PURCHASE_NEW:<requestId>
-  version                Int             @default(1)
+  version                Int              @default(1)
   createdById            String
-  source                 MovementSource  @default(USER)
+  source                 MovementSource   @default(USER)
   agentId                String?
-  createdAt              DateTime        @default(now())
-  updatedAt              DateTime        @updatedAt
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
   lines                  PurchaseLine[]
 
   @@unique([companyId, number])
@@ -411,4 +420,107 @@ model NumberSequence {
   updatedAt DateTime @updatedAt
 
   @@unique([companyId, docType, period])
+}
+
+enum ProductionStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductionRole {
+  CONSUME
+  PRODUCE
+}
+
+model Recipe {
+  id             String            @id @default(cuid())
+  companyId      String
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  outputItemId   String
+  outputItem     Item              @relation(fields: [outputItemId], references: [id], onDelete: Restrict)
+  requestKey     String // RECIPE_NEW:<requestId>
+  outputQuantity Decimal           @db.Decimal(14, 3)
+  isActive       Boolean           @default(true)
+  notes          String?
+  version        Int               @default(1)
+  createdById    String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  lines          RecipeLine[]
+  orders         ProductionOrder[]
+
+  @@unique([companyId, requestKey])
+  @@index([companyId, outputItemId, isActive])
+}
+
+model RecipeLine {
+  id              String  @id @default(cuid())
+  companyId       String
+  company         Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  recipeId        String
+  recipe          Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  componentItemId String
+  componentItem   Item    @relation(fields: [componentItemId], references: [id], onDelete: Restrict)
+  quantity        Decimal @db.Decimal(14, 3)
+
+  @@unique([recipeId, lineNo])
+  @@index([componentItemId])
+}
+
+model ProductionOrder {
+  id                   String                @id @default(cuid())
+  companyId            String
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status               ProductionStatus      @default(DRAFT)
+  number               String? // PRD/2026-27/0001, set on completion
+  recipeId             String
+  recipe               Recipe                @relation(fields: [recipeId], references: [id], onDelete: Restrict)
+  recipeVersion        Int
+  recipeOutputQuantity Decimal               @db.Decimal(14, 3)
+  componentCost        Decimal?              @db.Decimal(14, 2)
+  outputItemId         String
+  outputItem           Item                  @relation(fields: [outputItemId], references: [id], onDelete: Restrict)
+  outputItemName       String
+  outputUnitName       String
+  quantity             Decimal               @db.Decimal(14, 3)
+  requestKey           String // PRODUCTION_NEW:<requestId>
+  completedAt          DateTime?
+  completedById        String?
+  cancelledAt          DateTime?
+  cancelledById        String?
+  cancelReason         String?
+  version              Int                   @default(1)
+  createdById          String
+  source               MovementSource        @default(USER)
+  agentId              String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  lines                ProductionOrderLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, status, createdAt])
+}
+
+model ProductionOrderLine {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  orderId        String
+  order          ProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lineNo         Int
+  role           ProductionRole
+  itemId         String
+  item           Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName       String
+  unitName       String
+  quantity       Decimal         @db.Decimal(14, 3)
+  recipeQuantity Decimal?        @db.Decimal(14, 3) // CONSUME lines: the recipe's own quantity
+  unitCost       Decimal?        @db.Decimal(14, 4)
+  lineCost       Decimal?        @db.Decimal(14, 2)
+
+  @@unique([orderId, lineNo])
+  @@index([itemId])
 }

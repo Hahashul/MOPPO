@@ -19,6 +19,13 @@ const RULES = {
   "purchase.discard": null,
   "purchase.copy": null,
   "purchase.cancel": "Only an owner or admin can cancel a received bill.",
+  "production.read": null,
+  "recipe.save": null,
+  "recipe.deactivate": "Only an owner or admin can deactivate a recipe.",
+  "order.save": null,
+  "order.complete": null,
+  "order.discard": null,
+  "order.cancel": "Only an owner or admin can cancel a completed order.",
 } as const satisfies Record<string, string | null>;
 
 export type Action = keyof typeof RULES;

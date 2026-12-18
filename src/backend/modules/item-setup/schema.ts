@@ -6,6 +6,8 @@ export const kindSchema = z.object({
   canBuy: z.boolean(),
   canSell: z.boolean(),
   canBeInBom: z.boolean(),
+  // Left out: off for a new type, unchanged on update.
+  canBeProduced: z.boolean().optional(),
 });
 export type KindInput = z.infer<typeof kindSchema>;
 

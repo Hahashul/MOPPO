@@ -3,6 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
 import { containsText, isActiveWhere, sameText, sortOrderBy } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
+import { lockRecipes } from "@/backend/modules/production/lock";
 import { guardCustomValues, validateCustomValues } from "@/backend/modules/custom-fields/service";
 import { itemSchema, type ItemFormValues, type ItemResult } from "./schema";
 
@@ -315,6 +316,14 @@ export async function updateItem(
   if (unchanged) return { ok: true, id };
 
   await client.$transaction(async (tx) => {
+    if (existing.kindId !== data.kindId) {
+      // An item with an active recipe must stay in a type that can be made in production.
+      await lockRecipes(tx, companyId);
+      const to = await tx.itemKind.findFirst({ where: { id: data.kindId }, select: { canBeProduced: true } });
+      if (!to?.canBeProduced && (await tx.recipe.count({ where: { outputItemId: id, isActive: true } }))) {
+        throw new Error(`Deactivate the recipe for ${existing.name} first.`);
+      }
+    }
     await guardCustomValues(tx, companyId, "ITEM", cv.values);
     await checkWholeNumbers(tx, companyId, data.unitId, data.reorderLevel);
     const res = await tx.item.updateMany({
@@ -382,6 +391,15 @@ export async function deleteItem(
   }
   if (await client.purchaseLine.count({ where: { itemId: id } })) {
     return { errors: ["This item is on purchase bills. Archive it instead."] };
+  }
+  if (
+    (await client.recipeLine.count({ where: { componentItemId: id } })) ||
+    (await client.recipe.count({ where: { outputItemId: id } }))
+  ) {
+    return { errors: ["This item is in a recipe. Archive it instead."] };
+  }
+  if (await client.productionOrderLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is in a production order. Archive it instead."] };
   }
 
   await client.$transaction(async (tx) => {

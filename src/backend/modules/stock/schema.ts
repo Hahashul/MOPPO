@@ -147,7 +147,7 @@ export const signed = (direction: "IN" | "OUT", quantity: string) =>
 
 // ---------- Idempotency keys (ARCHITECTURE §6: refType:refId:lineIndex) ----------
 
-export const REF = { OPENING: "OPENING", ADJUST: "ADJUST", REVERSAL: "REVERSAL" } as const;
+export const REF = { OPENING: "OPENING", ADJUST: "ADJUST", REVERSAL: "REVERSAL", PRODUCTION: "PRODUCTION", PRODUCTION_CANCEL: "PRODUCTION_CANCEL" } as const;
 export const REVERSIBLE_REFS: readonly string[] = [REF.OPENING, REF.ADJUST];
 
 export const keys = {
@@ -312,6 +312,7 @@ export const ledgerLineSchema = z.object({
   type: z.string(), // MovementType; T07+ lines carry PURCHASE_IN, SALE_OUT, ...
   refType: z.string().nullable(),
   refId: z.string().nullable(),
+  productionNumber: z.string().nullable(), // PRD/2026-27/0001 for lines that came from or were taken back from a production order (refId is the order's id)
   purchaseNumber: z.string().nullable(), // PUR/2026-27/0001 for lines that came from or were taken back from a purchase bill (refId is the bill's id)
   quantity: decimalText, // signed
   balance: decimalText, // on hand right after this line
