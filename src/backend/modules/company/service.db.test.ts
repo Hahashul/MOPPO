@@ -84,6 +84,33 @@ describe("company profile", () => {
     expect((await profile(A.owner)).updatedAt).toBe(p.updatedAt);
   });
 
+  it("invoice prefix and footer: saved in settings (prefix uppercase), audited, other settings kept, blank clears, bad prefix refused", async () => {
+    await prisma.company.update({ where: { id: A.company.id }, data: { settings: { keepMe: "qa" } } });
+    const p = await profile(A.owner);
+    expect(p).toMatchObject({ invoicePrefix: null, invoiceFooter: null });
+    const bad = await updateCompanyProfile(A.owner, form(p, { invoicePrefix: "TOO-LONG-1" }));
+    expect(bad).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", field: "invoicePrefix" } });
+    expect(await updateCompanyProfile(A.owner, form(p, { invoiceFooter: "x".repeat(301) }))).toMatchObject({ ok: false, error: { field: "invoiceFooter" } });
+    const dry = await updateCompanyProfile(A.owner, form(p, { invoicePrefix: "qa7", dryRun: true }));
+    expect(dry).toMatchObject({ ok: true, data: { changed: true, profile: { invoicePrefix: "QA7" } } });
+    expect((await profile(A.owner)).invoicePrefix).toBeNull();
+
+    const n = await audits(A.company.id);
+    const r = await updateCompanyProfile(A.admin, form(p, { invoicePrefix: " qa7 ", invoiceFooter: "Thank you" }));
+    expect(r).toMatchObject({ ok: true, data: { changed: true, profile: { invoicePrefix: "QA7", invoiceFooter: "Thank you" } } });
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: A.company.id } })).settings).toEqual({ keepMe: "qa", invoicePrefix: "QA7", invoiceFooter: "Thank you" });
+    expect(await audits(A.company.id)).toBe(n + 1);
+    const row = await prisma.auditLog.findFirst({ where: { companyId: A.company.id, entity: "Company" }, orderBy: { createdAt: "desc" } });
+    expect(row).toMatchObject({ newValue: { settings: { invoicePrefix: "QA7" } } });
+
+    const same = await profile(A.owner);
+    expect(await updateCompanyProfile(A.owner, form(same, { invoicePrefix: "QA7", invoiceFooter: "Thank you" }))).toMatchObject({ ok: true, data: { changed: false } });
+    const cleared = await updateCompanyProfile(A.owner, form(same));
+    expect(cleared).toMatchObject({ ok: true, data: { changed: true, profile: { invoicePrefix: null, invoiceFooter: null } } });
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: A.company.id } })).settings).toEqual({ keepMe: "qa" });
+    expect(await updateCompanyProfile(A.staff, form(same, { invoicePrefix: "NO" }))).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+  });
+
   it("an old version gives STALE and changes nothing", async () => {
     const old = await profile(A.owner);
     expect((await updateCompanyProfile(A.admin, form(old, { name: `QA a ${tag} 2` }))).ok).toBe(true);

@@ -62,6 +62,8 @@ export const companyProfileSchema = z.object({
   pincode: z.string().nullable(),
   phone: z.string().nullable(),
   email: z.string().nullable(),
+  invoicePrefix: z.string().nullable(), // null: invoices are numbered INV/...
+  invoiceFooter: z.string().nullable(), // printed at the foot of an invoice
   updatedAt: z.string(), // ISO; send it back with the next save, it is the version
   complete: z.boolean(), // enough to receive bills
   can: z.object({ edit: z.boolean() }), // owner or admin
@@ -105,6 +107,9 @@ export const updateCompanyInput = z
       .max(120, "Use 120 characters or fewer.")
       .default("")
       .refine((v) => v === "" || z.email().safeParse(v).success, "Enter a valid email address."),
+    // Invoice numbers start with this (stored uppercase); blank means INV.
+    invoicePrefix: z.string().trim().default("").refine((v) => v === "" || /^[A-Za-z0-9]{1,8}$/.test(v), "Use 1 to 8 letters or digits."),
+    invoiceFooter: optionalText(300),
     // The updatedAt of the profile this form was loaded from: a mismatch means STALE.
     updatedAt: z.string({ message: "Reload the page and try again." }).refine((v) => !Number.isNaN(Date.parse(v)), "Reload the page and try again."),
     dryRun: z.boolean().default(false),

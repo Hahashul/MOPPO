@@ -28,7 +28,7 @@ const run = <T>(ctx: Ctx, action: "company.read" | "company.update", work: (ctx:
 
 const select = {
   name: true, taxId: true, gstRegistration: true, stateCode: true, addressLine: true,
-  city: true, pincode: true, phone: true, email: true, updatedAt: true,
+  city: true, pincode: true, phone: true, email: true, settings: true, updatedAt: true,
 } satisfies Prisma.CompanySelect;
 type Row = Prisma.CompanyGetPayload<{ select: typeof select }>;
 
@@ -37,6 +37,11 @@ async function load(client: Db, companyId: string): Promise<Row> {
   if (!row) throw new CompanyRefusal(refuse.notFound());
   return row;
 }
+
+const setting = (settings: unknown, key: string): string | null => {
+  const v = (settings as Record<string, unknown> | null)?.[key];
+  return typeof v === "string" && v ? v : null;
+};
 
 const toProfile = (c: Row, role: Role): CompanyProfile => ({
   name: c.name,
@@ -49,6 +54,8 @@ const toProfile = (c: Row, role: Role): CompanyProfile => ({
   pincode: c.pincode,
   phone: c.phone,
   email: c.email,
+  invoicePrefix: setting(c.settings, "invoicePrefix"),
+  invoiceFooter: setting(c.settings, "invoiceFooter"),
   updatedAt: c.updatedAt.toISOString(),
   complete: isProfileComplete(c),
   can: { edit: isManager(role) },
@@ -76,6 +83,12 @@ export async function updateCompanyProfile(ctx: Ctx, input: unknown): Promise<Co
     const current = await load(client, ctx.companyId);
     if (current.updatedAt.getTime() !== new Date(v.updatedAt).getTime()) throw new CompanyRefusal(refuse.stale());
 
+    const prefix = blank(v.invoicePrefix.toUpperCase());
+    const footer = blank(v.invoiceFooter);
+    // Other keys in settings stay as they are.
+    const settings: Prisma.JsonObject = { ...((current.settings as Prisma.JsonObject | null) ?? {}), invoicePrefix: prefix, invoiceFooter: footer };
+    if (!prefix) delete settings.invoicePrefix;
+    if (!footer) delete settings.invoiceFooter;
     const next = {
       name: v.name,
       taxId: blank(v.gstin),
@@ -86,9 +99,12 @@ export async function updateCompanyProfile(ctx: Ctx, input: unknown): Promise<Co
       pincode: blank(v.pincode),
       phone: blank(v.phone),
       email: blank(v.email),
+      settings,
     };
     const { updatedAt, ...before } = current;
-    const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== before[k]);
+    const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) =>
+      k === "settings" ? JSON.stringify(next.settings) !== JSON.stringify(before.settings ?? {}) : next[k] !== before[k]
+    );
     if (!changed) return { profile: toProfile(current, role), changed: false };
     if (v.dryRun) return { profile: toProfile({ ...current, ...next }, role), changed: true };
 
