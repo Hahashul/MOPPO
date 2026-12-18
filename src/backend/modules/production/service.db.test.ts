@@ -587,3 +587,84 @@ describe("the M3 migration", () => {
     await expect(prisma.productionOrder.updateMany({ where: { id: d.id }, data: { quantity: "0" } })).rejects.toThrow();
   });
 });
+
+describe("costs, replays and locks", () => {
+  /** A widget made from one costed part (steel, 10) and one with no cost price (glue). */
+  async function mixedSetup() {
+    const steel = await A.item({ costPrice: "10" });
+    const glue = await A.item({});
+    const widget = await A.item({ kindId: A.product.id, unitId: A.piece.id });
+    await add(A, A.owner, steel.id, "100");
+    await add(A, A.owner, glue.id, "100");
+    const r = await recipe(A.owner, widget.id, "1", [{ itemId: steel.id, quantity: "2" }, { itemId: glue.id, quantity: "1" }]);
+    return { steel, glue, widget, r };
+  }
+
+  it("names the parts with no cost in the preview, the dry run and the order; the output movement then carries no cost", async () => {
+    const { glue, widget } = await mixedSetup();
+    const d = await draft(A.owner, widget.id, "2");
+    expect(d).toMatchObject({ estimatedCost: "40", costExcludes: [glue.name] });
+    expect(d.lines.map((l) => [l.role, l.unitCost, l.lineCost])).toEqual([["CONSUME", "10", "40"], ["CONSUME", "0", "0"], ["PRODUCE", null, null]]);
+
+    expect(await previewCompletion(A.owner, { id: d.id })).toMatchObject({ ok: true, data: { costExcludes: [glue.name] } });
+    expect(await completeOrder(A.owner, { id: d.id, version: d.version, dryRun: true })).toMatchObject({ ok: true, data: { costExcludes: [glue.name] } });
+
+    const r = await complete(A.owner, d);
+    expect(r).toMatchObject({ costExcludes: [glue.name], order: { estimatedCost: null, componentCost: "40", costExcludes: [glue.name] } });
+    const ms = await moves(d.id);
+    expect(ms.map((m) => [m.type, m.unitCost?.toString() ?? null])).toEqual([["PRODUCTION_OUT", "10"], ["PRODUCTION_OUT", "0"], ["PRODUCTION_IN", null]]);
+    const listed = await listOrders(A.owner, { status: "all" });
+    expect(listed.ok && listed.data.items.find((o) => o.id === d.id)).toMatchObject({ recipeName: widget.name });
+  });
+
+  it("costs everything when every part has a cost, and the output movement carries the cost", async () => {
+    const { widget } = await widgetSetup(A, "100", "50");
+    const d = await draft(A.owner, widget.id, "1");
+    expect(d).toMatchObject({ estimatedCost: "23.5", costExcludes: [] });
+    const r = await complete(A.owner, d);
+    expect(r.costExcludes).toEqual([]);
+    expect((await moves(d.id)).map((m) => m.unitCost?.toString())).toEqual(["10", "3.5", "23.5"]);
+  });
+
+  it("refuses a request id reused for a different item or quantity, and replays the same one", async () => {
+    const { widget } = await widgetSetup(A);
+    const requestId = randomUUID();
+    const first = await createOrder(A.owner, { requestId, outputItemId: widget.id, quantity: "2" });
+    expect(first).toMatchObject({ ok: true, data: { replayed: false } });
+    expect(await createOrder(A.owner, { requestId, outputItemId: widget.id, quantity: "2" })).toMatchObject({ ok: true, data: { replayed: true } });
+    expect(await createOrder(A.owner, { requestId, outputItemId: widget.id, quantity: "3" })).toMatchObject({ ok: false, error: { code: "KEY_REUSED" } });
+    const other = await widgetSetup(A);
+    expect(await createOrder(A.owner, { requestId, outputItemId: other.widget.id, quantity: "2" })).toMatchObject({ ok: false, error: { code: "KEY_REUSED" } });
+  });
+
+  it("refuses to cancel when the stock lines don't match the order lines", async () => {
+    const { widget } = await widgetSetup(A);
+    const done = await complete(A.owner, await draft(A.owner, widget.id, "1"));
+    const extra = await prisma.productionOrderLine.create({
+      data: { companyId: A.company.id, orderId: done.order.id, lineNo: 9, role: "CONSUME", itemId: widget.id, itemName: widget.name, unitName: "pcs", quantity: "1" },
+    });
+    const r = await cancelOrder(A.owner, { id: done.order.id, version: done.order.version, reason: "qa mismatch" }).catch((e: Error) => e);
+    expect(r instanceof Error || r.ok === false).toBe(true);
+    expect((await prisma.productionOrder.findUniqueOrThrow({ where: { id: done.order.id } })).status).toBe("COMPLETED");
+    await prisma.productionOrderLine.delete({ where: { id: extra.id } });
+  });
+
+  it("completing waits for a recipe that is being changed (the recipe row is held FOR SHARE)", async () => {
+    const { widget, r } = await widgetSetup(A);
+    const d = await draft(A.owner, widget.id, "1");
+    let release = () => {};
+    const held = new Promise<void>((res) => (release = res));
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Recipe" WHERE id = ${r.id} FOR UPDATE`;
+      await held;
+    }, { timeout: 30000 });
+    await new Promise((res) => setTimeout(res, 1500));
+    let settled = false;
+    const completing = completeOrder(A.owner, { id: d.id, version: d.version }).then((x) => ((settled = true), x));
+    await new Promise((res) => setTimeout(res, 1500));
+    expect(settled).toBe(false);
+    release();
+    await holder;
+    expect(await completing).toMatchObject({ ok: true });
+  });
+});

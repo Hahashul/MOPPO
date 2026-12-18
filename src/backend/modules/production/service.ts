@@ -411,6 +411,18 @@ const orderSnap = (o: { quantity: Decimal; recipeId: string; recipeVersion: numb
 
 // ---------- Orders: reading ----------
 
+/** Each part at its item's cost price today; `excludes` names the parts that have none. The output line is left at zero. */
+function costLines(lines: { role: "CONSUME" | "PRODUCE"; itemId: string; itemName: string; quantity: Decimal }[], items: Map<string, ItemRow>) {
+  const costs = lines.map((l) => {
+    if (l.role === "PRODUCE") return { unitCost: new Decimal(0), lineCost: new Decimal(0) };
+    const unitCost = items.get(l.itemId)?.costPrice ?? new Decimal(0);
+    return { unitCost, lineCost: round2(l.quantity.mul(unitCost)) };
+  });
+  const componentCost = costs.reduce((sum, c, i) => (lines[i].role === "CONSUME" ? sum.plus(c.lineCost) : sum), new Decimal(0));
+  const excludes = lines.filter((l, i) => l.role === "CONSUME" && costs[i].unitCost.isZero()).map((l) => l.itemName);
+  return { costs, componentCost, excludes };
+}
+
 async function orderView(client: Db, role: Role, id: string): Promise<OrderView> {
   const o = await client.productionOrder.findFirst({ where: { id }, include: orderWith });
   if (!o) throw new ProductionRefusal(refuse.orderNotFound());
@@ -419,6 +431,7 @@ async function orderView(client: Db, role: Role, id: string): Promise<OrderView>
     namesOf(client, [o.createdById, o.completedById, o.cancelledById]),
     draft ? client.recipe.findFirst({ where: { outputItemId: o.outputItemId, isActive: true }, select: { id: true, version: true } }) : null,
   ]);
+  const estimate = draft ? costLines(o.lines, await loadItems(client, o.companyId, unique(o.lines.map((l) => l.itemId)))) : null;
   const changed = draft && (!active || active.id !== o.recipeId || active.version !== o.recipeVersion);
   const done = o.status === "COMPLETED";
   return {
@@ -427,11 +440,16 @@ async function orderView(client: Db, role: Role, id: string): Promise<OrderView>
     outputItemId: o.outputItemId, outputItemName: o.outputItemName, outputUnitName: o.outputUnitName,
     quantity: text(o.quantity),
     componentCost: o.componentCost && text(o.componentCost),
-    costExcludes: o.completedAt || o.number ? o.lines.filter((l) => l.role === "CONSUME" && l.unitCost && l.unitCost.isZero()).map((l) => l.itemName) : [],
-    lines: o.lines.map((l) => ({
-      lineNo: l.lineNo, role: l.role, itemId: l.itemId, itemName: l.itemName, unitName: l.unitName, quantity: text(l.quantity),
-      recipeQuantity: l.recipeQuantity && text(l.recipeQuantity), unitCost: l.unitCost && text(l.unitCost), lineCost: l.lineCost && text(l.lineCost),
-    })),
+    estimatedCost: estimate && text(estimate.componentCost),
+    costExcludes: estimate ? estimate.excludes : o.completedAt || o.number ? o.lines.filter((l) => l.role === "CONSUME" && l.unitCost && l.unitCost.isZero()).map((l) => l.itemName) : [],
+    lines: o.lines.map((l, i) => {
+      const est = estimate && l.role === "CONSUME" ? estimate.costs[i] : null; // a draft shows its parts at today's prices
+      return {
+        lineNo: l.lineNo, role: l.role, itemId: l.itemId, itemName: l.itemName, unitName: l.unitName, quantity: text(l.quantity),
+        recipeQuantity: l.recipeQuantity && text(l.recipeQuantity),
+        unitCost: est ? text(est.unitCost) : l.unitCost && text(l.unitCost), lineCost: est ? text(est.lineCost) : l.lineCost && text(l.lineCost),
+      };
+    }),
     cancelReason: o.cancelReason,
     discarded: o.status === "CANCELLED" && !o.number,
     createdBy: by(names, o.createdById), createdAt: o.createdAt.toISOString(),
@@ -462,7 +480,7 @@ export function listOrders(ctx: Ctx, input: unknown = {}): Promise<ProductionRes
     return {
       total, page: f.page, pageSize: PRODUCTION_PAGE_SIZE,
       items: rows.map((o) => ({
-        id: o.id, status: o.status, number: o.number, outputItemName: o.outputItemName, unit: o.outputUnitName, quantity: text(o.quantity),
+        id: o.id, status: o.status, number: o.number, outputItemName: o.outputItemName, recipeName: o.outputItemName, unit: o.outputUnitName, quantity: text(o.quantity),
         componentCost: o.componentCost && text(o.componentCost), createdAt: o.createdAt.toISOString(), completedAt: o.completedAt?.toISOString() ?? null,
       })),
     };
@@ -488,7 +506,8 @@ export async function createOrder(ctx: Ctx, input: unknown): Promise<ProductionR
     const work = async (tx: StockTx) => {
       const lock = !v.dryRun;
       if (lock) {
-        const done = await tx.productionOrder.findFirst({ where: { requestKey: key }, select: { id: true } });
+        const done = await tx.productionOrder.findFirst({ where: { requestKey: key }, select: { id: true, outputItemId: true, quantity: true } });
+        if (done && (done.outputItemId !== v.outputItemId || !done.quantity.equals(quantity))) throw new ProductionRefusal(refuse.keyReused());
         if (done) return { id: done.id, lines: [] as DraftLine[], replayed: true };
       }
       const out = (await loadItems(tx, co, [v.outputItemId])).get(v.outputItemId);
@@ -669,7 +688,8 @@ export function previewCompletion(ctx: Ctx, input: unknown): Promise<ProductionR
     const cur = await lockOrder(client, ctx.companyId, p.data.id, false);
     const onHand = await onHandOf(client, ctx.companyId, unique(cur.lines.map((l) => l.itemId)));
     const lines = stockLines(cur.lines, onHand);
-    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines) };
+    const items = await loadItems(client, ctx.companyId, unique(cur.lines.map((l) => l.itemId)));
+    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), costExcludes: costLines(cur.lines, items).excludes };
   });
 }
 
@@ -687,10 +707,12 @@ export async function completeOrder(ctx: Ctx, input: unknown): Promise<Productio
     const work = async (tx: StockTx) => {
       const lock = !dryRun;
       const cur = await lockOrder(tx, co, id, lock);
-      if (cur.status === "COMPLETED") return { replayed: true, lines: [] as StockCheckLine[] };
+      if (cur.status === "COMPLETED") return { replayed: true, lines: [] as StockCheckLine[], costExcludes: [] as string[] };
       if (cur.status === "CANCELLED") throw new ProductionRefusal(refuse.notDraft());
       if (cur.version !== p.data.version) throw new ProductionRefusal(refuse.stale("order"));
-      const recipe = await tx.recipe.findFirst({ where: { id: cur.recipeId }, select: { isActive: true } });
+      // Held FOR SHARE to commit, as createOrder does: the recipe can't be archived between this check and the posting.
+      const [recipe] = await tx.$queryRaw<{ isActive: boolean }[]>`
+        SELECT "isActive" FROM "Recipe" WHERE id = ${cur.recipeId} AND "companyId" = ${co} ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`;
       if (!recipe?.isActive) throw new ProductionRefusal(refuse.recipeInactive(cur.outputItemName));
 
       const ids = unique(cur.lines.map((l) => l.itemId));
@@ -707,15 +729,10 @@ export async function completeOrder(ctx: Ctx, input: unknown): Promise<Productio
       const check = stockLines(cur.lines, await onHandOf(tx, co, ids));
       const short = shortOf(check);
       if (short.length) throw insufficient(short);
-      if (dryRun) return { replayed: false, lines: check };
+      const { costs, componentCost, excludes } = costLines(cur.lines, items);
+      if (dryRun) return { replayed: false, lines: check, costExcludes: excludes };
 
       // Costs, frozen now: ingredients at their cost price today, the output at their total spread over its quantity.
-      const costs = cur.lines.map((l) => {
-        if (l.role === "PRODUCE") return { unitCost: new Decimal(0), lineCost: new Decimal(0) };
-        const unitCost = (items.get(l.itemId) as ItemRow).costPrice;
-        return { unitCost, lineCost: round2(l.quantity.mul(unitCost)) };
-      });
-      const componentCost = costs.reduce((sum, c, i) => (cur.lines[i].role === "CONSUME" ? sum.plus(c.lineCost) : sum), new Decimal(0));
       cur.lines.forEach((l, i) => {
         if (l.role === "PRODUCE") costs[i] = { unitCost: round4(componentCost.div(l.quantity)), lineCost: componentCost };
       });
@@ -724,7 +741,9 @@ export async function completeOrder(ctx: Ctx, input: unknown): Promise<Productio
       const moves: MovementLine[] = cur.lines.map((l, i) => ({
         itemId: l.itemId, quantity: l.role === "PRODUCE" ? l.quantity : l.quantity.neg(),
         type: l.role === "PRODUCE" ? "PRODUCTION_IN" : "PRODUCTION_OUT", refType: REF.PRODUCTION, refId: cur.id,
-        idempotencyKey: keys.stock(cur.id, l.lineNo), note, unitCost: costs[i].unitCost,
+        idempotencyKey: keys.stock(cur.id, l.lineNo), note,
+        // a part with no cost price makes the total partial, so the output movement gets no cost rather than a wrong one
+        unitCost: l.role === "PRODUCE" && excludes.length ? null : costs[i].unitCost,
       }));
       await postMovements(tx, ctx, moves, {}).catch((e) => {
         throw e instanceof StockRefusal ? ledgerRefusal(e, cur.lines[e.index].lineNo) : e;
@@ -748,11 +767,11 @@ export async function completeOrder(ctx: Ctx, input: unknown): Promise<Productio
         oldValue: { status: "DRAFT" },
         newValue: { status: "COMPLETED", number, componentCost: text(componentCost), quantity: text(cur.quantity), lines: check.map((l) => ({ itemId: l.itemId, role: l.role, quantity: l.needed })) },
       });
-      return { replayed: false, lines: check };
+      return { replayed: false, lines: check, costExcludes: excludes };
     };
 
     const done = dryRun ? await work(client) : await client.$transaction(work);
-    return { order: await orderView(client, role, id), lines: done.lines, replayed: done.replayed };
+    return { order: await orderView(client, role, id), lines: done.lines, costExcludes: done.costExcludes, replayed: done.replayed };
   });
 }
 
@@ -781,6 +800,7 @@ export async function cancelOrder(ctx: Ctx, input: unknown): Promise<ProductionR
         const m = byLine.get(l.lineNo);
         return m ? [{ l, m }] : [];
       });
+      if (back.length !== cur.lines.length) throw new Error(`Order ${cur.number} has ${cur.lines.length} lines but ${back.length} stock lines; not cancelled.`);
       const ids = unique(back.map(({ m }) => m.itemId));
       if (lock) await lockItems(tx, co, ids);
       const check = stockLines(back.map(({ l }) => l), await onHandOf(tx, co, ids), true);

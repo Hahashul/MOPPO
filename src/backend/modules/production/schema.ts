@@ -68,7 +68,7 @@ export const refuse = {
   notTracked: (name: string, field?: string): ProductionError => ({ code: "NOT_TRACKED", message: `${name} doesn't track stock, so it can't be used in production.`, field }),
   notProducible: (name: string): ProductionError => ({
     code: "NOT_PRODUCIBLE",
-    message: `${name}'s item type can't be made in production. Turn on "Can be made" for that type in Item types and units.`,
+    message: `${name}'s item type can't be made in production. Turn on "Can be made in production" for that type in Item types and units.`,
     field: "outputItemId",
   }),
   notComponent: (name: string, field: string): ProductionError => ({
@@ -110,6 +110,7 @@ export const refuse = {
     message: `${name} has no active recipe. Create one first.`,
     field: "outputItemId",
   }),
+  keyReused: (): ProductionError => ({ code: "KEY_REUSED", message: "This request was already used for a different order. Reload the page and try again." }),
   notDraft: (): ProductionError => ({ code: "ORDER_NOT_DRAFT", message: "This order is no longer a draft." }),
   notCompleted: (): ProductionError => ({ code: "ORDER_NOT_COMPLETED", message: "Only a completed order can be cancelled. Discard a draft instead." }),
   tooMany: (): ProductionError => ({ code: "INVALID_INPUT", message: `A recipe can have up to ${MAX_LINES} parts.`, field: "lines" }),
@@ -337,7 +338,8 @@ export type OrderView = {
   outputUnitName: string;
   quantity: DecimalText;
   componentCost: DecimalText | null;
-  costExcludes: string[]; // ingredients with no cost price when completed: "Cost excludes: X (no cost price)"
+  estimatedCost: DecimalText | null; // a draft: the parts at today's cost prices; null once completed or cancelled
+  costExcludes: string[]; // parts with no cost price: "Cost excludes: X (no cost price)"
   lines: OrderLineView[];
   cancelReason: string | null;
   discarded: boolean; // CANCELLED without ever being completed
@@ -357,6 +359,7 @@ export type OrderSummary = {
   status: "DRAFT" | "COMPLETED" | "CANCELLED";
   number: string | null;
   outputItemName: string;
+  recipeName: string; // a recipe is named after the item it makes
   unit: string;
   quantity: DecimalText;
   componentCost: DecimalText | null;
@@ -380,7 +383,7 @@ export type StockCheckLine = {
   onHandAfter: DecimalText;
   shortBy: DecimalText; // "0" when enough
 };
-export type CompletionPreview = { ok: boolean; lines: StockCheckLine[]; shortages: StockCheckLine[] };
+export type CompletionPreview = { ok: boolean; lines: StockCheckLine[]; shortages: StockCheckLine[]; costExcludes: string[] };
 
-export type CompleteResult = { order: OrderView; lines: StockCheckLine[]; replayed: boolean };
+export type CompleteResult = { order: OrderView; lines: StockCheckLine[]; costExcludes: string[]; replayed: boolean };
 export type CancelResult = { order: OrderView; lines: StockCheckLine[]; replayed: boolean };
