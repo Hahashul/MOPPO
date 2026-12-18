@@ -22,9 +22,9 @@ const STATUS_TABS = [
 ];
 
 const columns: RecordColumn<Row>[] = [
-  { key: "item", header: "Item made", primary: true, cell: (r) => <><span className="block max-w-36 truncate sm:max-w-xs">{r.outputItemName}</span>{r.number && <span className="block text-xs font-normal text-muted-foreground sm:hidden">{r.number}</span>}</> },
+  { key: "item", header: "Item made", primary: true, cell: (r) => <><span className="block max-w-36 truncate sm:max-w-xs">{r.outputItemName}</span><span className="block text-xs font-normal text-muted-foreground sm:hidden">{[r.number, `${qty(r.quantity)} ${r.unit}`].filter(Boolean).join(" · ")}</span></> },
   { key: "number", header: "Number", hideOnMobile: true, cell: (r) => r.number ?? "—" },
-  { key: "quantity", header: "Quantity", align: "right", cell: (r) => `${qty(r.quantity)} ${r.unit}` },
+  { key: "quantity", header: "Quantity", align: "right", hideOnMobile: true, cell: (r) => `${qty(r.quantity)} ${r.unit}` },
   { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} /> },
   { key: "date", header: "Date", hideOnMobile: true, cell: (r) => <span className="text-muted-foreground">{formatDay(r.completedAt ?? r.createdAt)}</span> },
 ];
