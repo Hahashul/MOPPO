@@ -20,7 +20,7 @@ export async function signIn(page: Page, who: "OWNER" | "STAFF" | "COMP") {
 
 // Plain select (Type, Unit): click the trigger by id, then the option by text.
 async function pickSelect(page: Page, triggerId: string, option: string) {
-  await page.locator(`#${triggerId}`).click();
+  await page.locator(`#${triggerId}:visible`).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
@@ -32,12 +32,12 @@ export async function pickSearch(page: Page, input: Locator, text: string, match
 
 export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string; price?: string }) {
   await page.goto("/items/new");
-  await page.locator("#name").fill(o.name);
+  await page.locator("#name:visible").fill(o.name);
   await pickSelect(page, "kindId", o.type);
-  await page.locator("#sku").fill(o.sku);
+  await page.locator("#sku:visible").fill(o.sku);
   await pickSelect(page, "unitId", o.unit);
-  await page.locator("#taxRate").fill(o.gst);
-  if (o.price) await page.locator("#salePrice").fill(o.price);
+  await page.locator("#taxRate:visible").fill(o.gst);
+  if (o.price) await page.locator("#salePrice:visible").fill(o.price);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/[a-z0-9]+$/);
 }

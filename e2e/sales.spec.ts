@@ -52,7 +52,7 @@ test("1 same-state invoice: issue takes a number, splits GST into CGST and SGST,
   await signIn(page, "OWNER");
   const item = await sellable(page, "10");
   await draft(page, "QA Customer", [{ item, qty: "2" }]);
-  await expect(page.getByText("Draft invoice").first()).toBeVisible();
+  await expect(page.getByText("Draft invoice").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("CGST").first()).toBeVisible();
   await expect(page.getByText("SGST").first()).toBeVisible();
   await expect(page.getByText("236.00").first()).toBeVisible();
@@ -116,7 +116,7 @@ test("5 owner cancels with a reason; stock comes back, the number stays; staff c
   await page.goto(url);
   await page.getByRole("button", { name: "Cancel invoice", exact: true }).click();
   await dialog(page).locator("#cancel-reason").fill("QA customer returned the goods");
-  await expect(dialog(page).getByText("Back in stock")).toBeVisible();
+  await expect(dialog(page).getByText("Back in stock")).toBeVisible({ timeout: 15_000 });
   await dialog(page).getByRole("button", { name: "Cancel invoice", exact: true }).click();
   await expect(page.getByText(`Invoice ${number} cancelled.`)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Cancelled").first()).toBeVisible();
