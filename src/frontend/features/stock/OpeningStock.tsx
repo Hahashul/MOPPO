@@ -51,12 +51,15 @@ export function OpeningStock({ list, filters }: Props) {
   function save() {
     if (sending.current) return;
     sending.current = true;
-    // Blank rows are skipped; the service checks everything else.
-    const sent = rows.filter((r) => entry(r).quantity.trim() !== "");
-    const payload = sent.map((r) => {
-      const { quantity, unitCost } = entry(r);
-      return { itemId: r.id, quantity, ...(unitCost.trim() ? { unitCost } : {}) };
-    });
+    // Every typed row is sent, even ones hidden by the search or another page; blank rows are skipped.
+    const sent = Object.entries(entries)
+      .filter(([, e]) => e.quantity.trim() !== "")
+      .map(([id, e]) => ({ id, ...e }));
+    const payload = sent.map(({ id, quantity, unitCost }) => ({
+      itemId: id,
+      quantity,
+      ...(unitCost.trim() ? { unitCost } : {}),
+    }));
     setFormError(null);
     startSave(async () => {
       const res = await openingStockAction({ rows: payload });
@@ -70,7 +73,8 @@ export function OpeningStock({ list, filters }: Props) {
         const at = /^(?:rows\.)?(\d+)/.exec(res.error.field ?? "");
         if (at && sent[Number(at[1])] && !byRow[sent[Number(at[1])].id]) byRow[sent[Number(at[1])].id] = res.error.message;
         setRowErrors(byRow);
-        if (Object.keys(byRow).length === 0) setFormError(res.error.message);
+        // A refused row may be hidden by the search or page: then say it on the form.
+        if (!rows.some((r) => byRow[r.id])) setFormError(res.error.message);
         return;
       }
       const saved = res.data.rows.length;
