@@ -16,8 +16,7 @@ test("theme choice is kept after reload and dark is there from the first paint",
   await trackFirstTheme(page);
   await signIn(page, "OWNER");
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Theme" }).click();
-  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await page.getByRole("radio", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect((await page.context().cookies()).find((c) => c.name === "moppo_theme")?.value).toBe("dark");
 
@@ -26,8 +25,7 @@ test("theme choice is kept after reload and dark is there from the first paint",
   await expect(page.locator("html")).toHaveClass(/dark/);
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Theme" }).click();
-  await page.getByRole("menuitemradio", { name: "Light" }).click();
+  await page.getByRole("radio", { name: "Light" }).click();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   await page.reload();
   expect(await page.evaluate(() => (window as unknown as { __darkAtParse: boolean }).__darkAtParse)).toBe(false);
