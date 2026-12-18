@@ -10,7 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
-import { failMessage, NOT_SAVED, QtyInput, qty } from "./common";
+import { failMessage, NOT_SAVED, QtyInput } from "./common";
+import { qty } from "./format";
 
 type Props = { order: OrderView; onClose: () => void };
 type Res<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };

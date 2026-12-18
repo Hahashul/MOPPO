@@ -17,7 +17,8 @@ import { FormField } from "@/frontend/components/moppo/form-field";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
-import { failMessage, LINK, NOT_SAVED, OptionRow, QtyInput, qty, searchParts, searchProducible, type Option } from "./common";
+import { failMessage, NOT_SAVED, OptionRow, QtyInput, searchParts, searchProducible, type Option } from "./common";
+import { LINK, qty } from "./format";
 import { ArchiveRecipeDialog, useRestoreRecipe } from "./RecipeActions";
 
 type Line = { key: string; item: Option | null; quantity: string };

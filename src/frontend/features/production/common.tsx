@@ -4,17 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { searchComponentItemsAction, searchProducibleItemsAction } from "@/backend/modules/production/actions";
-import type { ItemOption, OrderView } from "@/backend/modules/production/schema";
-import { Badge } from "@/frontend/components/ui/badge";
+import type { ItemOption } from "@/backend/modules/production/schema";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/frontend/components/ui/input-group";
 
 export const NOT_SAVED = "Couldn't save. Check your connection and try again.";
-export const LINK = "text-primary underline-offset-4 hover:underline";
 
 /** The service's own sentence, except for a dropped or busy connection. */
 export const failMessage = (error: { code: string; message: string }) => (error.code === "RETRY" ? NOT_SAVED : error.message);
 
-export { qty } from "./format";
 
 export async function searchProducible(q: string, limit = 20) {
   const res = await searchProducibleItemsAction({ q, limit });
@@ -29,16 +26,6 @@ export async function searchParts(q: string) {
   return res.ok ? res.data : [];
 }
 export type Option = ItemOption;
-
-const CHIPS: Record<OrderView["status"], [label: string, tone: string]> = {
-  DRAFT: ["Draft", "text-foreground"],
-  COMPLETED: ["Completed", "text-success"],
-  CANCELLED: ["Cancelled", "text-muted-foreground"],
-};
-export function StatusChip({ status }: { status: OrderView["status"] }) {
-  const [label, tone] = CHIPS[status];
-  return <Badge className={tone}>{label}</Badge>;
-}
 
 /** Orders | Recipes: two pages, so links rather than tabs. */
 export function ProductionTabs() {

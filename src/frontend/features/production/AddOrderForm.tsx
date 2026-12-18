@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
-import { failMessage, LINK, NOT_SAVED, OptionRow, QtyInput, qty, searchOrderable, type Option } from "./common";
+import { failMessage, NOT_SAVED, OptionRow, QtyInput, searchOrderable, type Option } from "./common";
+import { LINK, qty } from "./format";
 
 type Preview = { key: string; lines: DraftLine[]; error: string | null };
 

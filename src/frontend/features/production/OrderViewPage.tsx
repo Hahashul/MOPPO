@@ -10,7 +10,8 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime } from "@/frontend/features/stock/format";
-import { LINK, qty, StatusChip } from "./common";
+import { LINK, qty } from "./format";
+import { StatusChip } from "./StatusChip";
 import { OrderButtons, RebuildButton } from "./OrderButtons";
 
 // On a phone the table scrolls sideways; the item column stays put.

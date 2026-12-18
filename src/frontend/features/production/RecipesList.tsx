@@ -8,7 +8,8 @@ import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { formatDay } from "@/frontend/features/stock/format";
-import { ProductionTabs, qty } from "./common";
+import { ProductionTabs } from "./common";
+import { qty } from "./format";
 import { RecipeRowMenu } from "./RecipeActions";
 
 type Row = RecipeList["items"][number];
