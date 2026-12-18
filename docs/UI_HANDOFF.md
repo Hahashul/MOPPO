@@ -72,6 +72,12 @@ Exact text for every page (the home icon precedes all but the first; "→" gives
 - `/purchases/new`: Buying › Purchases › Add bill → Purchases › Add bill
 - `/purchases/[id]`: Buying › Purchases › {bill number, or "Draft" for a discarded draft} → Purchases › {the same}
 - `/purchases/[id]/edit`: Buying › Purchases › Draft → Purchases › Draft (no "Edit": a draft has no separate view page)
+- `/production/orders`: Production › Orders ("Production" is plain text, not a link)
+- `/production/orders/new`: Production › Orders › Add order
+- `/production/orders/[id]`: Production › Orders › {PRD number, or "Draft"}
+- `/production/recipes`: Production › Recipes
+- `/production/recipes/new`: Production › Recipes › Add recipe
+- `/production/recipes/[id]/edit`: Production › Recipes › {item made} › Edit
 - `/settings`: Settings
 - `/settings/company`: Settings › Company
 - `/settings/custom-fields`: Settings › Custom fields
@@ -472,8 +478,8 @@ Page `src/app/(app)/settings/custom-fields/page.tsx`, feature `features/custom-f
 Page `src/app/(app)/settings/item-setup/page.tsx`, feature `features/item-setup/`. OWNER and ADMIN only.
 
 - Title "Item types and units"; description "Item types control what you can buy, sell, keep on the shelf and assemble. Units are how you measure them — pieces, boxes, metres. Renaming a unit updates every item that uses it." `Tabs` "Item types" / "Units". The add action ("Add type" / "Add unit", with the `Plus` icon) sits in the `PageHeader` action area and follows the active tab, so there is exactly one add control per screen.
-- **Item types tab** (`RecordTable`): columns Type, Tracks stock, Can buy, Can sell, Used in recipes; flags use the Check / "—" display from O3. Row ⋯ menu: Edit, Archive / Restore, Delete. Archived types stay in the table (status shown when the filter is "All") and can be restored.
-- **Add / edit type dialog** (`Dialog`): "Name" (required, max 60); four `Switch` toggles "Tracks stock", "Can be bought", "Can be sold", "Can be in a recipe (BOM)"; buttons "Cancel" and "Add type" / "Save changes". Duplicate name → "An item type with this name already exists." Empty list → "No item types yet. Add your first item type." Loading → `Skeleton`.
+- **Item types tab** (`RecordTable`): columns Type, Tracks stock, Can buy, Can sell, Used in recipes, Made in recipes; flags use the Check / "—" display from O3. Row ⋯ menu: Edit, Archive / Restore, Delete. Archived types stay in the table (status shown when the filter is "All") and can be restored.
+- **Add / edit type dialog** (`Dialog`): "Name" (required, max 60); five `Switch` toggles "Tracks stock", "Can be bought", "Can be sold", "Can be a part in a recipe", "Can be made" (hint "Items of this type can be the item a recipe makes."; field `canBeProduced`); buttons "Cancel" and "Add type" / "Save changes". Duplicate name → "An item type with this name already exists." Empty list → "No item types yet. Add your first item type." Loading → `Skeleton`.
 - **Units tab** (`RecordTable`): column Unit. Add dialog: "Name" (required, max 20); a duplicate shows "This unit already exists." Rename dialog (pre-filled) rewrites the unit name on every item that uses it in one transaction; toast "Unit renamed." Empty list → "No units yet. Add your first unit."
 - **Delete.** Types and units can be deleted for good, next to Archive / Restore, through a `ConfirmDialog` with the same copy rules as custom fields. Delete is refused while any item still points at the type or unit; the message names the count and says to archive instead.
 - No default types or units are pre-seeded; the lists start empty. (The onboarding interview later creates real records from the user's answers.)
@@ -645,6 +651,17 @@ Layout O5. Header: the bill number as the title (a never-received draft that was
 A stock line that came from a bill, or from cancelling one, links to that bill.
 - In the "Entry" column the link is two lines: "Purchase" or "Purchase cancelled", then the bill number in `text-xs`. The whole entry is one link (`text-primary`, underline on hover, standard focus ring). The number stays on one line.
 - Below `sm` the "Entry" column is hidden, so every line shows its entry under the date and time (`text-xs`): bill lines as the link above, other lines ("Removed", "Reversal" and so on) as muted text. Date, Quantity and Balance stay on screen at 375 with no sideways scroll.
+
+#### Production number in stock history
+
+A stock line from a production order links to `/production/orders/{id}` in the same two-line "Entry" cell: "Production" or "Production cancelled", then the PRD number.
+
+### Production (`/production/orders`, `/production/recipes`)
+
+Feature `features/production/`; sidebar entry "Production" (Inventory group). Two link tabs, Orders and Recipes.
+- **Recipes:** list (Item made, Makes, Parts), Active / Archived / All, no sort box (the list is by item name). Form: Item made, Quantity made, Notes (optional), Parts table, sticky Summary. Archive and Restore with a confirm dialog. A second active recipe for an item shows the service message.
+- **Orders:** list newest first with All / Draft / Completed / Cancelled. Add order picks the item and quantity and shows the parts needed. The order page shows Parts (needed, on hand, short by), Complete order (disabled with "Short of: ..." when stock is short), a before and after dialog, Cancel order (reason, with preview) for completed orders, Change quantity, Cancel draft.
+- Messages from the service are shown as they are.
 
 ### Later screens (not built)
 
