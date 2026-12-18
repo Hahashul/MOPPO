@@ -265,10 +265,10 @@ export function RecipeForm({ recipe, canArchive }: Props) {
             <CardHeader>
               <CardTitle>Parts</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="@container space-y-3">
               {draft.lines.length > 0 && (
-                <Table className="md:table-fixed max-md:block">
-                  <TableHeader className="max-md:hidden">
+                <Table className="@[30rem]:table-fixed @max-[30rem]:block">
+                  <TableHeader className="@max-[30rem]:hidden">
                     <TableRow className="hover:bg-transparent">
                       <TableHead className="w-7 px-1">#</TableHead>
                       <TableHead className="px-1">Part</TableHead>
@@ -278,18 +278,18 @@ export function RecipeForm({ recipe, canArchive }: Props) {
                       </TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="max-md:block">
+                  <TableBody className="@max-[30rem]:block">
                     {draft.lines.map((line, i) => {
                       const n = i + 1;
                       const eItem = errors[`line.${line.key}.item`];
                       const eQty = errors[`line.${line.key}.quantity`];
                       return (
-                        <TableRow key={line.key} className="hover:bg-transparent max-md:relative max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:px-1.5 max-md:py-3">
-                          <TableCell className="px-1 pt-4 align-top text-muted-foreground max-md:col-span-2 max-md:p-0 max-md:text-label">
-                            <span className="md:hidden">Part </span>
+                        <TableRow key={line.key} className="hover:bg-transparent @max-[30rem]:relative @max-[30rem]:grid @max-[30rem]:grid-cols-2 @max-[30rem]:gap-3 @max-[30rem]:px-1.5 @max-[30rem]:py-3">
+                          <TableCell className="px-1 pt-4 align-top text-muted-foreground @max-[30rem]:col-span-2 @max-[30rem]:p-0 @max-[30rem]:text-label">
+                            <span className="@[30rem]:hidden">Part </span>
                             {n}
                           </TableCell>
-                          <TableCell className="px-1 align-top whitespace-normal max-md:col-span-2 max-md:p-0">
+                          <TableCell className="px-1 align-top whitespace-normal @max-[30rem]:col-span-2 @max-[30rem]:p-0">
                             <SearchCombobox<Option>
                               value={line.item}
                               onChange={(item) => setLine(line.key, { item })}
@@ -300,11 +300,11 @@ export function RecipeForm({ recipe, canArchive }: Props) {
                               aria-label={`Part ${n}`}
                               aria-invalid={Boolean(eItem) || undefined}
                               autoFocus={line.key === focusKey}
-                              className="h-11 w-full md:h-9"
+                              className="h-11 w-full @[30rem]:h-9"
                             />
                             {eItem && <p className="mt-1 text-xs text-destructive">{eItem}</p>}
                           </TableCell>
-                          <TableCell className="px-1 align-top whitespace-normal max-md:col-span-2 max-md:p-0">
+                          <TableCell className="px-1 align-top whitespace-normal @max-[30rem]:col-span-2 @max-[30rem]:p-0">
                             <QtyInput
                               label={`Part ${n} quantity`}
                               unit={line.item?.unit}
@@ -315,7 +315,7 @@ export function RecipeForm({ recipe, canArchive }: Props) {
                             />
                             {eQty && <p className="mt-1 text-xs text-destructive">{eQty}</p>}
                           </TableCell>
-                          <TableCell className="px-1 pt-2.5 align-top max-md:absolute max-md:top-1 max-md:right-0 max-md:p-0">
+                          <TableCell className="px-1 pt-2.5 align-top @max-[30rem]:absolute @max-[30rem]:top-1 @max-[30rem]:right-0 @max-[30rem]:p-0">
                             <Button
                               type="button"
                               variant="ghost"
