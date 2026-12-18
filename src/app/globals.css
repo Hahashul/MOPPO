@@ -177,3 +177,10 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* A printed invoice is the page alone: no sidebar. */
+@media print {
+  [data-slot="sidebar"] {
+    display: none !important;
+  }
+}

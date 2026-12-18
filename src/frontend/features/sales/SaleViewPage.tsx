@@ -1,0 +1,218 @@
+import Link from "next/link";
+import type { SaleView, StockCheckLine } from "@/backend/modules/sales/schema";
+import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
+import { DetailList } from "@/frontend/components/moppo/detail-list";
+import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { RecordName } from "@/frontend/components/moppo/record-name";
+import { ago } from "@/frontend/features/activity/RecentActivity";
+import { formatMoney } from "@/frontend/features/items/format";
+import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
+import { SaleButtons, shortOf } from "./SaleButtons";
+import { StatusChip } from "./StatusChip";
+import { ProfileMissing, TotalsRows } from "./Totals";
+
+const SUPPLY = { INTRA: "Same state — CGST + SGST", INTER: "Other state — IGST", NONE: "Bill of supply — no GST" };
+const KIND = { SOLD: "Sold", AMENDED_BACK: "Put back by an edit", AMENDED_OUT: "Taken out by an edit", CANCELLED: "Put back by the cancel" };
+const LINK = "text-primary underline-offset-4 hover:underline";
+// On a phone the table scrolls sideways; the line number and item stay put.
+const PIN_NO = "sticky left-0 z-10 bg-card text-muted-foreground";
+const PIN_ITEM = "sticky left-10 z-10 min-w-32 bg-card whitespace-normal";
+
+function eventText(e: SaleView["history"][number]) {
+  if (e.event === "CREATED") return "Draft created";
+  if (e.event === "ISSUED") return e.detail ? `Issued as ${e.detail}` : "Issued";
+  if (e.event === "AMENDED") return `Edited: ${e.detail}`;
+  if (e.event === "CANCELLED") return `Cancelled: ${e.detail}`;
+  return "Draft discarded";
+}
+
+/** Why a cancelled invoice (or a discarded draft) is no longer live. */
+function CancelledNote({ sale }: { sale: SaleView }) {
+  const end = sale.history.find((e) => e.event === "CANCELLED" || e.event === "DISCARDED");
+  if (!end) return null;
+  const when = `on ${formatDay(end.at)}${end.by.name ? ` by ${end.by.name}` : ""}`;
+  return (
+    <Alert>
+      <AlertDescription>
+        {end.event === "DISCARDED"
+          ? `Discarded ${when}. It never got a number and changed no stock.`
+          : `Cancelled ${when}. Reason: ${sale.cancelReason?.replace(/\.+$/, "")}. Its stock was put back.`}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+type Props = { sale: SaleView; shortages: StockCheckLine[]; canEditCompany: boolean };
+
+export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
+  // Server component: rendered once per request, so the clock read is stable.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const draft = sale.status === "DRAFT";
+  const discarded = sale.status === "CANCELLED" && !sale.number;
+  const caption = [sale.buyer.name, sale.amended && `Amended on ${formatDay(sale.amended.at)}`].filter(Boolean).join(" · ");
+
+  return (
+    <div className="space-y-6">
+      <RecordName name={sale.number ?? "Draft"} />
+      <PageHeader
+        title={sale.number ?? (discarded ? "Discarded draft" : "Draft invoice")}
+        badge={<StatusChip status={sale.status} />}
+        caption={caption}
+        action={<SaleButtons sale={sale} shortages={shortages} />}
+      />
+      <CancelledNote sale={sale} />
+      {draft && shortages.length > 0 && (
+        <Alert role="alert">
+          <AlertDescription>{shortOf(shortages)}</AlertDescription>
+        </Alert>
+      )}
+      {draft && !sale.companyComplete && (
+        <Alert>
+          <AlertDescription>
+            <ProfileMissing canEdit={canEditCompany} />
+          </AlertDescription>
+        </Alert>
+      )}
+      {draft && !sale.supplyTypeKnown && (
+        <Alert>
+          <AlertDescription>
+            The buyer&apos;s state is missing, so the tax split is a guess.{" "}
+            <Link href={`/sales/${sale.id}/edit`} className={LINK}>
+              Choose it in the draft
+            </Link>
+            .
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>{sale.billOfSupply ? "Bill of supply" : "Invoice"}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList
+                items={[
+                  {
+                    label: "Customer",
+                    value: (
+                      <Link href={`/contacts/${sale.buyer.contactId}`} className={LINK}>
+                        {sale.buyer.name}
+                      </Link>
+                    ),
+                  },
+                  { label: "Customer GSTIN", value: sale.buyer.gstin && <span className="font-mono">{sale.buyer.gstin}</span> },
+                  { label: "Buyer's state", value: sale.buyer.stateName },
+                  { label: "Invoice date", value: formatDay(sale.invoiceDate) },
+                  { label: "Supply type", value: SUPPLY[sale.supplyType] },
+                  { label: "Note", value: sale.note, wide: true },
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Items</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className={PIN_NO}>
+                      {/* 24px plus the cell's padding: the 40px the item column is pinned at. */}
+                      <span className="block w-6">#</span>
+                    </TableHead>
+                    <TableHead className={PIN_ITEM}>Item</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    {draft && <TableHead className="text-right">On hand</TableHead>}
+                    {draft && <TableHead className="text-right">Short by</TableHead>}
+                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead className="text-right">Taxable</TableHead>
+                    <TableHead className="text-right">GST %</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {sale.lines.map((l) => (
+                    <TableRow key={l.lineNo} className="hover:bg-transparent">
+                      <TableCell className={PIN_NO}>{l.lineNo}</TableCell>
+                      <TableCell className={PIN_ITEM}>
+                        <span className="block">{l.itemName}</span>
+                        {l.hsn && <span className="block text-xs text-muted-foreground">HSN {l.hsn}</span>}
+                        {!l.tracksStock && <span className="block text-xs text-muted-foreground">Service — no stock change</span>}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {l.quantity} {l.unitName}
+                      </TableCell>
+                      {draft && <TableCell className="text-right">{l.onHand ?? "—"}</TableCell>}
+                      {draft && <TableCell className={`text-right ${l.shortBy ? "text-destructive" : ""}`}>{l.shortBy ?? "—"}</TableCell>}
+                      <TableCell className="text-right">{formatMoney(l.unitPrice)}</TableCell>
+                      <TableCell className="text-right">{formatMoney(l.taxableAmount)}</TableCell>
+                      <TableCell className="text-right">{l.taxRate}</TableCell>
+                      <TableCell className="text-right">{formatMoney(l.lineTotal)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Totals</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <TotalsRows totals={sale.totals} supplyType={sale.supplyType} provisional={draft && !sale.supplyTypeKnown} />
+              {sale.billOfSupplyStatement && <p className="mt-2 text-xs text-muted-foreground">{sale.billOfSupplyStatement}</p>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Stock</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {sale.stock.length === 0 ? (
+                <p className="text-muted-foreground">{draft ? "Stock goes out when the invoice is issued." : "No stock changes."}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {sale.stock.map((s, i) => (
+                    <li key={`${s.kind}-${s.lineNo}-${i}`} className="flex justify-between gap-3 tabular-nums">
+                      <Link href={`/stock/${s.itemId}`} className={LINK}>
+                        {formatSigned(s.quantity)} {s.unit} · {s.itemName}
+                      </Link>
+                      <span className="shrink-0 text-xs text-muted-foreground">{KIND[s.kind]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {sale.number && sale.lines.some((l) => !l.tracksStock) && <p className="text-muted-foreground">Service lines don&apos;t change stock.</p>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>History</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ol className="space-y-4">
+                {sale.history.map((e) => (
+                  <li key={`${e.event}-${e.at}`} className="space-y-1">
+                    <p className="text-sm text-foreground">{eventText(e)}</p>
+                    <p className="text-xs text-muted-foreground" title={formatDayTime(e.at)}>
+                      {[e.by.name, ago(new Date(e.at), now)].filter(Boolean).join(" · ")}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

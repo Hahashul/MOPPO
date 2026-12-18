@@ -266,6 +266,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   items: "Items",
   stock: "Stock",
   purchases: "Purchases",
+  sales: "Sales",
+  print: "Print",
   production: "Production",
   orders: "Orders",
   recipes: "Recipes",
@@ -278,7 +280,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   edit: "Edit",
 };
 
-const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill" };
+const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill", sales: "New invoice" };
 const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
 // The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
@@ -322,7 +324,7 @@ export function TopBar({ user }: TopBarProps) {
   const shrinks = crumbs.length - (crumbs.at(-1)?.label === "Edit" ? 2 : 1);
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 print:hidden flex h-14 items-center justify-between border-b border-border bg-background px-4 md:px-6 lg:px-8">
       <div className="flex flex-1 min-w-0 items-center gap-2">
         <SidebarTrigger aria-label="Toggle navigation" className="size-10 shrink-0" />
         <Breadcrumb className="min-w-0 flex-1">
