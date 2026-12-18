@@ -5,7 +5,7 @@ import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteItem, updateItem } from "@/backend/modules/items/service";
 import { createKind, updateKind } from "@/backend/modules/item-setup/service";
-import { checkBalances, getItemLedger, postAdjustment } from "@/backend/modules/stock/service";
+import { checkBalances, getItemLedger, postAdjustment, postOpeningStock } from "@/backend/modules/stock/service";
 import type { OrderView } from "./schema";
 import {
   cancelOrder,
@@ -305,6 +305,19 @@ describe("draft orders", () => {
 });
 
 describe("completing", () => {
+  it("costs a part with no cost price from the cost entered with its opening stock", async () => {
+    const wire = await A.item();
+    const bulb = await A.item({ kindId: A.product.id, unitId: A.piece.id });
+    const opened = await postOpeningStock(A.owner, { rows: [{ itemId: wire.id, quantity: "50", unitCost: "4.5" }] });
+    expect(opened.ok).toBe(true);
+    expect(await costOf(wire.id)).toBe("0");
+    await recipe(A.owner, bulb.id, "1", [{ itemId: wire.id, quantity: "2" }]);
+    const done = await complete(A.owner, await draft(A.owner, bulb.id, "3"));
+    expect(done.order.componentCost).toBe("27");
+    expect(done.order.lines.map((l) => [l.role, l.unitCost, l.lineCost])).toEqual([["CONSUME", "4.5", "27"], ["PRODUCE", "9", "27"]]);
+    expect(done.order.costExcludes).toEqual([]);
+  });
+
   it("posts the stock, freezes costs, numbers the order and is idempotent", async () => {
     const { widget, steel, screw } = await widgetSetup(A, "100", "50");
     const d = await draft(A.staff, widget.id, "3");

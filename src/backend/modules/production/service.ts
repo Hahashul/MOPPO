@@ -75,10 +75,12 @@ type ItemRow = {
   tracksStock: boolean; canBeInBom: boolean; canBeProduced: boolean; unitName: string; wholeNumbers: boolean;
 };
 
-/** Items by id, this company's only (a foreign id is simply missing). */
+/** Items by id, this company's only (a foreign id is simply missing). costPrice falls back to the cost entered with opening stock when the item has none. */
 async function loadItems(tx: StockTx, companyId: string, ids: string[]): Promise<Map<string, ItemRow>> {
   const rows = await tx.$queryRaw<ItemRow[]>`
-    SELECT i.id, i.name, i.sku, i."isActive", i."costPrice", k."tracksStock", k."canBeInBom", k."canBeProduced", u.name AS "unitName", u."wholeNumbers"
+    SELECT i.id, i.name, i.sku, i."isActive",
+      COALESCE(NULLIF(i."costPrice", 0), (SELECT m."unitCost" FROM "StockMovement" m WHERE m."companyId" = ${companyId} AND m."idempotencyKey" = 'OPENING:' || i.id || ':0'), 0) AS "costPrice",
+      k."tracksStock", k."canBeInBom", k."canBeProduced", u.name AS "unitName", u."wholeNumbers"
     FROM "Item" i
     JOIN "ItemKind" k ON k.id = i."kindId" AND k."companyId" = ${companyId}
     JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${companyId}
