@@ -1,6 +1,6 @@
 # Moppo — Project Brief v1.1
 
-Agreed with the owner on 20 Nov 2026; status updated 8 Dec 2026. The original product notes set the intent; this file is the build contract.
+Agreed with the owner on 20 Nov 2026; status updated 18 Dec 2026. The original product notes set the intent; this file is the build contract.
 
 ## 1. Users
 
@@ -19,7 +19,7 @@ Agreed with the owner on 20 Nov 2026; status updated 8 Dec 2026. The original pr
 | T05 | Items: SKU unique per company, HSN (optional hint, not checked), GST rate required (0–100%), both prices at 2 decimals, reorder level, on hand, whole-number units | Done: tested and security-reviewed, 4 Dec 2026 |
 | T06 | Stock ledger: append-only lines, a balance table kept in step, opening stock, adjustments and reversals, no stock below zero | Done: tested and security-reviewed, 5 Dec 2026 |
 | T07 | Purchases: supplier bills, one transaction, idempotency key | Done: released 8 Dec 2026 (main 387b594) |
-| T08 | Production: recipes and orders through the ledger | Next |
+| T08 | Production: recipes and orders through the ledger | Done: tested, security-reviewed and live, 18 Dec 2026 (migration M3 applied; restore point Neon branch `pre-m3-2026-12-18`) |
 | T09 | Sales with GST: per-item tax rate, HSN from item, one price per item, invoice PDF (added to V1 on 8 Dec 2026) | Planned |
 | T10 | Payments: received and paid, manual entry, outstanding per contact | Planned |
 | T11 | Reports: stock, low stock, sales, receivables, payables | Planned |
@@ -30,8 +30,8 @@ Each task ships as `schema.ts` + `service.ts` + `actions.ts` with company-id sco
 
 Also in V1 (added by the owner, 8 Dec 2026):
 
-- Dark mode and skeleton screens, next after T07.
-- Tests: run automatically on every push (next after T07), tests for each new module, screen tests, and tests for older untested parts.
+- Dark mode and skeleton screens, next after the automatic tests.
+- Tests: run automatically on every push (next, before dark mode), tests for each new module, screen tests, and tests for older untested parts.
 - Before the pilot: plain rewrite of on-screen text, "Adjust stock" button on the opening stock page, phone layout, login and signup safety fixes.
 
 Detailed documentation follows V1.
@@ -72,8 +72,11 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 
 ## 7. Next gate
 
-Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T07 are done (T07 Purchases released 8 Dec 2026); T08 (Production) is next. Nothing is built without the owner approving the change.
+Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T08 are done (T07 Purchases released 8 Dec 2026, T08 Production live 18 Dec 2026). Next order: automatic tests on every push, then dark mode and skeleton screens, then T09 (Sales with GST). Nothing is built without the owner approving the change.
 
 ## 8. Open items
 
+- **T08 known gaps** (not blockers): the recipes list has no sort box; the Change quantity dialog has no live parts table; Add order picks an item (its active recipe is used), not a recipe.
+- **Cost rules decided for V1:** a part's cost is its item cost price, or the cost entered with its opening stock when the cost price is 0. A sub-assembly's cost price stays manual (production never changes an item's cost price).
+- **Demo data:** records whose names start with "DEMO " are demo data in the FUTURE GREEN company (not real records); they can be removed by name.
 - Who may archive contacts and items (staff, or only owner and admin) is decided in the roles module (T12).
