@@ -105,7 +105,10 @@ export function RecipeForm({ recipe, canArchive }: Props) {
           if (code === "RETRY") return void toast.error(NOT_SAVED);
           const m = /^lines\.(\d+)\.(\w+)$/.exec(field ?? "");
           if (m) return setErrors({ [`line.${lines[Number(m[1])].key}.${m[2] === "itemId" ? "item" : m[2]}`]: message });
-          if (code === "RECIPE_EXISTS") setExisting(draft.output!.name);
+          if (code === "RECIPE_EXISTS") {
+            const id = res.error.details?.recipeId;
+            setExisting(id ? `${LIST}/${id}/edit` : `${LIST}?q=${encodeURIComponent(draft.output!.name)}`);
+          }
           if (field === "outputItemId" || field === "outputQuantity" || field === "lines" || field === "notes") return setErrors({ [field]: message });
           return void toast.error(failMessage(res.error));
         }
@@ -237,12 +240,12 @@ export function RecipeForm({ recipe, canArchive }: Props) {
               </FormField>
               {existing && errors.outputItemId && (
                 <p className="text-xs sm:col-span-2">
-                  <Link href={`${LIST}?q=${encodeURIComponent(existing)}`} className={LINK}>
+                  <Link href={existing} className={LINK}>
                     Open it
                   </Link>
                 </p>
               )}
-              <FormField label="Quantity made" required id="outputQuantity" error={errors.outputQuantity}>
+              <FormField label="Quantity made" required id="outputQuantity" hint="How much one run of this recipe makes." error={errors.outputQuantity}>
                 <QtyInput
                   id="outputQuantity"
                   label="Quantity made"
