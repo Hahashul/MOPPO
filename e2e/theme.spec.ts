@@ -34,25 +34,25 @@ test("theme choice is kept after reload and dark is there from the first paint",
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 
-test.describe("dark at 360px", () => {
-  test.use({ viewport: { width: 360, height: 740 }, colorScheme: "dark" });
+for (const width of [1068, 1024, 768, 360]) {
+  test.describe(`dark at ${width}px`, () => {
+    test.use({ viewport: { width, height: 740 }, colorScheme: "dark" });
 
-  test("main screens fit with no sideways scroll", async ({ page }) => {
-    // System follows the OS (dark here), so nothing is clicked.
-    for (const path of ["/login"]) {
-      await page.goto(path);
+    test("main screens fit with no sideways scroll", async ({ page }) => {
+      // System follows the OS (dark here), so nothing is clicked.
+      await page.goto("/login");
       await expect(page.locator("html")).toHaveClass(/dark/);
-    }
-    await signIn(page, "OWNER");
-    for (const path of ["/dashboard", "/items", "/stock", "/stock/opening", "/purchases", "/purchases/new", "/production/orders", "/production/recipes", "/settings/company"]) {
-      await page.goto(path);
-      await page.waitForLoadState("networkidle");
-      await expect(page.locator("html"), path).toHaveClass(/dark/);
-      const { scroll, client } = await page.evaluate(() => ({
-        scroll: document.documentElement.scrollWidth,
-        client: document.documentElement.clientWidth,
-      }));
-      expect(scroll, `horizontal overflow on ${path}`).toBeLessThanOrEqual(client);
-    }
+      await signIn(page, "OWNER");
+      for (const path of ["/dashboard", "/contacts", "/items", "/stock", "/stock/opening", "/purchases", "/purchases/new", "/production/orders", "/production/recipes", "/settings/company"]) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator("html"), path).toHaveClass(/dark/);
+        const { scroll, client } = await page.evaluate(() => ({
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        }));
+        expect(scroll, `horizontal overflow on ${path}`).toBeLessThanOrEqual(client);
+      }
+    });
   });
-});
+}
