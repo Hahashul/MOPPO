@@ -467,7 +467,9 @@ describe("reading, lists and pickers", () => {
 describe("delete guards", () => {
   it("an item or customer on an invoice cannot be deleted", async () => {
     const { it, cu } = await issued(A);
-    expect((await deleteItem(A.company.id, it.id, A.owner.userId)).errors?.[0]).toContain("Archive it instead");
-    expect((await deleteContact(A.company.id, cu.id, A.owner.userId)).errors?.[0]).toContain("sales invoices");
+    const noItem = (await deleteItem(A.company.id, it.id, A.owner.userId)) as { errors?: string[] };
+    expect(noItem.errors?.[0]).toContain("Archive it instead");
+    const noContact = (await deleteContact(A.company.id, cu.id, A.owner.userId)) as { errors?: string[] };
+    expect(noContact.errors?.[0]).toContain("sales invoices");
   });
 });
