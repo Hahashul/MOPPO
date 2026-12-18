@@ -78,5 +78,6 @@ Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs
 
 - **T08 known gaps** (not blockers): the recipes list has no sort box; the Change quantity dialog has no live parts table; Add order picks an item (its active recipe is used), not a recipe.
 - **Cost rules decided for V1:** a part's cost is its item cost price, or the cost entered with its opening stock when the cost price is 0. A sub-assembly's cost price stays manual (production never changes an item's cost price).
-- **Demo data:** records whose names start with "DEMO " are demo data in the FUTURE GREEN company (not real records); they can be removed by name.
+- **Demo company:** FUTURE GREEN on live is the owner's demo company. Its data was entered by hand in the browser with natural names (not prefixed): contacts Vega Copper Wire Co and Sunrise Retail Lighting; items Copper Wire 0.5 mm, Driver Housing Cap and LED Bulb Body; recipes for LED Bulb Body and 9W LED Bulb (Cool White); orders PRD/2026-27/0001 and 0002 completed, plus 2 drafts.
+- **T08 security notes:** (2) A sub-assembly never gets a cost from production, so a parent order shows "no cost price" for it until a cost is typed on the item (kept manual in V1). (3) The M3 live release notes are done and closed.
 - Who may archive contacts and items (staff, or only owner and admin) is decided in the roles module (T12).
