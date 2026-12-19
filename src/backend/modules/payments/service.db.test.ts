@@ -4,7 +4,7 @@ import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { receivePurchase, savePurchaseDraft, cancelPurchase, getPurchase } from "@/backend/modules/purchases/service";
-import { amendInvoice, cancelInvoice, getSale, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
+import { amendInvoice, cancelInvoice, getSale, getWalkInCustomer, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
 import { checkBalances } from "@/backend/modules/stock/service";
 import type { PaymentView, RecordInput } from "./schema";
 import { allocatePayment, cancelPayment, contactBalance, getPayment, listOpenDocuments, listPayments, recordPayment, removeAllocation } from "./service";
@@ -37,6 +37,7 @@ type Co = Awaited<ReturnType<typeof makeCompany>>;
 
 let A: Co;
 let B: Co;
+const made: Co[] = [];
 beforeAll(async () => {
   [A, B] = [await makeCompany("a"), await makeCompany("b")];
 });
@@ -305,5 +306,109 @@ describe("lists and balances", () => {
     expect(code(await getPayment(B.owner, { id: p.id }))).toBe("PAYMENT_NOT_FOUND");
     expect(code(await cancelPayment(B.owner, { id: p.id, version: 1, reason: "qa steal" }))).toBe("PAYMENT_NOT_FOUND");
     expect(code(await recordPayment(B.owner, rec({ contactId: cu.id })))).toBe("CONTACT_NOT_FOUND");
+  });
+});
+
+describe("issue and take payment", () => {
+  const draftFor = async (co: Co, contactId: string, qty = 10) =>
+    ok(await saveSaleDraft(co.owner, { contactId, invoiceDate: "2026-12-01", lines: [{ itemId: co.item.id, quantity: String(qty) }], requestId: randomUUID(), note: "" })).sale!;
+  const receipts = (co: Co) => prisma.payment.count({ where: { companyId: co.company.id, direction: "RECEIVED" } });
+
+  it("issues the invoice and records the receipt in one go: paid in full at once", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 3); // 300
+    const r = ok(await issueInvoice(A.staff, { id: d.id, version: d.version, payment: { amount: "300", mode: "CASH" } }));
+    expect(r.sale).toMatchObject({ status: "ISSUED", paid: "300", due: "0" });
+    expect(r.sale.payments).toHaveLength(1);
+    expect(r.sale.payments[0]).toMatchObject({ mode: "CASH", amount: "300" });
+    expect(r.sale.payments[0].number).toMatch(/^RCT\/2026-27\/\d{4}$/);
+    const pay = await prisma.payment.findFirstOrThrow({ where: { id: r.sale.payments[0].paymentId } });
+    expect(pay).toMatchObject({ contactId: cu.id, source: "USER", createdById: A.staff.userId });
+    expect(await audits(A, pay.id, "RECORD")).toBe(1);
+  });
+
+  it("a part payment leaves the rest due; the invoice stays issued", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 3);
+    const r = ok(await issueInvoice(A.owner, { id: d.id, version: d.version, payment: { amount: "100.50", mode: "UPI", reference: "UTR9" } }));
+    expect(r.sale).toMatchObject({ status: "ISSUED", paid: "100.5", due: "199.5" });
+  });
+
+  it("without a payment the invoice is issued on credit as before", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 1);
+    const r = ok(await issueInvoice(A.owner, { id: d.id, version: d.version }));
+    expect(r.sale).toMatchObject({ paid: "0", due: "100", payments: [] });
+  });
+
+  it("double submit makes one receipt: both calls succeed and the second is a replay", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 2);
+    const go = () => issueInvoice(A.owner, { id: d.id, version: d.version, payment: { amount: "200", mode: "CASH" } });
+    const rs = await Promise.all([go(), go()]);
+    expect(rs.map(code)).toEqual(["OK", "OK"]);
+    expect(rs.filter((r) => r.ok && r.data.replayed)).toHaveLength(1);
+    expect(await prisma.payment.count({ where: { contactId: cu.id } })).toBe(1);
+    expect(await saleOf(A.owner, d.id)).toMatchObject({ paid: "200", due: "0" });
+  });
+
+  it("a refused payment leaves everything undone: still a draft, no number taken, no receipt", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 1); // 100
+    const seqSale = await sequence(A, "SALE");
+    const seqRct = await sequence(A, "RECEIPT");
+    const n = await receipts(A);
+    const issue = (payment: object) => issueInvoice(A.owner, { id: d.id, version: d.version, payment } as never);
+    const over = await issue({ amount: "100.01", mode: "CASH" });
+    expect(code(over)).toBe("PAYMENT_REFUSED");
+    expect(!over.ok && over.error.field).toBe("payment.amount");
+    expect(code(await issue({ amount: "0", mode: "CASH" }))).toBe("PAYMENT_REFUSED");
+    expect(code(await issue({ amount: "10", mode: "BARTER" }))).toBe("PAYMENT_REFUSED");
+    expect(code(await issue({ amount: "10", mode: "CASH", paidOn: "2099-01-01" }))).toBe("PAYMENT_REFUSED");
+    expect(await saleOf(A.owner, d.id)).toMatchObject({ status: "DRAFT", number: null });
+    expect(await sequence(A, "SALE")).toBe(seqSale);
+    expect(await sequence(A, "RECEIPT")).toBe(seqRct);
+    expect(await receipts(A)).toBe(n);
+  });
+
+  it("a dry run with a payment writes nothing and refuses more than the total", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const d = await draftFor(A, cu.id, 1);
+    expect(code(await issueInvoice(A.owner, { id: d.id, version: d.version, dryRun: true, payment: { amount: "500", mode: "CASH" } }))).toBe("PAYMENT_REFUSED");
+    ok(await issueInvoice(A.owner, { id: d.id, version: d.version, dryRun: true, payment: { amount: "100", mode: "CASH" } }));
+    expect(await saleOf(A.owner, d.id)).toMatchObject({ status: "DRAFT" });
+  });
+});
+
+describe("walk-in customer", () => {
+  it("is made on first use in the company's state, once, and reused", async () => {
+    const a = ok(await getWalkInCustomer(A.staff));
+    expect(a).toMatchObject({ name: "Walk-in customer", stateCode: "27", stateName: "Maharashtra" });
+    expect(ok(await getWalkInCustomer(A.owner)).id).toBe(a.id);
+    const row = await prisma.contact.findFirstOrThrow({ where: { id: a.id } });
+    expect(row).toMatchObject({ type: "CUSTOMER", code: "WALK-IN", companyId: A.company.id });
+    expect(await prisma.auditLog.count({ where: { companyId: A.company.id, entity: "Contact", entityId: a.id, action: "CREATE" } })).toBe(1);
+    expect(ok(await getWalkInCustomer(B.owner)).id).not.toBe(a.id);
+  });
+
+  it("parallel first use still makes one contact", async () => {
+    const C = await makeCompany("c");
+    const rs = await Promise.all([getWalkInCustomer(C.owner), getWalkInCustomer(C.staff), getWalkInCustomer(C.admin)]);
+    expect(new Set(rs.map((r) => ok(r).id)).size).toBe(1);
+    expect(await prisma.contact.count({ where: { companyId: C.company.id, code: "WALK-IN" } })).toBe(1);
+  });
+
+  it("a counter sale to the walk-in customer: issue and take cash in one action", async () => {
+    const w = ok(await getWalkInCustomer(A.staff));
+    const d = ok(await saveSaleDraft(A.staff, { contactId: w.id, invoiceDate: "2026-12-01", lines: [{ itemId: A.item.id, quantity: "2" }], requestId: randomUUID(), note: "" })).sale!;
+    const r = ok(await issueInvoice(A.staff, { id: d.id, version: d.version, payment: { amount: "200", mode: "CASH" } }));
+    expect(r.sale).toMatchObject({ status: "ISSUED", paid: "200", due: "0", buyer: { contactId: w.id, stateCode: "27" }, supplyType: "INTRA" });
+  });
+
+  it("an archived walk-in customer is refused with a clear message", async () => {
+    const C = await makeCompany("d");
+    const w = ok(await getWalkInCustomer(C.owner));
+    await prisma.contact.update({ where: { id: w.id }, data: { isActive: false } });
+    expect(code(await getWalkInCustomer(C.owner))).toBe("WALK_IN_ARCHIVED");
   });
 });

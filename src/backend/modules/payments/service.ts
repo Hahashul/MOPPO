@@ -210,47 +210,58 @@ export async function recordPayment(ctx: Ctx, input: unknown): Promise<PaymentRe
 
   return run(ctx, "payment.record", async (ctx, client, role) => {
     const co = ctx.companyId;
-    const work = async (tx: StockTx, lock: boolean) => {
-      const contact = await loadContact(tx, co, v.contactId, lock);
-      if (!fitsDirection(contact, v.direction)) throw new PaymentRefusal(refuse.direction(v.direction));
-      const docs = await loadDocuments(tx, co, v.direction, unique(v.allocations.map((a) => a.documentId)), lock);
-      const slices = await checkSlices(tx, co, v.direction, contact.id, amount, [], v.allocations, docs);
-      return { contact, slices };
-    };
-
     if (v.dryRun) {
-      const { slices } = await work(client, false);
+      const { slices } = await checkReceipt(client, co, v, amount, false);
       return { payment: null, preview: previewOf(amount, sum(slices.map((s) => s.amount)), sliceChanges(slices)), replayed: false };
     }
 
-    const saved = await client.$transaction(async (tx) => {
-      const done = await tx.payment.findFirst({ where: { requestKey: keys.newPayment(v.requestId) }, select: { id: true } });
-      if (done) return { id: done.id, replayed: true };
-
-      const { contact, slices } = await work(tx, true);
-      const series = SERIES[v.direction];
-      const period = financialYear(dayDate(v.paidOn));
-      const number = formatNumber(series.prefix, period, await takeNumber(tx, co, series.docType, period));
-      const created = await tx.payment.create({
-        data: {
-          companyId: co, direction: v.direction, number, contactId: contact.id, contactName: contact.name, amount, mode: v.mode as Mode,
-          reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey: keys.newPayment(v.requestId),
-          createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
-        },
-      });
-      await writeSlices(tx, co, created.id, v.direction, slices, ctx.userId);
-      await writeAudit(tx, {
-        companyId: co, userId: ctx.userId, entity: "Payment", entityId: created.id, action: "RECORD",
-        newValue: {
-          number, direction: v.direction, contactId: contact.id, contactName: contact.name, amount: text(amount), mode: v.mode, reference: v.reference || null,
-          paidOn: v.paidOn, note: v.note || null, allocations: slices.map((s) => ({ documentId: s.documentId, amount: text(s.amount) })),
-          source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
-        },
-      });
-      return { id: created.id, replayed: false };
-    });
+    const saved = await client.$transaction((tx) => writePayment(tx, ctx, keys.newPayment(v.requestId), v, amount));
     return { payment: await viewOf(client, role, saved.id), preview: null, replayed: saved.replayed };
   });
+}
+
+type PaymentIn = Pick<ReturnType<typeof recordInput.parse>, "direction" | "contactId" | "mode" | "reference" | "paidOn" | "note" | "allocations">;
+
+/** Loads (and on a real write locks) the contact and documents, and checks the allocations. */
+async function checkReceipt(tx: StockTx, co: string, v: PaymentIn, amount: Decimal, lock: boolean) {
+  const contact = await loadContact(tx, co, v.contactId, lock);
+  if (!fitsDirection(contact, v.direction)) throw new PaymentRefusal(refuse.direction(v.direction));
+  const docs = await loadDocuments(tx, co, v.direction, unique(v.allocations.map((a) => a.documentId)), lock);
+  const slices = await checkSlices(tx, co, v.direction, contact.id, amount, [], v.allocations, docs);
+  return { contact, slices };
+}
+
+/**
+ * The write of a new payment inside the caller's transaction: replays by `requestKey`,
+ * checks and locks, takes the number last, saves the payment and its allocations and audits it.
+ * Recording and "issue and take payment" both use it, so they follow the same rules.
+ */
+export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v: PaymentIn, amount: Decimal) {
+  const co = ctx.companyId;
+  const done = await tx.payment.findFirst({ where: { requestKey }, select: { id: true } });
+  if (done) return { id: done.id, replayed: true };
+
+  const { contact, slices } = await checkReceipt(tx, co, v, amount, true);
+  const series = SERIES[v.direction];
+  const period = financialYear(dayDate(v.paidOn));
+  const number = formatNumber(series.prefix, period, await takeNumber(tx, co, series.docType, period));
+  const created = await tx.payment.create({
+    data: {
+      companyId: co, direction: v.direction, number, contactId: contact.id, contactName: contact.name, amount, mode: v.mode as Mode,
+      reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey,
+      createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+    },
+  });
+  await writeSlices(tx, co, created.id, v.direction, slices, ctx.userId);
+  await writeAudit(tx, {
+    companyId: co, userId: ctx.userId, entity: "Payment", entityId: created.id, action: "RECORD",
+    newValue: {
+      number, direction: v.direction, contactId: contact.id, contactName: contact.name, amount: text(amount), mode: v.mode, reference: v.reference || null,
+      paidOn: v.paidOn, note: v.note || null, allocations: slices.map((s) => ({ documentId: s.documentId, amount: text(s.amount) })),
+      source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+    },
+  });
+  return { id: created.id, replayed: false };
 }
 
 const writeSlices = (tx: StockTx, co: string, paymentId: string, d: Direction, slices: Slice[], userId: string) =>

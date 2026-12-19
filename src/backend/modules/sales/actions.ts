@@ -8,6 +8,7 @@ import {
   cancelInvoice,
   discardSaleDraft,
   getSale,
+  getWalkInCustomer,
   issueInvoice,
   listSales,
   previewAmend,
@@ -45,6 +46,10 @@ export async function previewIssueAction(id: string) {
 
 export async function issueInvoiceAction(input: IssueInput) {
   return call((ctx) => issueInvoice(ctx, input), isWrite(input) ? SALES_AND_STOCK : undefined);
+}
+
+export async function walkInCustomerAction() {
+  return call((ctx) => getWalkInCustomer(ctx));
 }
 
 export async function previewAmendAction(input: AmendInput) {

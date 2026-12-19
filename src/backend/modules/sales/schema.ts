@@ -39,6 +39,8 @@ export const SALE_ERROR_CODES = [
   "COMPANY_PROFILE_MISSING",
   "HAS_PAYMENTS",
   "AMEND_BELOW_PAID",
+  "PAYMENT_REFUSED",
+  "WALK_IN_ARCHIVED",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
   "NOT_TRACKED",
@@ -96,6 +98,11 @@ export const refuse = {
     code: "AMEND_BELOW_PAID", message: `${inr(paid)} is already paid on this invoice, so it can't go down to ${inr(total)}. Take a payment off it first.`, field: "lines",
     details: { paid: paid.toString(), total: total.toString() },
   }),
+  // A refused payment taken with the invoice: the payment's own message, on the payment field.
+  payment: (e: { code: string; message: string; field?: string; details?: Record<string, string> }): SaleError => ({
+    code: "PAYMENT_REFUSED", message: e.message, field: `payment.${!e.field || e.field.startsWith("allocations") ? "amount" : e.field}`, details: { paymentCode: e.code, ...e.details },
+  }),
+  walkInArchived: (): SaleError => ({ code: "WALK_IN_ARCHIVED", message: "The walk-in customer is archived. Restore it in Contacts or choose another customer.", field: "contactId" }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),
   buyerState: (): SaleError => ({
     code: "BUYER_STATE_REQUIRED",
@@ -206,7 +213,16 @@ export const saveDraftInput = z
 export type SaveDraftInput = z.input<typeof saveDraftInput>;
 
 export const idInput = z.object({ id: id("Choose an invoice.") });
-export const issueInput = z.object({ id: id("Choose an invoice."), version, dryRun });
+// Payment taken at the counter together with the invoice. Amount and mode are checked by the service (the payments rules).
+export const payNowInput = z.object({
+  amount: z.string({ message: "Enter an amount." }).trim(),
+  mode: z.string({ message: "Choose how it was paid." }).trim().default("CASH"),
+  reference: z.string().trim().max(60, "Keep the reference to 60 characters.").default(""),
+  paidOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid payment date.").optional(), // default: today (India)
+});
+export type PayNowInput = z.input<typeof payNowInput>;
+
+export const issueInput = z.object({ id: id("Choose an invoice."), version, payment: payNowInput.optional(), dryRun });
 export type IssueInput = z.input<typeof issueInput>;
 export const discardInput = z.object({ id: id("Choose an invoice."), version });
 export type DiscardInput = z.input<typeof discardInput>;
@@ -357,8 +373,10 @@ export type IssuePreview = {
   totals: Totals;
 };
 
+export type WalkIn = { id: string; name: string; gstin: null; stateCode: string | null; stateName: string | null };
+
 export type IssueResult = {
-  sale: SaleView; // unchanged on a dry run
+  sale: SaleView; // unchanged on a dry run; with a payment it already shows paid and due
   lines: StockCheckLine[];
   replayed: boolean;
 };

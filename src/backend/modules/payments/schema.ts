@@ -112,7 +112,10 @@ export function invalidFrom(issues: readonly { message: string; path: readonly P
 
 // ---------- Idempotency key and numbers ----------
 
-export const keys = { newPayment: (requestId: string) => `PAY_NEW:${requestId}` };
+export const keys = {
+  newPayment: (requestId: string) => `PAY_NEW:${requestId}`,
+  issuePayment: (saleId: string) => `PAY_ISSUE:${saleId}`, // the receipt taken with "issue and take payment": one per invoice
+};
 
 /** RCT/2026-27/0001 for money in, PMT/... for money out; each has its own series. */
 export const SERIES = { RECEIVED: { prefix: "RCT", docType: "RECEIPT" }, PAID: { prefix: "PMT", docType: "PAYMENT" } } as const;

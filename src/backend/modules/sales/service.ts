@@ -9,7 +9,10 @@ import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
+import { createContact } from "@/backend/modules/contacts/service";
 import { paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
+import { writePayment } from "@/backend/modules/payments/service";
 import { getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
@@ -45,6 +48,7 @@ import {
   type SaleList,
   type SalePreview,
   type SaleResult,
+  type WalkIn,
   type SaleView,
   type SaveResult,
   type SellableItemOption,
@@ -576,6 +580,13 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
   const p = issueInput.safeParse(input);
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
   const { id, dryRun } = p.data;
+  const pay = p.data.payment;
+  const amount = pay ? moneyOf(pay.amount) : null;
+  if (pay) {
+    if (!amount) return { ok: false, error: refuse.payment({ code: "AMOUNT_INVALID", message: "Enter an amount above 0 with at most 2 decimals.", field: "amount" }) };
+    if (!(MODES as readonly string[]).includes(pay.mode)) return { ok: false, error: refuse.payment({ code: "MODE_INVALID", message: `Choose how it was paid: ${MODES.join(", ")}.`, field: "mode" }) };
+    if ((pay.paidOn ?? todayIst()) > todayIst()) return { ok: false, error: refuse.payment({ code: "DATE_IN_FUTURE", message: "The payment date can't be in the future.", field: "paidOn" }) };
+  }
 
   return run(ctx, "sale.issue", async (ctx, client, role) => {
     const co = ctx.companyId;
@@ -603,7 +614,10 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       await postMovements(tx, ctx, moves, { dryRun }).catch((e) => {
         throw e instanceof StockRefusal ? lineRefusal(e, moveLine[e.index]) : e;
       });
-      if (dryRun) return { replayed: false, lines: stock };
+      if (dryRun) {
+        if (amount && amount.gt(prep.priced.total)) throw new SaleRefusal(refuse.payment({ code: "OVER_DUE", message: `The invoice is only ${prep.priced.total.toString()}. Take at most that now.`, field: "amount" }));
+        return { replayed: false, lines: stock };
+      }
 
       const priced = prep.priced;
       const header: Header = {
@@ -629,6 +643,14 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
         oldValue: { status: "DRAFT" },
         newValue: { ...snapshotOf(header, rows), status: "ISSUED", number, stock: stock.map((l) => ({ itemId: l.itemId, quantity: l.needed })) },
       });
+      if (pay && amount) {
+        // The receipt in the same transaction: if it is refused the invoice is not issued either.
+        // Its key is per invoice, so a second try can never make a second receipt.
+        const receipt: Parameters<typeof writePayment>[3] = { direction: "RECEIVED", contactId: header.contactId, mode: pay.mode, reference: pay.reference, paidOn: pay.paidOn ?? todayIst(), note: `Taken with invoice ${number}`, allocations: [{ documentId: id, amount: pay.amount }] };
+        await writePayment(tx, ctx, paymentKeys.issuePayment(id), receipt, amount).catch((e) => {
+          throw e instanceof PaymentRefusal ? new SaleRefusal(refuse.payment(e.error)) : e;
+        });
+      }
       return { replayed: false, lines: stock };
     };
 
@@ -928,6 +950,31 @@ export function searchCustomers(ctx: Ctx, input: unknown): Promise<SaleResult<Cu
       const state = contactState(r);
       return { id: r.id, name: r.name, gstin: gstinOf(r.taxId), stateCode: state, stateName: state ? (GST_STATES[state] ?? null) : null };
     });
+  });
+}
+
+const WALK_IN_CODE = "WALK-IN";
+
+/**
+ * The company's one "Walk-in customer" for counter sales, made on first use through
+ * the normal contact rules (a customer with code WALK-IN, in the company's own state).
+ */
+export function getWalkInCustomer(ctx: Ctx): Promise<SaleResult<WalkIn>> {
+  return run(ctx, "sale.save", async (ctx, client) => {
+    const co = ctx.companyId;
+    const find = () => client.contact.findFirst({ where: { code: WALK_IN_CODE }, select: { id: true, name: true, isActive: true, type: true, address: true } });
+    let c = await find();
+    if (!c) {
+      const [company] = await client.$queryRaw<{ stateCode: string | null }[]>`SELECT "stateCode" FROM "Company" WHERE id = ${co}`;
+      const state = company?.stateCode ? (GST_STATES[company.stateCode] ?? "") : "";
+      const made = await createContact(co, { type: "CUSTOMER", name: "Walk-in customer", code: WALK_IN_CODE, phone: "", email: "", taxId: "", segment: "", creditLimit: "0", addressLine: "", city: "", state, pincode: "" }, {}, ctx.userId).catch(() => null); // a parallel first use made it already
+      if (made && !("ok" in made)) throw new SaleRefusal(refuse.invalid(made.errors[0]));
+      c = await find();
+    }
+    if (!c) throw new SaleRefusal(refuse.invalid("The walk-in customer could not be made. Try again."));
+    if (!c.isActive) throw new SaleRefusal(refuse.walkInArchived());
+    const state = addressState(c.address);
+    return { id: c.id, name: c.name, gstin: null, stateCode: state, stateName: state ? (GST_STATES[state] ?? null) : null };
   });
 }
 
