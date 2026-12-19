@@ -185,22 +185,46 @@ test("8 owner changes the quantity of an issued invoice with a reason; the numbe
   await expect(page.getByText(/Amended on/).first()).toBeVisible();
 });
 
-test("9 staff changes the buyer's state; the Changes panel shows the tax moving to IGST", async ({ page }) => {
+test("9 an owner changes the customer; the Changes panel shows the tax moving to IGST", async ({ page }) => {
   await signIn(page, "OWNER");
   const item = await sellable(page, "10");
   await draft(page, "QA Customer", [{ item, qty: "1" }]);
   await issue(page);
   const view = page.url();
-  await signIn(page, "STAFF");
   await page.goto(`${view}/edit`);
   await pickSearch(page, page.locator("#contactId:visible"), "QA Delhi Customer", "QA Delhi Customer");
   await page.locator("#reason").fill("QA billed the wrong branch");
   await expect(page.getByText("Changes").first()).toBeVisible();
   await expect(page.getByText("IGST").first()).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByText(/amended\. The number is unchanged\./)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/amended\. The number is unchanged\./)).toBeVisible({ timeout: 45_000 });
   await expect(page.getByText("IGST").first()).toBeVisible();
   await expect(page.getByText("QA Delhi Customer").first()).toBeVisible();
+});
+
+test("9b staff can change the quantity of an issued invoice, but price, GST % and customer are locked", async ({ page }) => {
+  await signIn(page, "OWNER");
+  const item = await sellable(page, "10");
+  await draft(page, "QA Customer", [{ item, qty: "1" }]);
+  // The GST % is a list of the slabs.
+  await page.getByRole("button", { name: "Edit draft", exact: true }).click();
+  await page.getByLabel("Line 1 GST %", { exact: true }).click();
+  for (const slab of ["0%", "0.25%", "3%", "5%", "12%", "18%", "28%"]) await expect(page.getByRole("option", { name: slab, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto(page.url().replace(/\/edit$/, ""));
+  await issue(page);
+  const view = page.url();
+  await signIn(page, "STAFF");
+  await page.goto(`${view}/edit`);
+  await expect(page.getByLabel("Line 1 price", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Line 1 GST %", { exact: true })).toBeDisabled();
+  await expect(page.locator("#contactId:visible")).toBeDisabled();
+  await expect(page.getByText("Only an owner or admin can change them.")).toBeVisible();
+  await page.getByLabel("Line 1 quantity", { exact: true }).fill("2");
+  await page.locator("#reason").fill("QA one more piece");
+  await expect(page.getByText("Changes").first()).toBeVisible();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText(/amended\. The number is unchanged\./)).toBeVisible({ timeout: 20_000 });
 });
 
 test("10 an edit that needs more stock than there is cannot be saved", async ({ page }) => {

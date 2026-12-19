@@ -40,6 +40,12 @@ const STATES = Object.entries(GST_STATES)
   .sort((a, b) => a.name.localeCompare(b.name));
 type State = (typeof STATES)[number];
 
+/** First day of the financial year (April 1) that `today` falls in; staff cannot date an invoice before it. */
+const financialYearStart = (today: string) => {
+  const [y, m] = today.split("-").map(Number);
+  return `${m >= 4 ? y : y - 1}-04-01`;
+};
+
 const CONTROL = "h-11 sm:h-9";
 // Where focus goes for a refused field, in page order.
 const FIELD_IDS = ["contactId", "invoiceDate", "buyerStateCode", "note", "reason"];
@@ -126,7 +132,7 @@ export function SaleForm({ sale, today, company }: Props) {
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
   // One per intended new invoice, kept across retries so it is never saved twice.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const self = saved ? { id: saved.id, version: saved.version } : { requestId };
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
 
@@ -198,6 +204,7 @@ export function SaleForm({ sale, today, company }: Props) {
           : await saveSaleDraftAction({ ...self, invoiceDate: draft.invoiceDate, ...common });
         if (!res.ok) {
           const { code } = res.error;
+          if (code === "KEY_REUSED") setRequestId(crypto.randomUUID());
           if (code === "STALE") return setBlocked("stale");
           if (code === "NOT_DRAFT" || code === "NOT_ISSUED" || code === "SALE_CANCELLED") return setBlocked("closed");
           const found = fieldErrors(res.error, lines.map((l) => l.key));
@@ -288,20 +295,24 @@ export function SaleForm({ sale, today, company }: Props) {
                 placeholder="Search customers"
                 aria-invalid={Boolean(shown.contactId) || undefined}
                 autoFocus={!sale}
+                disabled={amending && !company.canEdit}
                 className={`${CONTROL} w-full`}
               />
+              {amending && !company.canEdit && <p className="mt-2 text-sm text-muted-foreground">Only an owner or admin can change the customer of an issued invoice.</p>}
               {!amending && (
                 <Button type="button" variant="outline" className="mt-2 h-11 w-full sm:h-9 sm:w-auto" onClick={pickWalkIn} disabled={walkInBusy}>
                   {walkInBusy ? "Finding…" : "Walk-in customer"}
                 </Button>
               )}
             </FormField>
-            <FormField label="Invoice date" required id="invoiceDate" error={shown.invoiceDate} hint={amending ? "The date can't change." : undefined}>
+            <FormField label="Invoice date" required id="invoiceDate" error={shown.invoiceDate} hint={amending ? "The date can't change." : company.canEdit ? undefined : "Today or an earlier date this financial year."}>
               <Input
                 id="invoiceDate"
                 type="date"
                 value={draft.invoiceDate}
                 disabled={amending}
+                min={company.canEdit ? undefined : financialYearStart(today)}
+                max={company.canEdit ? undefined : today}
                 onChange={(e) => edit({ invoiceDate: e.target.value }, "invoiceDate")}
                 aria-invalid={Boolean(shown.invoiceDate) || undefined}
                 className={CONTROL}
@@ -359,7 +370,11 @@ export function SaleForm({ sale, today, company }: Props) {
             calculating={calculating}
             errors={shown}
             error={shown.lines}
+            rateLocked={amending && !company.canEdit}
           />
+          {amending && !company.canEdit && (
+            <p className="-mt-3 text-sm text-muted-foreground">Price and GST % follow the item list. Only an owner or admin can change them.</p>
+          )}
 
           {amending && (
             <FormSection title="Why are you changing it?">

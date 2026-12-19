@@ -155,6 +155,7 @@ test("5 removing an allocation gives the invoice its due back", async ({ page })
   await record(page, { contact: "QA Pay Cust 4", amount: "118.00", settle: { [sale.number]: "118.00" } });
   await page.getByRole("button", { name: `Remove allocation to ${sale.number}`, exact: true }).click();
   await expect(dialog(page).getByText("₹118.00").first()).toBeVisible({ timeout: 15_000 });
+  await dialog(page).locator("#remove-reason").fill("Wrong invoice");
   await dialog(page).getByRole("button", { name: "Remove allocation", exact: true }).click();
   await expect(page.getByText(`Taken off ${sale.number}.`)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹118.00");

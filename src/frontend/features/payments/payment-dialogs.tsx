@@ -108,8 +108,9 @@ export function CancelPaymentDialog({ payment, onClose }: { payment: P; onClose:
 /** Take one allocation off a payment: shows the document's due before and after. */
 export function RemoveAllocationDialog({ payment, allocationId, documentNumber, onClose }: { payment: P; allocationId: string; documentNumber: string | null; onClose: () => void }) {
   const d = DIRECTION[payment.direction];
+  const [reason, setReason] = useState("");
   const { error, pending, run } = useChange(onClose, `Taken off ${documentNumber ?? d.doc}.`);
-  const { result } = useDryRun("open", () => removeAllocationAction({ id: payment.id, allocationId, version: payment.version, dryRun: true }));
+  const { result } = useDryRun("open", () => removeAllocationAction({ id: payment.id, allocationId, version: payment.version, reason: "Preview", dryRun: true }));
   const shown = error ?? (result && !result.ok ? failMessage(result.error) : null);
   return (
     <ConfirmDialog
@@ -121,11 +122,14 @@ export function RemoveAllocationDialog({ payment, allocationId, documentNumber, 
       confirmLabel="Remove allocation"
       pendingLabel="Removing…"
       pending={pending}
-      confirmDisabled={!result?.ok}
-      onConfirm={() => run(() => removeAllocationAction({ id: payment.id, allocationId, version: payment.version }))}
+      confirmDisabled={!result?.ok || reason.trim().length < 3}
+      onConfirm={() => run(() => removeAllocationAction({ id: payment.id, allocationId, version: payment.version, reason }))}
       error={shown}
       className="sm:max-w-[480px]"
     >
+      <FormField label="Reason" required id="remove-reason" hint="Kept in the history.">
+        <Textarea id="remove-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </FormField>
       {result?.ok && result.preview ? <Changes preview={result.preview} docWord={d.doc} /> : !shown && <Skeleton className="h-16" aria-label="Loading" />}
     </ConfirmDialog>
   );

@@ -7,12 +7,17 @@ import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/frontend/components/ui/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { formatMoney } from "@/frontend/features/items/format";
 import { emptyLine, type DraftLine, type LineItem } from "./draft";
 import { searchItems } from "./lookups";
 
 const MAX_LINES = 100; // the service refuses more
+// The GST slabs the service accepts (GST_SLABS in the sales schema, which a screen can't import).
+const SLABS = ["0", "0.25", "3", "5", "12", "18", "28"];
+// "18.00" from an item is the 18 slab; anything else shows as it is.
+const slabOf = (rate: string) => SLABS.find((s) => rate.trim() !== "" && Number(s) === Number(rate)) ?? "";
 
 type Props = {
   lines: DraftLine[];
@@ -24,6 +29,8 @@ type Props = {
   errors: Record<string, string>;
   /** An error about the lines as a whole, e.g. "Add at least one item." */
   error?: string;
+  /** Price and GST % can't be changed (staff on an issued invoice); they follow the item. */
+  rateLocked?: boolean;
 };
 
 // Below 46rem of card width (not of the screen: the totals column narrows the card) each line is a block: item on its own row, then the numbers two by two.
@@ -55,7 +62,7 @@ function NumberInput({ label, prefix, suffix, invalid, ...props }: React.Compone
   );
 }
 
-export function LineEditor({ lines, onChange, amounts, calculating, errors, error }: Props) {
+export function LineEditor({ lines, onChange, amounts, calculating, errors, error, rateLocked }: Props) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   const set = (key: string, patch: Partial<DraftLine>) =>
@@ -84,7 +91,7 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                 <TableHead className="min-w-40 px-1">Item</TableHead>
                 <TableHead className="w-28 px-1">Qty</TableHead>
                 <TableHead className="w-28 px-1">Price</TableHead>
-                <TableHead className="w-16 px-1">GST %</TableHead>
+                <TableHead className="w-24 px-1">GST %</TableHead>
                 <TableHead className="w-28 px-1 text-right">Amount</TableHead>
                 <TableHead className="w-9 px-1">
                   <span className="sr-only">Remove</span>
@@ -152,10 +159,21 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                       />
                     </Cell>
                     <Cell label="Price" error={at("unitPrice")}>
-                      <NumberInput label={`Line ${n} price`} prefix="₹" value={line.unitPrice} onChange={(e) => set(line.key, { unitPrice: e.target.value })} invalid={Boolean(at("unitPrice"))} />
+                      <NumberInput label={`Line ${n} price`} prefix="₹" disabled={rateLocked} value={line.unitPrice} onChange={(e) => set(line.key, { unitPrice: e.target.value })} invalid={Boolean(at("unitPrice"))} />
                     </Cell>
                     <Cell label="GST %" error={at("taxRate")}>
-                      <NumberInput label={`Line ${n} GST %`} value={line.taxRate} onChange={(e) => set(line.key, { taxRate: e.target.value })} invalid={Boolean(at("taxRate"))} />
+                      <Select value={slabOf(line.taxRate)} onValueChange={(v) => set(line.key, { taxRate: v ?? "" })} disabled={rateLocked}>
+                        <SelectTrigger aria-label={`Line ${n} GST %`} aria-invalid={Boolean(at("taxRate")) || undefined} className="h-11 w-full @[46rem]:h-9" size="default">
+                          <SelectValue placeholder="—">{(v: string) => (v ? `${v}%` : "—")}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SLABS.map((s) => (
+                            <SelectItem key={s} value={s}>
+                              {s}%
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </Cell>
                     <TableCell className={`${CELL} pt-4 text-right tabular-nums @max-[46rem]:col-span-2 @max-[46rem]:flex @max-[46rem]:justify-between @max-[46rem]:pt-0`}>
                       <span className="text-label text-muted-foreground @[46rem]:hidden">Amount</span>

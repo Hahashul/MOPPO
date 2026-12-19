@@ -42,7 +42,7 @@ type Loaded = { contactId: string; docs: OpenDocument[]; balance: ContactBalance
 export function PaymentForm({ direction, today, contact: initialContact, documentId }: Props) {
   const router = useRouter();
   const d = DIRECTION[direction];
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [contact, setContact] = useState<Contact | null>(initialContact);
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState(today);
@@ -110,7 +110,10 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
         const res = await recordPaymentAction({ requestId, direction, contactId, amount: amount.trim(), mode, reference, paidOn, note, allocations });
         if (!res.ok || !res.data.payment) {
           sending.current = false;
-          if (!res.ok) setProblem({ ...res.error, message: failMessage(res.error) });
+          if (!res.ok) {
+            if (res.error.code === "KEY_REUSED") setRequestId(crypto.randomUUID());
+            setProblem({ ...res.error, message: failMessage(res.error) });
+          }
           return;
         }
         toast.success(`${res.data.payment.number} saved.`);
