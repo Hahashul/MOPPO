@@ -62,6 +62,25 @@ enum SaleSupplyType {
   NONE
 }
 
+// Payments (T10): money in from customers (RECEIVED) and out to suppliers (PAID).
+enum PaymentDirection {
+  RECEIVED
+  PAID
+}
+
+enum PaymentStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PaymentMode {
+  CASH
+  BANK_TRANSFER
+  UPI
+  CHEQUE
+  OTHER
+}
+
 // Regular claims input tax credit; Composition and Unregistered don't (T07 plan, section 5).
 enum GstRegistration {
   REGULAR
@@ -112,6 +131,8 @@ model Company {
   purchases        Purchase[]
   purchaseLines    PurchaseLine[]
   sales            Sale[]
+  payments         Payment[]
+  payAllocations   PaymentAllocation[]
   saleLines        SaleLine[]
   numberSequences  NumberSequence[]
   recipes          Recipe[]
@@ -228,6 +249,7 @@ model Contact {
 
   purchases Purchase[]
   sales     Sale[]
+  payments  Payment[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -349,13 +371,13 @@ model AuditLog {
 // never edited, only cancelled. The number is given on receive. CHECKs are in the
 // migration by hand (Prisma doesn't manage them).
 model Purchase {
-  id                     String           @id @default(cuid())
+  id                     String              @id @default(cuid())
   companyId              String
-  company                Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  status                 PurchaseStatus   @default(DRAFT)
+  company                Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status                 PurchaseStatus      @default(DRAFT)
   number                 String? // PUR/2026-27/0001, set on receive
   supplierId             String
-  supplier               Contact          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplier               Contact             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   supplierName           String // snapshots, frozen on receive
   supplierGstin          String?
   supplierStateCode      String?
@@ -363,18 +385,18 @@ model Purchase {
   companyStateCode       String?
   companyGstRegistration GstRegistration?
   billNo                 String // the supplier's own number
-  billDate               DateTime         @db.Date
-  dueDate                DateTime?        @db.Date
-  supplyType             SupplyType       @default(INTRA)
-  subtotal               Decimal          @default(0) @db.Decimal(14, 2)
-  cgst                   Decimal          @default(0) @db.Decimal(14, 2)
-  sgst                   Decimal          @default(0) @db.Decimal(14, 2)
-  igst                   Decimal          @default(0) @db.Decimal(14, 2)
-  roundOff               Decimal          @default(0) @db.Decimal(14, 2)
-  billCgst               Decimal?         @db.Decimal(14, 2) // as typed from the supplier's bill; null: worked out
-  billSgst               Decimal?         @db.Decimal(14, 2)
-  billIgst               Decimal?         @db.Decimal(14, 2)
-  total                  Decimal          @default(0) @db.Decimal(14, 2)
+  billDate               DateTime            @db.Date
+  dueDate                DateTime?           @db.Date
+  supplyType             SupplyType          @default(INTRA)
+  subtotal               Decimal             @default(0) @db.Decimal(14, 2)
+  cgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  igst                   Decimal             @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal             @default(0) @db.Decimal(14, 2)
+  billCgst               Decimal?            @db.Decimal(14, 2) // as typed from the supplier's bill; null: worked out
+  billSgst               Decimal?            @db.Decimal(14, 2)
+  billIgst               Decimal?            @db.Decimal(14, 2)
+  total                  Decimal             @default(0) @db.Decimal(14, 2)
   note                   String?
   receivedAt             DateTime?
   receivedById           String?
@@ -382,13 +404,14 @@ model Purchase {
   cancelledById          String?
   cancelReason           String?
   requestKey             String // PURCHASE_NEW:<requestId>
-  version                Int              @default(1)
+  version                Int                 @default(1)
   createdById            String
-  source                 MovementSource   @default(USER)
+  source                 MovementSource      @default(USER)
   agentId                String?
-  createdAt              DateTime         @default(now())
-  updatedAt              DateTime         @updatedAt
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
   lines                  PurchaseLine[]
+  allocations            PaymentAllocation[]
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])
@@ -423,6 +446,61 @@ model PurchaseLine {
 
   @@unique([purchaseId, lineNo])
   @@index([companyId, itemId])
+}
+
+model Payment {
+  id            String              @id @default(cuid())
+  companyId     String
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  direction     PaymentDirection
+  status        PaymentStatus       @default(ACTIVE)
+  number        String // RCT/2026-27/0001 or PMT/2026-27/0001
+  contactId     String
+  contact       Contact             @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  contactName   String // snapshot, frozen on save
+  amount        Decimal             @db.Decimal(14, 2)
+  mode          PaymentMode
+  reference     String?
+  paidOn        DateTime            @db.Date
+  note          String?
+  requestKey    String // PAY_NEW:<requestId>
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+  version       Int                 @default(1)
+  createdById   String
+  source        MovementSource      @default(USER)
+  agentId       String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  allocations   PaymentAllocation[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, direction, paidOn])
+  @@index([companyId, contactId])
+}
+
+// One slice of a payment that settles one invoice or bill. Never deleted: removedAt marks a slice taken off.
+model PaymentAllocation {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  paymentId   String
+  payment     Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  saleId      String?
+  sale        Sale?     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  purchaseId  String?
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  amount      Decimal   @db.Decimal(14, 2)
+  createdById String
+  createdAt   DateTime  @default(now())
+  removedAt   DateTime?
+  removedById String?
+
+  @@index([companyId, saleId])
+  @@index([companyId, purchaseId])
+  @@index([paymentId])
 }
 
 // Next document number per company, type and financial year; shared with T09 invoices.
@@ -544,26 +622,26 @@ model ProductionOrderLine {
 
 // A sales invoice (T09). A draft has no number; issuing takes the number and posts the stock out.
 model Sale {
-  id                     String           @id @default(cuid())
+  id                     String              @id @default(cuid())
   companyId              String
-  company                Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  status                 SaleStatus       @default(DRAFT)
+  company                Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status                 SaleStatus          @default(DRAFT)
   number                 String? // INV/2026-27/0001, set on issue
   contactId              String
-  contact                Contact          @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  contact                Contact             @relation(fields: [contactId], references: [id], onDelete: Restrict)
   buyerName              String // snapshots, frozen on issue
   buyerGstin             String?
   buyerStateCode         String?
   companyGstin           String?
   companyStateCode       String?
   companyGstRegistration GstRegistration?
-  invoiceDate            DateTime         @db.Date
-  supplyType             SaleSupplyType   @default(INTRA)
-  subtotal               Decimal          @default(0) @db.Decimal(14, 2)
-  cgst                   Decimal          @default(0) @db.Decimal(14, 2)
-  sgst                   Decimal          @default(0) @db.Decimal(14, 2)
-  igst                   Decimal          @default(0) @db.Decimal(14, 2)
-  total                  Decimal          @default(0) @db.Decimal(14, 2)
+  invoiceDate            DateTime            @db.Date
+  supplyType             SaleSupplyType      @default(INTRA)
+  subtotal               Decimal             @default(0) @db.Decimal(14, 2)
+  cgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  igst                   Decimal             @default(0) @db.Decimal(14, 2)
+  total                  Decimal             @default(0) @db.Decimal(14, 2)
   note                   String?
   requestKey             String // SALE_NEW:<requestId>
   issuedAt               DateTime?
@@ -571,17 +649,18 @@ model Sale {
   cancelledAt            DateTime?
   cancelledById          String?
   cancelReason           String?
-  amendCount             Int              @default(0)
+  amendCount             Int                 @default(0)
   amendedAt              DateTime?
   amendedById            String?
   amendReason            String?
-  version                Int              @default(1)
+  version                Int                 @default(1)
   createdById            String
-  source                 MovementSource   @default(USER)
+  source                 MovementSource      @default(USER)
   agentId                String?
-  createdAt              DateTime         @default(now())
-  updatedAt              DateTime         @updatedAt
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
   lines                  SaleLine[]
+  allocations            PaymentAllocation[]
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])

@@ -1,0 +1,309 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "@/backend/database/db";
+import type { Ctx } from "@/backend/lib/ctx";
+import { deleteContact } from "@/backend/modules/contacts/service";
+import { receivePurchase, savePurchaseDraft, cancelPurchase, getPurchase } from "@/backend/modules/purchases/service";
+import { amendInvoice, cancelInvoice, getSale, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
+import { checkBalances } from "@/backend/modules/stock/service";
+import type { PaymentView, RecordInput } from "./schema";
+import { allocatePayment, cancelPayment, contactBalance, getPayment, listOpenDocuments, listPayments, recordPayment, removeAllocation } from "./service";
+
+// Runs against the Neon test branch only (test/db-setup.ts). Payments and documents
+// can't be deleted, so each run makes its own QA companies and leaves them there.
+
+const tag = `qa${Date.now()}`;
+const GSTIN = "27AAAAA0000A1Z5"; // made-up, valid format
+
+async function makeCompany(label: string) {
+  const company = await prisma.company.create({ data: { name: `QA ${label} ${tag}`, gstRegistration: "REGULAR", stateCode: "27", taxId: GSTIN } });
+  const member = async (who: string, role: "OWNER" | "ADMIN" | "STAFF"): Promise<Ctx> => {
+    const user = await prisma.user.create({ data: { name: `QA ${who}`, email: `${tag}-${label}-${who}@moppo.test`, passwordHash: "x" } });
+    await prisma.membership.create({ data: { userId: user.id, companyId: company.id, role } });
+    return { companyId: company.id, userId: user.id, source: "USER" };
+  };
+  await prisma.warehouse.create({ data: { companyId: company.id, name: "Main Store", isDefault: true } });
+  const service = await prisma.itemKind.create({ data: { companyId: company.id, name: "Service", tracksStock: false, canSell: true, canBuy: true } });
+  const unit = await prisma.unit.create({ data: { companyId: company.id, name: "Piece", wholeNumbers: true } });
+  const item = await prisma.item.create({
+    data: { companyId: company.id, kindId: service.id, unitId: unit.id, unit: "Piece", sku: `QA-${label}`, name: `QA ${label} service`, hsn: "9983", taxRate: "0", salePrice: "100" },
+  });
+  let n = 0;
+  const contact = (type: "CUSTOMER" | "SUPPLIER" | "BOTH") =>
+    prisma.contact.create({ data: { companyId: company.id, type, name: `QA ${type} ${tag} ${++n}`, taxId: GSTIN } });
+  return { company, item, contact, owner: await member("owner", "OWNER"), admin: await member("admin", "ADMIN"), staff: await member("staff", "STAFF") };
+}
+type Co = Awaited<ReturnType<typeof makeCompany>>;
+
+let A: Co;
+let B: Co;
+beforeAll(async () => {
+  [A, B] = [await makeCompany("a"), await makeCompany("b")];
+});
+
+afterEach(async () => {
+  for (const co of [A, B]) expect(await checkBalances(co.company.id)).toEqual([]);
+});
+
+const code = (r: { ok: boolean; error?: { code: string } }) => (r.ok ? "OK" : r.error?.code);
+const ok = <T>(r: { ok: true; data: T } | { ok: false; error: { code: string; message: string } }): T => {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.data;
+};
+
+/** An issued invoice of `qty` x 100 (no GST) to a fresh customer, or to `contactId`. */
+async function invoice(co: Co, qty = 10, contactId?: string) {
+  const cid = contactId ?? (await co.contact("CUSTOMER")).id;
+  const d = ok(await saveSaleDraft(co.owner, { contactId: cid, invoiceDate: "2026-12-01", lines: [{ itemId: co.item.id, quantity: String(qty) }], requestId: randomUUID(), note: "" }));
+  const s = ok(await issueInvoice(co.owner, { id: d.sale!.id, version: d.sale!.version })).sale;
+  return { contactId: cid, sale: s };
+}
+let billNo = 0;
+/** A received bill of `qty` x 100 (no GST) from a fresh supplier, or from `supplierId`. */
+async function bill(co: Co, qty = 10, supplierId?: string) {
+  const sid = supplierId ?? (await co.contact("SUPPLIER")).id;
+  const d = ok(
+    await savePurchaseDraft(co.owner, {
+      supplierId: sid, billNo: `QB-${tag}-${++billNo}`, billDate: "2026-12-01",
+      lines: [{ itemId: co.item.id, quantity: String(qty), rate: "100" }], requestId: randomUUID(),
+    })
+  );
+  const p = ok(await receivePurchase(co.owner, { id: d.purchase!.id, version: d.purchase!.version })).purchase;
+  return { supplierId: sid, purchase: p };
+}
+
+const rec = (over: Partial<RecordInput> & { contactId: string }): RecordInput => ({
+  requestId: randomUUID(), direction: "RECEIVED", amount: "100", mode: "UPI", paidOn: "2026-12-10", allocations: [], ...over,
+});
+async function receive(ctx: Ctx, contactId: string, amount: string, allocations: { documentId: string; amount: string }[] = [], over: Partial<RecordInput> = {}) {
+  return ok(await recordPayment(ctx, rec({ contactId, amount, allocations, ...over }))).payment as PaymentView;
+}
+const saleOf = async (ctx: Ctx, id: string) => ok(await getSale(ctx, id));
+const sequence = async (co: Co, docType: string) =>
+  (await prisma.numberSequence.findFirst({ where: { companyId: co.company.id, docType: docType as never } }))?.next ?? 0;
+const audits = (co: Co, entityId: string, action: string) => prisma.auditLog.count({ where: { companyId: co.company.id, entity: "Payment", entityId, action } });
+
+describe("recording a receipt", () => {
+  it("a part payment leaves the invoice issued with the rest due; the number is RCT and gap-free", async () => {
+    const { contactId, sale } = await invoice(A, 10); // 1000
+    const p = await receive(A.owner, contactId, "400", [{ documentId: sale.id, amount: "400" }], { reference: "UTR1", note: "qa" });
+    expect(p).toMatchObject({ direction: "RECEIVED", status: "ACTIVE", amount: "400", allocated: "400", onAccount: "0", mode: "UPI", reference: "UTR1", paidOn: "2026-12-10", version: 1, source: "USER" });
+    expect(p.number).toMatch(/^RCT\/2026-27\/\d{4}$/);
+    const after = await saleOf(A.owner, sale.id);
+    expect(after).toMatchObject({ status: "ISSUED", paid: "400", due: "600" });
+    expect(after.payments).toHaveLength(1);
+    expect(await audits(A, p.id, "RECORD")).toBe(1);
+  });
+
+  it("settles an invoice in full across two payments and the due reaches 0", async () => {
+    const { contactId, sale } = await invoice(A, 3);
+    await receive(A.owner, contactId, "100", [{ documentId: sale.id, amount: "100" }]);
+    await receive(A.owner, contactId, "200", [{ documentId: sale.id, amount: "200" }]);
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "300", due: "0" });
+    expect(ok(await listOpenDocuments(A.owner, { direction: "RECEIVED", contactId })).documents).toEqual([]);
+  });
+
+  it("an overpayment stays on account and can be allocated later", async () => {
+    const { contactId, sale } = await invoice(A, 2); // 200
+    const p = await receive(A.owner, contactId, "500", [{ documentId: sale.id, amount: "200" }]);
+    expect(p).toMatchObject({ allocated: "200", onAccount: "300" });
+    const bal = ok(await contactBalance(A.owner, { contactId }));
+    expect(bal.receivable).toMatchObject({ due: "0", onAccount: "300", net: "-300" });
+    const next = (await invoice(A, 1, contactId)).sale;
+    const r = ok(await allocatePayment(A.staff, { id: p.id, version: p.version, allocations: [{ documentId: next.id, amount: "100" }] }));
+    expect(r.payment).toMatchObject({ allocated: "300", onAccount: "200", version: 2 });
+    expect(await audits(A, p.id, "ALLOCATE")).toBe(1);
+  });
+
+  it("a payment with no allocations is all on account", async () => {
+    const cu = await A.contact("CUSTOMER");
+    expect(await receive(A.owner, cu.id, "75.50")).toMatchObject({ allocated: "0", onAccount: "75.5" });
+  });
+
+  it("refuses bad input and writes nothing, taking no number", async () => {
+    const { contactId, sale } = await invoice(A, 1); // 100
+    const before = await sequence(A, "RECEIPT");
+    const n = await prisma.payment.count({ where: { companyId: A.company.id } });
+    const doc = (amount: string) => [{ documentId: sale.id, amount }];
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "0" })))).toBe("AMOUNT_INVALID");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "-5" })))).toBe("AMOUNT_INVALID");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "1.234" })))).toBe("AMOUNT_INVALID");
+    expect(code(await recordPayment(A.owner, rec({ contactId, mode: "BARTER" })))).toBe("MODE_INVALID");
+    expect(code(await recordPayment(A.owner, rec({ contactId, paidOn: "2099-01-01" })))).toBe("DATE_IN_FUTURE");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "500", allocations: doc("101") })))).toBe("OVER_DUE");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "50", allocations: doc("60") })))).toBe("ALLOCATION_EXCEEDS_PAYMENT");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "100", allocations: [...doc("20"), ...doc("30")] })))).toBe("DUPLICATE_LINE");
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "50", allocations: [{ documentId: "nope", amount: "5" }] })))).toBe("DOCUMENT_NOT_FOUND");
+    expect(code(await recordPayment(A.owner, rec({ contactId: "nope" })))).toBe("CONTACT_NOT_FOUND");
+    expect(code(await recordPayment(A.owner, { ...rec({ contactId }), requestId: "x" }))).toBe("INVALID_INPUT");
+    expect(await sequence(A, "RECEIPT")).toBe(before);
+    expect(await prisma.payment.count({ where: { companyId: A.company.id } })).toBe(n);
+  });
+
+  it("refuses a document of another contact, the wrong side, and one that is not open", async () => {
+    const { contactId, sale } = await invoice(A, 1);
+    const other = await A.contact("CUSTOMER");
+    expect(code(await recordPayment(A.owner, rec({ contactId: other.id, amount: "10", allocations: [{ documentId: sale.id, amount: "10" }] })))).toBe("WRONG_CONTACT");
+    const sup = await A.contact("SUPPLIER");
+    expect(code(await recordPayment(A.owner, rec({ contactId: sup.id })))).toBe("WRONG_DIRECTION");
+    const cus = await A.contact("CUSTOMER");
+    expect(code(await recordPayment(A.owner, rec({ contactId: cus.id, direction: "PAID" })))).toBe("WRONG_DIRECTION");
+    const d = ok(await saveSaleDraft(A.owner, { contactId, invoiceDate: "2026-12-01", lines: [{ itemId: A.item.id, quantity: "1" }], requestId: randomUUID(), note: "" }));
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "10", allocations: [{ documentId: d.sale!.id, amount: "10" }] })))).toBe("NOT_OPEN");
+    // A bill id can't be used on a receipt.
+    const { purchase } = await bill(A, 1);
+    expect(code(await recordPayment(A.owner, rec({ contactId, amount: "10", allocations: [{ documentId: purchase.id, amount: "10" }] })))).toBe("DOCUMENT_NOT_FOUND");
+  });
+
+  it("a BOTH contact can take a receipt and make a payment, each with its own balance side", async () => {
+    const both = await A.contact("BOTH");
+    const { sale } = await invoice(A, 1, both.id);
+    const { purchase } = await bill(A, 2, both.id);
+    await receive(A.owner, both.id, "30", [{ documentId: sale.id, amount: "30" }]);
+    const out = ok(await recordPayment(A.owner, rec({ contactId: both.id, direction: "PAID", amount: "50", allocations: [{ documentId: purchase.id, amount: "50" }] }))).payment!;
+    expect(out.number).toMatch(/^PMT\/2026-27\/\d{4}$/);
+    const bal = ok(await contactBalance(A.owner, { contactId: both.id }));
+    expect(bal.receivable).toMatchObject({ due: "70", openCount: 1 });
+    expect(bal.payable).toMatchObject({ due: "150", openCount: 1 });
+    expect(await getPurchase(A.owner, purchase.id)).toMatchObject({ ok: true, data: { paid: "50", due: "150" } });
+  });
+
+  it("a retry with the same requestId returns the saved payment and takes no second number", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const input = rec({ contactId: cu.id, amount: "10" });
+    const one = ok(await recordPayment(A.owner, input));
+    const seq = await sequence(A, "RECEIPT");
+    const two = ok(await recordPayment(A.owner, input));
+    expect(two).toMatchObject({ replayed: true, payment: { id: one.payment!.id, number: one.payment!.number } });
+    expect(one.replayed).toBe(false);
+    expect(await sequence(A, "RECEIPT")).toBe(seq);
+  });
+
+  it("a dry run writes nothing and shows the due before and after", async () => {
+    const { contactId, sale } = await invoice(A, 2);
+    const seq = await sequence(A, "RECEIPT");
+    const r = ok(await recordPayment(A.owner, rec({ contactId, amount: "150", allocations: [{ documentId: sale.id, amount: "150" }], dryRun: true })));
+    expect(r.payment).toBeNull();
+    expect(r.preview).toMatchObject({ allocated: "150", onAccount: "0", changes: [{ documentId: sale.id, dueBefore: "200", dueAfter: "50" }] });
+    expect(await sequence(A, "RECEIPT")).toBe(seq);
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "0" });
+  });
+
+  it("two people settling the last due at once: one wins, the other gets OVER_DUE, and numbers have no gaps", async () => {
+    const { contactId, sale } = await invoice(A, 1); // 100
+    const go = () => recordPayment(A.owner, rec({ contactId, amount: "100", allocations: [{ documentId: sale.id, amount: "100" }] }));
+    const rs = await Promise.all([go(), go()]);
+    expect(rs.map(code).sort()).toEqual(["OK", "OVER_DUE"]);
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "100", due: "0" });
+    const nums = (await prisma.payment.findMany({ where: { companyId: A.company.id, direction: "RECEIVED" }, select: { number: true } })).map((x) => Number(x.number.split("/")[2])).sort((a, b) => a - b);
+    expect(nums).toEqual(nums.map((_, i) => i + 1));
+  });
+});
+
+describe("taking an allocation off", () => {
+  it("restores the due, keeps the row, and puts the money back on account", async () => {
+    const { contactId, sale } = await invoice(A, 2);
+    const p = await receive(A.owner, contactId, "200", [{ documentId: sale.id, amount: "200" }]);
+    const alloc = p.allocations[0];
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: 99 }))).toBe("STALE");
+    const r = ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc.id, version: p.version })).payment!;
+    expect(r).toMatchObject({ allocated: "0", onAccount: "200", version: 2 });
+    expect(r.allocations).toHaveLength(1);
+    expect(r.allocations[0].removedAt).not.toBeNull();
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "0", due: "200" });
+    expect(await prisma.paymentAllocation.count({ where: { paymentId: p.id } })).toBe(1);
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: r.version }))).toBe("ALLOCATION_NOT_FOUND");
+    expect(await audits(A, p.id, "UNALLOCATE")).toBe(1);
+  });
+});
+
+describe("cancelling a payment", () => {
+  it("needs an owner or admin and a reason, frees the invoice, and keeps the number", async () => {
+    const { contactId, sale } = await invoice(A, 2);
+    const p = await receive(A.owner, contactId, "200", [{ documentId: sale.id, amount: "200" }]);
+    expect(code(await cancelPayment(A.staff, { id: p.id, version: p.version, reason: "qa wrong" }))).toBe("FORBIDDEN");
+    expect(code(await cancelPayment(A.admin, { id: p.id, version: p.version, reason: "" }))).toBe("REASON_REQUIRED");
+    expect(code(await cancelPayment(A.admin, { id: p.id, version: 9, reason: "qa wrong" }))).toBe("STALE");
+    const r = ok(await cancelPayment(A.admin, { id: p.id, version: p.version, reason: "qa wrong amount" })).payment!;
+    expect(r).toMatchObject({ status: "CANCELLED", number: p.number, allocated: "0", onAccount: "0", cancelReason: "qa wrong amount" });
+    expect(r.can).toMatchObject({ allocate: false, cancel: false });
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "0", due: "200" });
+    expect(code(await cancelPayment(A.owner, { id: p.id, version: r.version, reason: "qa again" }))).toBe("ALREADY_CANCELLED");
+    expect(code(await allocatePayment(A.owner, { id: p.id, version: r.version, allocations: [{ documentId: sale.id, amount: "10" }] }))).toBe("ALREADY_CANCELLED");
+    expect(await audits(A, p.id, "CANCEL")).toBe(1);
+    // A cancelled payment leaves the balance.
+    expect(ok(await contactBalance(A.owner, { contactId })).receivable).toMatchObject({ due: "200", onAccount: "0" });
+  });
+
+  it("a dry run changes nothing", async () => {
+    const { contactId } = await invoice(A, 1);
+    const p = await receive(A.owner, contactId, "20");
+    ok(await cancelPayment(A.owner, { id: p.id, version: p.version, reason: "qa try", dryRun: true }));
+    expect(ok(await getPayment(A.owner, { id: p.id }))).toMatchObject({ status: "ACTIVE", version: 1 });
+  });
+});
+
+describe("invoices and bills with payments", () => {
+  it("cancelling an invoice with payments is refused until the payment is taken off", async () => {
+    const { contactId, sale } = await invoice(A, 1);
+    const p = await receive(A.owner, contactId, "40", [{ documentId: sale.id, amount: "40" }]);
+    const r = await cancelInvoice(A.owner, { id: sale.id, version: sale.version, reason: "qa wrong" });
+    expect(code(r)).toBe("HAS_PAYMENTS");
+    expect(!r.ok && r.error.message).toContain(p.number);
+    ok(await cancelPayment(A.owner, { id: p.id, version: p.version, reason: "qa wrong" }));
+    expect(code(await cancelInvoice(A.owner, { id: sale.id, version: sale.version, reason: "qa wrong" }))).toBe("OK");
+  });
+
+  it("cancelling a bill with payments is refused", async () => {
+    const { supplierId, purchase } = await bill(A, 1);
+    const p = ok(await recordPayment(A.owner, rec({ contactId: supplierId, direction: "PAID", amount: "40", allocations: [{ documentId: purchase.id, amount: "40" }] }))).payment!;
+    expect(code(await cancelPurchase(A.owner, { id: purchase.id, version: purchase.version, reason: "qa wrong" }))).toBe("HAS_PAYMENTS");
+    ok(await cancelPayment(A.owner, { id: p.id, version: p.version, reason: "qa wrong" }));
+    expect(code(await cancelPurchase(A.owner, { id: purchase.id, version: purchase.version, reason: "qa wrong" }))).toBe("OK");
+  });
+
+  it("amending an invoice below what is paid is refused; at or above is fine; changing the customer is refused", async () => {
+    const { contactId, sale } = await invoice(A, 10); // 1000
+    await receive(A.owner, contactId, "600", [{ documentId: sale.id, amount: "600" }]);
+    const amend = (qty: string, over: object = {}, v = sale.version) =>
+      amendInvoice(A.owner, { id: sale.id, version: v, reason: "qa fix", contactId, note: "", lines: [{ itemId: A.item.id, quantity: qty }], ...over } as never);
+    expect(code(await amend("5"))).toBe("AMEND_BELOW_PAID");
+    const other = await A.contact("CUSTOMER");
+    expect(code(await amend("10", { contactId: other.id }))).toBe("HAS_PAYMENTS");
+    expect(code(await amend("6"))).toBe("OK");
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "600", due: "0" });
+  });
+
+  it("a contact with payments can't be deleted", async () => {
+    const cu = await A.contact("CUSTOMER");
+    await receive(A.owner, cu.id, "10");
+    const r = (await deleteContact(A.company.id, cu.id, A.owner.userId!)) as { errors?: string[] };
+    expect(r.errors?.[0]).toContain("payments");
+    expect(await prisma.contact.count({ where: { id: cu.id } })).toBe(1);
+  });
+});
+
+describe("lists and balances", () => {
+  it("open documents are oldest first with paid and due, and match the balance to the paisa", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const s1 = (await invoice(A, 3, cu.id)).sale; // 300
+    const s2 = (await invoice(A, 2, cu.id)).sale; // 200
+    await receive(A.owner, cu.id, "120.50", [{ documentId: s1.id, amount: "100.25" }]);
+    const open = ok(await listOpenDocuments(A.owner, { direction: "RECEIVED", contactId: cu.id }));
+    expect(open.documents.map((d) => [d.documentId, d.paid, d.due])).toEqual([[s1.id, "100.25", "199.75"], [s2.id, "0", "200"]]);
+    const bal = ok(await contactBalance(A.owner, { contactId: cu.id })).receivable;
+    expect(bal).toMatchObject({ due: "399.75", openCount: 2, onAccount: "20.25", net: "379.5" });
+  });
+
+  it("lists payments with filters and keeps company B out", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const p = await receive(A.owner, cu.id, "11", [], { reference: `ref-${tag}` });
+    const rows = ok(await listPayments(A.owner, { q: `ref-${tag}` })).rows;
+    expect(rows.map((r) => r.id)).toEqual([p.id]);
+    expect(ok(await listPayments(A.owner, { contactId: cu.id, direction: "PAID" })).rows).toEqual([]);
+    expect(ok(await listPayments(B.owner, { q: `ref-${tag}` })).rows).toEqual([]);
+    expect(code(await getPayment(B.owner, { id: p.id }))).toBe("PAYMENT_NOT_FOUND");
+    expect(code(await cancelPayment(B.owner, { id: p.id, version: 1, reason: "qa steal" }))).toBe("PAYMENT_NOT_FOUND");
+    expect(code(await recordPayment(B.owner, rec({ contactId: cu.id })))).toBe("CONTACT_NOT_FOUND");
+  });
+});
