@@ -332,7 +332,7 @@ export function TopBar({ user }: TopBarProps) {
             {home && (
               <BreadcrumbItem className="shrink-0">
                 <BreadcrumbLink
-                  href="/dashboard"
+                  render={<Link href="/dashboard" />}
                   aria-label="Dashboard"
                   className="relative flex size-8 items-center justify-center rounded-md outline-none after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring"
                 >
@@ -347,7 +347,7 @@ export function TopBar({ user }: TopBarProps) {
                 {i === crumbs.length - 1 ? (
                   <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
                 ) : crumb.href ? (
-                  <BreadcrumbLink href={crumb.href} className="truncate">
+                  <BreadcrumbLink render={<Link href={crumb.href} />} className="truncate">
                     {crumb.label}
                   </BreadcrumbLink>
                 ) : (
