@@ -56,7 +56,7 @@ export function DocumentPayments({ direction, documentId, contactId, paid, due, 
             ))}
           </ul>
         )}
-        {canPay && (
+        {canPay && Number(due) > 0 && (
           <Button variant="outline" className="w-full" nativeButton={false} render={<Link href={`/payments/new?direction=${d.path}&contact=${contactId}&document=${documentId}`} />}>
             {d.record}
           </Button>

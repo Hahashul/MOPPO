@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
@@ -239,4 +240,36 @@ test("11 the list and the contact balance fit a 375 wide phone", async ({ page }
   await page.goto(sale.url);
   await expect(see(page, "Payments")).toBeVisible();
   await noSideways(page, "invoice with payments");
+});
+
+// Screenshots for the handoff (dark and light, 360 and desktop). Saved outside the repo.
+const SHOTS = process.env.T10_SHOTS;
+test("12 payments screens fit in dark and light", async ({ page }) => {
+  test.skip(!SHOTS, "set T10_SHOTS to a folder to save screenshots");
+  await signIn(page, "OWNER");
+  const sale = await invoice(page, "QA Pay Cust 9", "3"); // 354.00, with the 1,180.00 invoice from test 11 still open
+  await record(page, { contact: "QA Pay Cust 9", amount: "500.00", settle: { [sale.number]: "354.00" } });
+  const payment = page.url();
+  const contactLink = await page.getByRole("link", { name: "QA Pay Cust 9" }).first().getAttribute("href");
+  const paths = {
+    list: "/payments",
+    "list-paid": "/payments?direction=PAID",
+    new: `/payments/new?direction=received&contact=${contactLink!.split("/").pop()}`,
+    view: payment,
+    contact: contactLink!,
+    invoice: sale.url,
+  };
+  for (const scheme of ["dark", "light"] as const) {
+    mkdirSync(`${SHOTS}/${scheme}`, { recursive: true });
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [w, h] of [[360, 740], [1280, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const [name, path] of Object.entries(paths)) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await noSideways(page, `${name} ${scheme} ${w}`);
+        await page.screenshot({ path: `${SHOTS}/${scheme}/payments-${name}-${w}.png`, fullPage: true });
+      }
+    }
+  }
 });

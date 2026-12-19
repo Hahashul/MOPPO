@@ -5,15 +5,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/
 import { formatMoney } from "@/frontend/features/items/format";
 import { DIRECTION } from "./labels";
 
-function Side({ title, side, noun }: { title: string; side: BalanceSide; noun: string }) {
+function Side({ title, side, noun }: { title: string | null; side: BalanceSide; noun: string }) {
+  const due = Number(side.due) > 0;
+  const spare = Number(side.onAccount) > 0;
   const net = Number(side.net);
   return (
     <div className="space-y-2">
-      <p className="text-label text-muted-foreground">{title}</p>
+      {title && <p className="text-label text-muted-foreground">{title}</p>}
       <dl className="space-y-2 text-sm tabular-nums">
-        <Row label={`Open ${noun}`} value={`${side.openCount} · ${formatMoney(side.due)}`} />
-        <Row label="On account" value={formatMoney(side.onAccount)} />
-        <Row label={net < 0 ? "On account (net)" : "Net due"} value={formatMoney(net < 0 ? side.net.replace("-", "") : side.net)} strong />
+        <Row label={`Open ${noun}`} value={due ? `${side.openCount} · ${formatMoney(side.due)}` : "None"} />
+        {spare && <Row label="On account" value={formatMoney(side.onAccount)} />}
+        {due && spare && <Row label={net < 0 ? "Left on account" : "Net due"} value={formatMoney(net < 0 ? side.net.replace("-", "") : side.net)} strong />}
       </dl>
     </div>
   );
@@ -43,8 +45,8 @@ export function ContactBalance({ balance, contactId, className }: { balance: Bal
         <CardTitle>Balance</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {customer && <Side title={balance.type === "BOTH" ? "Customer" : "Owes you"} side={balance.receivable} noun="invoices" />}
-        {supplier && <Side title={balance.type === "BOTH" ? "Supplier" : "You owe"} side={balance.payable} noun="bills" />}
+        {customer && <Side title={balance.type === "BOTH" ? "Customer" : null} side={balance.receivable} noun="invoices" />}
+        {supplier && <Side title={balance.type === "BOTH" ? "Supplier" : null} side={balance.payable} noun="bills" />}
         <div className="flex flex-col gap-2">
           {customer && link("RECEIVED")}
           {supplier && link("PAID")}
