@@ -104,6 +104,7 @@ export const refuse = {
   payment: (e: { code: string; message: string; field?: string; details?: Record<string, string> }): SaleError => ({
     code: "PAYMENT_REFUSED", message: e.message, field: `payment.${!e.field || e.field.startsWith("allocations") ? "amount" : e.field}`, details: { paymentCode: e.code, ...e.details },
   }),
+  forbidden: (message: string, field?: string): SaleError => ({ code: "FORBIDDEN", message, field }),
   keyReused: (): SaleError => ({ code: "KEY_REUSED", message: "This request id was already used for a different invoice. Start a new invoice.", field: "requestId" }),
   dateNotAllowed: (): SaleError => ({
     code: "DATE_NOT_ALLOWED", message: "Invoices are dated today or earlier in the current financial year (April to March). An owner or admin can use other dates.", field: "invoiceDate",
@@ -165,12 +166,16 @@ const price = z
     else if (new Decimal(v).gt(MAX_PRICE)) c.addIssue({ code: "custom", message: "Price is too large." });
   });
 
+/** The GST rates an invoice line may carry (percent). */
+export const GST_SLABS = ["0", "0.25", "3", "5", "12", "18", "28"] as const;
+const SLAB_MESSAGE = "GST must be one of 0, 0.25, 3, 5, 12, 18 or 28.";
+
 const percent = z
-  .string({ message: "GST is 0 to 100." })
+  .string({ message: SLAB_MESSAGE })
   .trim()
   .superRefine((v, c) => {
-    if (!PLAIN_DECIMAL.test(v) || v.startsWith("-") || decimals(v) > 2 || new Decimal(v).gt(100)) {
-      c.addIssue({ code: "custom", message: "GST is 0 to 100." });
+    if (!PLAIN_DECIMAL.test(v) || v.startsWith("-") || decimals(v) > 2 || !GST_SLABS.some((s) => new Decimal(s).eq(v))) {
+      c.addIssue({ code: "custom", message: SLAB_MESSAGE });
     }
   });
 

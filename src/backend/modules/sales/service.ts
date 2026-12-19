@@ -479,6 +479,8 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
   return run(ctx, "sale.save", async (ctx, client, role) => {
     const co = ctx.companyId;
     if (!dateAllowed(role, v.invoiceDate)) throw new SaleRefusal(refuse.dateNotAllowed());
+    const zero = v.lines.findIndex((l) => l.unitPrice !== undefined && new Decimal(l.unitPrice).isZero());
+    if (zero >= 0 && !isManager(role)) throw new SaleRefusal(refuse.forbidden("Only an owner or admin can invoice a line at a price of 0.", `lines.${zero}.unitPrice`));
     const check = async (tx: StockTx, lock: boolean) => {
       const contact = v.contactId ? await loadContact(tx, co, v.contactId, lock) : null; // null: a preview only
       if (contact && !contact.isActive) throw new SaleRefusal(refuse.contactArchived());
@@ -671,7 +673,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
 type AmendIn = ReturnType<typeof amendInput.parse>;
 
 /** Everything an edit needs, worked out once: the new invoice, the stock it holds now and the net change. */
-async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, lock: boolean) {
+async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, lock: boolean, role: Role) {
   const contact = await loadContact(tx, co, v.contactId, lock);
   const same = contact.id === cur.contactId;
   if (!same && !contact.isActive) throw new SaleRefusal(refuse.contactArchived());
@@ -683,6 +685,19 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   const prep = await prepare(tx, co, lines, contact, v.buyerStateCode, { gstRegistration: cur.companyGstRegistration, stateCode: cur.companyStateCode }, keep);
   if (!prep.known) throw new SaleRefusal(refuse.buyerState());
   const buyer = prep.buyer as Buyer;
+
+  // Staff may change quantities, lines and the note; the customer, a price or a GST rate that
+  // isn't what the invoice or the item list already has is for an owner or admin.
+  if (!isManager(role)) {
+    if (!same) throw new SaleRefusal(refuse.forbidden("Only an owner or admin can change the customer on an issued invoice.", "contactId"));
+    prep.lines.forEach((l, i) => {
+      const it = prep.items.get(l.itemId) as ItemRow;
+      const price = l.unitPrice ?? it.salePrice;
+      const rate = l.taxRate ?? it.taxRate;
+      const known = cur.lines.some((o) => o.itemId === l.itemId && o.unitPrice.eq(price) && o.taxRate.eq(rate)) || (it.salePrice.eq(price) && it.taxRate.eq(rate));
+      if (!known) throw new SaleRefusal(refuse.forbidden("Only an owner or admin can change a line's price or GST rate on an issued invoice.", `lines.${i}.unitPrice`));
+    });
+  }
 
   // Paid money stays with this customer and can't exceed the new total.
   const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
@@ -723,10 +738,10 @@ export function previewAmend(ctx: Ctx, input: unknown): Promise<SaleResult<Amend
   const p = amendInput.safeParse(input);
   if (!p.success) return Promise.resolve({ ok: false, error: invalidFrom(p.error.issues) });
   if (p.data.lines.length > MAX_LINES) return Promise.resolve({ ok: false, error: refuse.tooManyLines() });
-  return run(ctx, "sale.amend", async (ctx, client) => {
+  return run(ctx, "sale.amend", async (ctx, client, role) => {
     const cur = await lockSale(client, ctx.companyId, p.data.id, false);
     checkAmendable(cur, p.data.version);
-    const a = await prepareAmend(client, ctx.companyId, p.data, cur, false);
+    const a = await prepareAmend(client, ctx.companyId, p.data, cur, false, role);
     const stock = a.stock.filter((l) => !new Decimal(l.needed).isZero());
     return {
       ok: !a.noChange && shortOf(stock).length === 0,
@@ -762,7 +777,7 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       const cur = await lockSale(tx, co, v.id, lock);
       checkAmendable(cur, v.version);
       if (!v.dryRun && v.reason.length < 3) throw new SaleRefusal(refuse.amendReason());
-      const a = await prepareAmend(tx, co, v, cur, lock);
+      const a = await prepareAmend(tx, co, v, cur, lock, role);
       if (a.noChange) throw new SaleRefusal(refuse.noChange());
       const stock = a.stock.filter((l) => !new Decimal(l.needed).isZero());
       if (shortOf(stock).length) throw insufficient(shortOf(stock), true);

@@ -4,7 +4,7 @@ import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { receivePurchase, savePurchaseDraft, cancelPurchase, getPurchase } from "@/backend/modules/purchases/service";
-import { amendInvoice, cancelInvoice, getSale, getWalkInCustomer, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
+import { amendInvoice, cancelInvoice, previewAmend, getSale, getWalkInCustomer, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
 import { checkBalances } from "@/backend/modules/stock/service";
 import { todayIst, type PaymentView, type RecordInput } from "./schema";
 import { allocatePayment, cancelPayment, contactBalance, getPayment, listOpenDocuments, listPayments, recordPayment, removeAllocation } from "./service";
@@ -465,5 +465,47 @@ describe("limits from the security review", () => {
     expect(code(await saveSaleDraft(A.owner, { ...input, lines: [{ itemId: A.item.id, quantity: "2" }] }))).toBe("KEY_REUSED");
     expect(code(await saveSaleDraft(A.owner, { ...input, note: "other" }))).toBe("KEY_REUSED");
     expect(ok(await saveSaleDraft(A.owner, input))).toMatchObject({ replayed: true, sale: { id: one.sale!.id } });
+  });
+});
+
+describe("who may change prices and GST on invoices", () => {
+  const draftOf = (ctx: Ctx, contactId: string, line: object) =>
+    saveSaleDraft(ctx, { contactId, invoiceDate: "2026-12-01", lines: [{ itemId: A.item.id, quantity: "2", ...line }], requestId: randomUUID(), note: "" });
+
+  it("only the GST slabs are accepted on a line", async () => {
+    const cu = await A.contact("CUSTOMER");
+    for (const rate of ["0", "0.25", "3", "5", "12", "18", "28", "5.00"]) expect(code(await draftOf(A.owner, cu.id, { taxRate: rate })), rate).toBe("OK");
+    for (const rate of ["13", "7.5", "100", "-5", "abc", "29"]) expect(code(await draftOf(A.owner, cu.id, { taxRate: rate })), rate).toBe("INVALID_INPUT");
+  });
+
+  it("a price of 0 needs an owner or admin; staff get a plain sentence", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const r = await draftOf(A.staff, cu.id, { unitPrice: "0" });
+    expect(code(r)).toBe("FORBIDDEN");
+    expect(!r.ok && r.error.message).toBe("Only an owner or admin can invoice a line at a price of 0.");
+    expect(code(await draftOf(A.admin, cu.id, { unitPrice: "0" }))).toBe("OK");
+    expect(code(await draftOf(A.owner, cu.id, { unitPrice: "0" }))).toBe("OK");
+    expect(code(await draftOf(A.staff, cu.id, { unitPrice: "100" }))).toBe("OK");
+  });
+
+  it("on an issued invoice staff change quantity and note; price, GST rate and customer are for owner or admin", async () => {
+    const { contactId, sale } = await invoice(A, 2); // price 100, GST 0
+    const other = await A.contact("CUSTOMER");
+    const amend = (ctx: Ctx, over: object = {}, line: object = {}, version = sale.version) =>
+      amendInvoice(ctx, { id: sale.id, version, reason: "qa fix", contactId, note: "", lines: [{ itemId: A.item.id, quantity: "3", ...line }], ...over } as never);
+    expect(code(await amend(A.staff, {}, { unitPrice: "150" }))).toBe("FORBIDDEN");
+    expect(code(await amend(A.staff, {}, { taxRate: "18" }))).toBe("FORBIDDEN");
+    expect(code(await amend(A.staff, { contactId: other.id }))).toBe("FORBIDDEN");
+    expect(code(await amend(A.staff, { dryRun: true }, { unitPrice: "150" }))).toBe("FORBIDDEN");
+    const pre = await previewAmend(A.staff, { id: sale.id, version: sale.version, reason: "qa", contactId: other.id, note: "", lines: [{ itemId: A.item.id, quantity: "3" }] });
+    expect(code(pre)).toBe("FORBIDDEN");
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ version: sale.version, totals: { total: "200" } });
+    // the same price and rate the invoice already has, a new quantity, a note: fine for staff
+    expect(code(await amend(A.staff, { note: "qa note" }, { unitPrice: "100", taxRate: "0" }))).toBe("OK");
+    const now = await saleOf(A.owner, sale.id);
+    expect(now.totals.total).toBe("300");
+    // owner and admin may change price, rate and customer
+    expect(code(await amend(A.owner, {}, { quantity: "3", unitPrice: "150" }, now.version))).toBe("OK");
+    expect(code(await amend(A.admin, { contactId: other.id }, { quantity: "3", unitPrice: "150" }, now.version + 1))).toBe("OK");
   });
 });
