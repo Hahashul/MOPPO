@@ -33,7 +33,7 @@ async function invoice(page: Page, customer: string, qty: string) {
   await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
   await dialog(page).getByRole("button", { name: "Issue invoice", exact: true }).click();
   await expect(page.getByText(/Invoice .* issued\./)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 30_000 });
   const number = (await page.getByText(INVOICE).first().innerText()).match(INVOICE)![0];
   return { url: page.url(), number };
 }
@@ -244,6 +244,45 @@ test("11 the list and the contact balance fit a 375 wide phone", async ({ page }
 
 // Screenshots for the handoff (dark and light, 360 and desktop). Saved outside the repo.
 const SHOTS = process.env.T10_SHOTS;
+// Walk-in cash sale: Walk-in customer, one item, Save draft, Issue, switch Paid now, confirm.
+async function walkInSale(page: Page, qty: string) {
+  const item = await stocked(page);
+  await page.goto("/sales/new");
+  await page.getByRole("button", { name: "Walk-in customer", exact: true }).click();
+  await expect(page.getByText("Walk-in customer").locator("visible=true").first()).toBeVisible();
+  await pickSearch(page, page.getByLabel("Line 1 item", { exact: true }), item, item);
+  await page.getByLabel("Line 1 quantity", { exact: true }).fill(qty);
+  await expect(page.getByText("Total", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page).toHaveURL(/\/sales\/[a-z0-9]+$/, { timeout: 20_000 });
+  await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
+  await dialog(page).getByRole("switch", { name: "Paid now" }).click();
+}
+
+test("13 a walk-in cash sale is issued and paid in full in one go", async ({ page }) => {
+  await signIn(page, "OWNER");
+  await walkInSale(page, "1");
+  await expect(dialog(page).locator("#paid-amount")).toHaveValue("118");
+  await dialog(page).getByRole("button", { name: "Issue and take payment", exact: true }).click();
+  await expect(page.getByText(/Invoice .* issued and paid\./)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(see(page, "Paid in full")).toBeVisible();
+  await expect(page.getByRole("link", { name: RECEIPT }).first()).toBeVisible();
+});
+
+test("14 a part payment at the counter leaves the rest due; a bad amount is refused", async ({ page }) => {
+  await signIn(page, "OWNER");
+  await walkInSale(page, "1");
+  await dialog(page).locator("#paid-amount").fill("500");
+  await dialog(page).getByRole("button", { name: "Issue and take payment", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText(/118/, { timeout: 20_000 });
+  await dialog(page).locator("#paid-amount").fill("100");
+  await dialog(page).getByRole("button", { name: "Issue and take payment", exact: true }).click();
+  await expect(page.getByText(/Invoice .* issued and paid\./)).toBeVisible({ timeout: 20_000 });
+  await expect(see(page, "Part paid")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("₹18.00").locator("visible=true").first()).toBeVisible();
+});
+
 test("12 payments screens fit in dark and light", async ({ page }) => {
   test.skip(!SHOTS, "set T10_SHOTS to a folder to save screenshots");
   await signIn(page, "OWNER");

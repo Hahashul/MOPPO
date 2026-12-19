@@ -6,7 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { GST_STATES } from "@/backend/lib/gstin";
-import { amendInvoiceAction, getSaleAction, previewAmendAction, saveSaleDraftAction } from "@/backend/modules/sales/actions";
+import { amendInvoiceAction, getSaleAction, previewAmendAction, saveSaleDraftAction, walkInCustomerAction } from "@/backend/modules/sales/actions";
 import type { AmendPreview, CustomerOption, SaleView, SalePreview } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
@@ -167,6 +167,20 @@ export function SaleForm({ sale, today, company }: Props) {
     edit({ customer: c, buyerStateCode: c?.stateCode ?? "" }, "contactId", "buyerStateCode");
   }
 
+  const [walkInBusy, setWalkInBusy] = useState(false);
+  async function pickWalkIn() {
+    setWalkInBusy(true);
+    try {
+      const res = await walkInCustomerAction();
+      if (res.ok) pickCustomer(res.data);
+      else setErrors((e) => ({ ...e, contactId: failMessage(res.error) }));
+    } catch {
+      setErrors((e) => ({ ...e, contactId: NOT_SAVED }));
+    } finally {
+      setWalkInBusy(false);
+    }
+  }
+
   function save() {
     if (sending.current || blocked) return;
     sending.current = true;
@@ -276,6 +290,11 @@ export function SaleForm({ sale, today, company }: Props) {
                 autoFocus={!sale}
                 className={`${CONTROL} w-full`}
               />
+              {!amending && (
+                <Button type="button" variant="outline" className="mt-2 h-11 w-full sm:h-9 sm:w-auto" onClick={pickWalkIn} disabled={walkInBusy}>
+                  {walkInBusy ? "Finding…" : "Walk-in customer"}
+                </Button>
+              )}
             </FormField>
             <FormField label="Invoice date" required id="invoiceDate" error={shown.invoiceDate} hint={amending ? "The date can't change." : undefined}>
               <Input

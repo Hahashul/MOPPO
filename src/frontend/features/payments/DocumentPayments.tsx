@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { DocumentPayment } from "@/backend/modules/payments/schema";
+import { Badge } from "@/frontend/components/ui/badge";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -24,7 +25,10 @@ export function DocumentPayments({ direction, documentId, contactId, paid, due, 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Payments</CardTitle>
+        <CardTitle className="flex items-center justify-between gap-2">
+          Payments
+          {Number(paid) > 0 && <Badge>{Number(due) > 0 ? "Part paid" : "Paid in full"}</Badge>}
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <dl className="space-y-2 tabular-nums">

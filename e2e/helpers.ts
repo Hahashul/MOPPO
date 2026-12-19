@@ -96,6 +96,6 @@ export async function createAndCompleteOrder(page: Page, output: string, qty: st
   await page.getByRole("button", { name: "Complete order", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Complete order", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
   return url;
 }

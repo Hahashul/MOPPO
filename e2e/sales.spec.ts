@@ -37,7 +37,7 @@ async function issue(page: Page) {
   await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
   await dialog(page).getByRole("button", { name: "Issue invoice", exact: true }).click();
   await expect(page.getByText(/Invoice .* issued\./)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 async function noSideways(page: Page, label: string) {

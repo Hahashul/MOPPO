@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { discardSaleDraftAction, getSaleAction, issueInvoiceAction } from "@/backend/modules/sales/actions";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
+import { Input } from "@/frontend/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
+import { Switch } from "@/frontend/components/ui/switch";
+import { MODE_LABELS, type ModeKey } from "@/frontend/features/payments/labels";
+import { formatMoney } from "@/frontend/features/items/format";
 import { failMessage, NOT_SAVED } from "./lookups";
 
 type DiscardProps = {
@@ -60,30 +65,38 @@ export function DiscardDialog({ id, version, open, onOpenChange, onDiscarded }: 
   );
 }
 
-type IssueProps = { id: string; version: number; open: boolean; onOpenChange: (open: boolean) => void };
+type IssueProps = { id: string; version: number; total: string; open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Asks once, then issues: the invoice gets its number and the stock goes out. */
-export function IssueDialog({ id, version, open, onOpenChange }: IssueProps) {
+export function IssueDialog({ id, version, total, open, onOpenChange }: IssueProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
+  const [paidNow, setPaidNow] = useState(false);
+  const [amount, setAmount] = useState(total);
+  const [mode, setMode] = useState<ModeKey>("CASH");
+  const [reference, setReference] = useState("");
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   function issue() {
     if (sending.current) return;
     sending.current = true;
     setError(null);
+    setFieldError(null);
     startTransition(async () => {
       try {
-        const res = await issueInvoiceAction({ id, version });
+        const payment = paidNow ? { amount: amount.trim(), mode, reference: reference.trim() || undefined } : undefined;
+        const res = await issueInvoiceAction({ id, version, payment });
         if (!res.ok) {
-          setError(failMessage(res.error));
+          if (res.error.field?.startsWith("payment.")) setFieldError({ field: res.error.field, message: failMessage(res.error) });
+          else setError(failMessage(res.error));
           // A shortage or a stale version: the page then shows the current state.
           if (res.error.code === "INSUFFICIENT_STOCK" || res.error.code === "STALE") router.refresh();
           return;
         }
         onOpenChange(false);
-        toast.success(`Invoice ${res.data.sale.number} issued.`);
+        toast.success(paidNow ? `Invoice ${res.data.sale.number} issued and paid.` : `Invoice ${res.data.sale.number} issued.`);
         router.refresh();
       } catch {
         setError(NOT_SAVED);
@@ -98,16 +111,63 @@ export function IssueDialog({ id, version, open, onOpenChange }: IssueProps) {
       open={open}
       onOpenChange={(o) => {
         setError(null);
+        setFieldError(null);
         onOpenChange(o);
       }}
       title="Issue this invoice?"
       description="It gets its number and the stock goes out. After this, changes need a reason."
       cancelLabel="Not yet"
-      confirmLabel="Issue invoice"
+      confirmLabel={paidNow ? "Issue and take payment" : "Issue invoice"}
       pendingLabel="Issuing…"
       pending={pending}
       error={error}
       onConfirm={issue}
-    />
+    >
+      <div className="space-y-3">
+        <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+          Paid now
+          <Switch
+            checked={paidNow}
+            onCheckedChange={(v) => {
+              setPaidNow(v);
+              setFieldError(null);
+              if (v) setAmount(total);
+            }}
+            aria-label="Paid now"
+          />
+        </label>
+        {paidNow && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label htmlFor="paid-amount" className="text-sm font-medium">
+                Amount received <span className="font-normal text-muted-foreground">(invoice total {formatMoney(total)})</span>
+              </label>
+              <Input id="paid-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={fieldError?.field === "payment.amount" || undefined} className="h-11 sm:h-9" />
+              {fieldError?.field === "payment.amount" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="paid-mode" className="text-sm font-medium">How was it paid</label>
+              <Select value={mode} onValueChange={(v) => setMode(v as ModeKey)}>
+                <SelectTrigger id="paid-mode" className="h-11 w-full sm:h-9" size="default">
+                  <SelectValue>{(v: ModeKey) => MODE_LABELS[v]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(MODE_LABELS) as ModeKey[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {MODE_LABELS[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {fieldError?.field === "payment.mode" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="paid-reference" className="text-sm font-medium">Reference <span className="font-normal text-muted-foreground">(optional)</span></label>
+              <Input id="paid-reference" value={reference} onChange={(e) => setReference(e.target.value)} className="h-11 sm:h-9" />
+            </div>
+          </div>
+        )}
+      </div>
+    </ConfirmDialog>
   );
 }
