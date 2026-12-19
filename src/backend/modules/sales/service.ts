@@ -478,6 +478,7 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
 
   return run(ctx, "sale.save", async (ctx, client, role) => {
     const co = ctx.companyId;
+    if (!dateAllowed(role, v.invoiceDate)) throw new SaleRefusal(refuse.dateNotAllowed());
     const check = async (tx: StockTx, lock: boolean) => {
       const contact = v.contactId ? await loadContact(tx, co, v.contactId, lock) : null; // null: a preview only
       if (contact && !contact.isActive) throw new SaleRefusal(refuse.contactArchived());
@@ -502,7 +503,12 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
         if (current.version !== v.version) throw new SaleRefusal(refuse.stale());
       } else {
         const done = await tx.sale.findFirst({ where: { requestKey: keys.newSale(v.requestId as string) }, select: { id: true } });
-        if (done) return { id: done.id, changed: false, replayed: true };
+        if (done) {
+          const first = await tx.auditLog.findFirst({ where: { entity: "Sale", entityId: done.id, action: "CREATE" }, select: { newValue: true } });
+          const was = (first?.newValue as { request?: string } | null)?.request;
+          if (was !== undefined && was !== requestOf(v)) throw new SaleRefusal(refuse.keyReused());
+          return { id: done.id, changed: false, replayed: true };
+        }
       }
 
       const c = await check(tx, true);
@@ -533,7 +539,7 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
         },
       });
       await writeLines(tx, co, created.id, rows);
-      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Sale", entityId: created.id, action: "CREATE", newValue: after });
+      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Sale", entityId: created.id, action: "CREATE", newValue: { ...after, request: requestOf(v) } });
       return { id: created.id, changed: true, replayed: false };
     });
     return { sale: await viewOf(client, role, saved.id), preview: null, changed: saved.changed, replayed: saved.replayed };
@@ -596,6 +602,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       if (cur.status === "ISSUED") return { replayed: true, lines: [] as StockCheckLine[] };
       if (cur.status === "CANCELLED") throw new SaleRefusal(refuse.notDraft());
       if (cur.version !== p.data.version) throw new SaleRefusal(refuse.stale());
+      if (!dateAllowed(role, day(cur.invoiceDate))) throw new SaleRefusal(refuse.dateNotAllowed());
 
       const prep = await prepareIssue(tx, co, cur, lock);
       const stock = await stockCheck(tx, needsOf(prep.lines, prep.items));
@@ -952,6 +959,14 @@ export function searchCustomers(ctx: Ctx, input: unknown): Promise<SaleResult<Cu
     });
   });
 }
+
+/** Staff date an invoice today or earlier within the current financial year; an owner or admin may use any date. */
+const dateAllowed = (role: Role, date: string) =>
+  date === "" || isManager(role) || (date <= todayIst() && financialYear(dayDate(date)) === financialYear(dayDate(todayIst())));
+
+/** What a new draft asked for, in a fixed form, kept in its audit row so a retry with other values is caught. */
+const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
+  JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]) });
 
 const WALK_IN_CODE = "WALK-IN";
 

@@ -81,17 +81,17 @@ async function loadContact(tx: StockTx, companyId: string, contactId: string, sh
 
 const fitsDirection = (c: ContactRow, d: Direction) => c.type === "BOTH" || c.type === (d === "RECEIVED" ? "CUSTOMER" : "SUPPLIER");
 
-type DocRow = { id: string; number: string | null; status: string; contactId: string; total: Decimal };
+type DocRow = { id: string; number: string | null; status: string; contactId: string; total: Decimal; date: Date };
 
 /** The invoices (receipt) or bills (payment) by id, locked in id order on a real write. */
 async function loadDocuments(tx: StockTx, companyId: string, d: Direction, ids: string[], lock: boolean): Promise<Map<string, DocRow>> {
   const rows =
     d === "RECEIVED"
       ? await tx.$queryRaw<DocRow[]>`
-          SELECT id, number, status::text AS status, "contactId", total FROM "Sale"
+          SELECT id, number, status::text AS status, "contactId", total, "invoiceDate" AS date FROM "Sale"
           WHERE "companyId" = ${companyId} AND id = ANY(${ids}) ORDER BY id ${lockClause(lock)}`
       : await tx.$queryRaw<DocRow[]>`
-          SELECT id, number, status::text AS status, "supplierId" AS "contactId", total FROM "Purchase"
+          SELECT id, number, status::text AS status, "supplierId" AS "contactId", total, "billDate" AS date FROM "Purchase"
           WHERE "companyId" = ${companyId} AND id = ANY(${ids}) ORDER BY id ${lockClause(lock)}`;
   return new Map(rows.map((r) => [r.id, r]));
 }
@@ -122,7 +122,7 @@ type Slice = { documentId: string; number: string | null; amount: Decimal; dueBe
  */
 async function checkSlices(
   tx: StockTx, co: string, d: Direction, contactId: string, paymentAmount: Decimal, held: { documentId: string; amount: Decimal }[],
-  adds: AllocationInput[], docs: Map<string, DocRow>
+  adds: AllocationInput[], docs: Map<string, DocRow>, paidDate: string
 ): Promise<Slice[]> {
   const paid = await paidOn(tx, co, kindOf(d), [...docs.keys()]);
   const seen = new Set(held.map((h) => h.documentId));
@@ -136,6 +136,7 @@ async function checkSlices(
     if (!doc) throw new PaymentRefusal(refuse.documentNotFound(i, d));
     if (doc.contactId !== contactId) throw new PaymentRefusal(refuse.wrongContact(i, d));
     if (!isOpen(d, doc.status)) throw new PaymentRefusal(refuse.notOpen(i, doc.number, d));
+    if (paidDate < day(doc.date)) throw new PaymentRefusal(refuse.beforeDocument(i, doc.number, day(doc.date), d));
     const due = doc.total.minus(paid.get(doc.id) ?? ZERO);
     if (amount.gt(due)) throw new PaymentRefusal(refuse.overDue(i, doc.number as string, due));
     slices.push({ documentId: doc.id, number: doc.number, amount, dueBefore: due });
@@ -227,7 +228,7 @@ async function checkReceipt(tx: StockTx, co: string, v: PaymentIn, amount: Decim
   const contact = await loadContact(tx, co, v.contactId, lock);
   if (!fitsDirection(contact, v.direction)) throw new PaymentRefusal(refuse.direction(v.direction));
   const docs = await loadDocuments(tx, co, v.direction, unique(v.allocations.map((a) => a.documentId)), lock);
-  const slices = await checkSlices(tx, co, v.direction, contact.id, amount, [], v.allocations, docs);
+  const slices = await checkSlices(tx, co, v.direction, contact.id, amount, [], v.allocations, docs, v.paidOn);
   return { contact, slices };
 }
 
@@ -238,8 +239,18 @@ async function checkReceipt(tx: StockTx, co: string, v: PaymentIn, amount: Decim
  */
 export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v: PaymentIn, amount: Decimal) {
   const co = ctx.companyId;
+  // What was asked, in a fixed form: a retry must ask for the same, else the key is being reused.
+  const request = JSON.stringify({
+    direction: v.direction, contactId: v.contactId, amount: text(amount), mode: v.mode, reference: v.reference || null, paidOn: v.paidOn, note: v.note || null,
+    allocations: v.allocations.map((a) => [a.documentId, moneyOf(a.amount)?.toString() ?? a.amount]).sort(),
+  });
   const done = await tx.payment.findFirst({ where: { requestKey }, select: { id: true } });
-  if (done) return { id: done.id, replayed: true };
+  if (done) {
+    const first = await tx.auditLog.findFirst({ where: { entity: "Payment", entityId: done.id, action: "RECORD" }, select: { newValue: true } });
+    const was = (first?.newValue as { request?: string } | null)?.request;
+    if (was !== undefined && was !== request) throw new PaymentRefusal(refuse.keyReused());
+    return { id: done.id, replayed: true };
+  }
 
   const { contact, slices } = await checkReceipt(tx, co, v, amount, true);
   const series = SERIES[v.direction];
@@ -258,7 +269,7 @@ export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v:
     newValue: {
       number, direction: v.direction, contactId: contact.id, contactName: contact.name, amount: text(amount), mode: v.mode, reference: v.reference || null,
       paidOn: v.paidOn, note: v.note || null, allocations: slices.map((s) => ({ documentId: s.documentId, amount: text(s.amount) })),
-      source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+      source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null, request,
     },
   });
   return { id: created.id, replayed: false };
@@ -298,7 +309,7 @@ export async function allocatePayment(ctx: Ctx, input: unknown): Promise<Payment
       const cur = await lockPayment(tx, co, v.id, lock);
       assertEditable(cur, v.version);
       const held = activeOf(cur).map((a) => ({ documentId: docIdOf(a), amount: a.amount }));
-      const slices = await checkSlices(tx, co, cur.direction, cur.contactId, cur.amount, held, v.allocations, docs);
+      const slices = await checkSlices(tx, co, cur.direction, cur.contactId, cur.amount, held, v.allocations, docs, day(cur.paidOn));
       return { cur, slices, allocated: sum(held.map((h) => h.amount)).plus(sum(slices.map((s) => s.amount))) };
     };
 
@@ -330,6 +341,7 @@ export async function removeAllocation(ctx: Ctx, input: unknown): Promise<Paymen
     const work = async (tx: StockTx, lock: boolean) => {
       const cur = await lockPayment(tx, co, v.id, lock);
       assertEditable(cur, v.version);
+      if (!v.dryRun && v.reason.length < 3) throw new PaymentRefusal(refuse.reason("taking this payment off the document"));
       const a = activeOf(cur).find((x) => x.id === v.allocationId);
       if (!a) throw new PaymentRefusal(refuse.allocationNotFound());
       const doc = (await loadDocuments(tx, co, cur.direction, [docIdOf(a)], false)).get(docIdOf(a)) as DocRow;
@@ -350,6 +362,7 @@ export async function removeAllocation(ctx: Ctx, input: unknown): Promise<Paymen
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "Payment", entityId: cur.id, action: "UNALLOCATE",
         oldValue: { number: cur.number, allocationId: a.id, documentId: doc.id, documentNumber: doc.number, amount: text(a.amount) },
+        newValue: { reason: v.reason },
       });
     });
     return { payment: await viewOf(client, role, v.id), preview: null, replayed: false };

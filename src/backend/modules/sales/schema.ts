@@ -40,6 +40,8 @@ export const SALE_ERROR_CODES = [
   "HAS_PAYMENTS",
   "AMEND_BELOW_PAID",
   "PAYMENT_REFUSED",
+  "KEY_REUSED",
+  "DATE_NOT_ALLOWED",
   "WALK_IN_ARCHIVED",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
@@ -101,6 +103,10 @@ export const refuse = {
   // A refused payment taken with the invoice: the payment's own message, on the payment field.
   payment: (e: { code: string; message: string; field?: string; details?: Record<string, string> }): SaleError => ({
     code: "PAYMENT_REFUSED", message: e.message, field: `payment.${!e.field || e.field.startsWith("allocations") ? "amount" : e.field}`, details: { paymentCode: e.code, ...e.details },
+  }),
+  keyReused: (): SaleError => ({ code: "KEY_REUSED", message: "This request id was already used for a different invoice. Start a new invoice.", field: "requestId" }),
+  dateNotAllowed: (): SaleError => ({
+    code: "DATE_NOT_ALLOWED", message: "Invoices are dated today or earlier in the current financial year (April to March). An owner or admin can use other dates.", field: "invoiceDate",
   }),
   walkInArchived: (): SaleError => ({ code: "WALK_IN_ARCHIVED", message: "The walk-in customer is archived. Restore it in Contacts or choose another customer.", field: "contactId" }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),

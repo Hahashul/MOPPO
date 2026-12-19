@@ -36,6 +36,8 @@ export const PAYMENT_ERROR_CODES = [
   "REASON_REQUIRED",
   "ALREADY_CANCELLED",
   "TOO_MANY_LINES",
+  "KEY_REUSED",
+  "DATE_BEFORE_DOCUMENT",
 ] as const;
 
 export type PaymentError = {
@@ -97,7 +99,11 @@ export const refuse = {
   duplicate: (i: number): PaymentError => ({
     code: "DUPLICATE_LINE", message: "This document is already on the payment. Remove its allocation first to change the amount.", field: `allocations.${i}.documentId`,
   }),
-  reason: (): PaymentError => ({ code: "REASON_REQUIRED", message: "Say why you are cancelling this payment (3 to 200 characters).", field: "reason" }),
+  reason: (what = "cancelling this payment"): PaymentError => ({ code: "REASON_REQUIRED", message: `Say why you are ${what} (3 to 200 characters).`, field: "reason" }),
+  keyReused: (): PaymentError => ({ code: "KEY_REUSED", message: "This request id was already used for a different payment. Start a new payment.", field: "requestId" }),
+  beforeDocument: (i: number, number: string | null, date: string, d: Direction): PaymentError => ({
+    code: "DATE_BEFORE_DOCUMENT", message: `${number ?? `This ${DOC[d]}`} is dated ${date}. The payment can't be dated before it.`, field: i < 0 ? "paidOn" : `allocations.${i}.documentId`,
+  }),
   cancelled: (): PaymentError => ({ code: "ALREADY_CANCELLED", message: "This payment is cancelled." }),
   stale: (): PaymentError => ({ code: "STALE", message: "Someone else changed this payment. Reload and check the changes." }),
   tooMany: (): PaymentError => ({ code: "TOO_MANY_LINES", message: `A payment can settle up to ${MAX_ALLOCATIONS} documents.`, field: "allocations" }),
@@ -171,7 +177,13 @@ export type RecordInput = z.input<typeof recordInput>;
 export const allocateInput = z.object({ id: id("Choose a payment."), version, allocations: z.array(allocationInput).min(1, "Choose an invoice or bill to settle."), dryRun });
 export type AllocateInput = z.input<typeof allocateInput>;
 
-export const removeInput = z.object({ id: id("Choose a payment."), allocationId: id("Choose an allocation."), version, dryRun });
+export const removeInput = z.object({
+  id: id("Choose a payment."),
+  allocationId: id("Choose an allocation."),
+  version,
+  reason: z.string().trim().max(200, "Keep the reason to 200 characters.").default(""),
+  dryRun,
+});
 export type RemoveInput = z.input<typeof removeInput>;
 
 export const cancelInput = z.object({

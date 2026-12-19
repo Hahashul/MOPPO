@@ -6,7 +6,7 @@ import { deleteContact } from "@/backend/modules/contacts/service";
 import { receivePurchase, savePurchaseDraft, cancelPurchase, getPurchase } from "@/backend/modules/purchases/service";
 import { amendInvoice, cancelInvoice, getSale, getWalkInCustomer, issueInvoice, saveSaleDraft } from "@/backend/modules/sales/service";
 import { checkBalances } from "@/backend/modules/stock/service";
-import type { PaymentView, RecordInput } from "./schema";
+import { todayIst, type PaymentView, type RecordInput } from "./schema";
 import { allocatePayment, cancelPayment, contactBalance, getPayment, listOpenDocuments, listPayments, recordPayment, removeAllocation } from "./service";
 
 // Runs against the Neon test branch only (test/db-setup.ts). Payments and documents
@@ -206,14 +206,14 @@ describe("taking an allocation off", () => {
     const { contactId, sale } = await invoice(A, 2);
     const p = await receive(A.owner, contactId, "200", [{ documentId: sale.id, amount: "200" }]);
     const alloc = p.allocations[0];
-    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: 99 }))).toBe("STALE");
-    const r = ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc.id, version: p.version })).payment!;
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: 99, reason: "qa wrong" }))).toBe("STALE");
+    const r = ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc.id, version: p.version, reason: "qa wrong invoice" })).payment!;
     expect(r).toMatchObject({ allocated: "0", onAccount: "200", version: 2 });
     expect(r.allocations).toHaveLength(1);
     expect(r.allocations[0].removedAt).not.toBeNull();
     expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "0", due: "200" });
     expect(await prisma.paymentAllocation.count({ where: { paymentId: p.id } })).toBe(1);
-    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: r.version }))).toBe("ALLOCATION_NOT_FOUND");
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: r.version, reason: "qa again" }))).toBe("ALLOCATION_NOT_FOUND");
     expect(await audits(A, p.id, "UNALLOCATE")).toBe(1);
   });
 });
@@ -410,5 +410,60 @@ describe("walk-in customer", () => {
     const w = ok(await getWalkInCustomer(C.owner));
     await prisma.contact.update({ where: { id: w.id }, data: { isActive: false } });
     expect(code(await getWalkInCustomer(C.owner))).toBe("WALK_IN_ARCHIVED");
+  });
+});
+
+describe("limits from the security review", () => {
+  it("taking an allocation off needs a reason, which is audited", async () => {
+    const { contactId, sale } = await invoice(A, 1);
+    const p = await receive(A.owner, contactId, "50", [{ documentId: sale.id, amount: "50" }]);
+    const alloc = p.allocations[0].id;
+    expect(code(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version }))).toBe("REASON_REQUIRED");
+    expect(code(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version, reason: "no" }))).toBe("REASON_REQUIRED");
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "50" });
+    ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version, reason: "qa entered on wrong invoice" }));
+    const row = await prisma.auditLog.findFirstOrThrow({ where: { entityId: p.id, action: "UNALLOCATE" } });
+    expect(JSON.stringify(row.newValue)).toContain("qa entered on wrong invoice");
+  });
+
+  it("a payment can't be dated before the invoice it settles", async () => {
+    const { contactId, sale } = await invoice(A, 1); // dated 2026-12-01
+    const r = await recordPayment(A.owner, rec({ contactId, amount: "10", paidOn: "2026-11-30", allocations: [{ documentId: sale.id, amount: "10" }] }));
+    expect(code(r)).toBe("DATE_BEFORE_DOCUMENT");
+    ok(await recordPayment(A.owner, rec({ contactId, amount: "10", paidOn: "2026-12-01", allocations: [{ documentId: sale.id, amount: "10" }] })));
+    const open = await receive(A.owner, contactId, "5", [], { paidOn: "2026-11-01" }); // on account: no document, no limit
+    expect(code(await allocatePayment(A.owner, { id: open.id, version: open.version, allocations: [{ documentId: sale.id, amount: "5" }] }))).toBe("DATE_BEFORE_DOCUMENT");
+  });
+
+  it("a payment request id used again with other values is KEY_REUSED; the same values replay", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const input = rec({ contactId: cu.id, amount: "10" });
+    ok(await recordPayment(A.owner, input));
+    expect(code(await recordPayment(A.owner, { ...input, amount: "11" }))).toBe("KEY_REUSED");
+    expect(code(await recordPayment(A.owner, { ...input, mode: "CASH" }))).toBe("KEY_REUSED");
+    expect(ok(await recordPayment(A.owner, input)).replayed).toBe(true);
+  });
+
+  it("staff date invoices within this financial year up to today; an owner or admin may use any date", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const save = (ctx: Ctx, invoiceDate: string) =>
+      saveSaleDraft(ctx, { contactId: cu.id, invoiceDate, lines: [{ itemId: A.item.id, quantity: "1" }], requestId: randomUUID(), note: "" });
+    const t = todayIst();
+    const fy = Number(t.slice(0, 4)) - (t.slice(5, 7) < "04" ? 1 : 0); // the financial year starts 1 April
+    expect(code(await save(A.staff, "2020-05-01"))).toBe("DATE_NOT_ALLOWED"); // earlier year
+    expect(code(await save(A.staff, `${fy}-03-31`))).toBe("DATE_NOT_ALLOWED"); // last day of the year before
+    expect(code(await save(A.staff, "2099-01-01"))).toBe("DATE_NOT_ALLOWED"); // future
+    expect(code(await save(A.staff, `${fy}-04-01`))).toBe("OK");
+    expect(code(await save(A.admin, "2020-05-01"))).toBe("OK");
+    expect(code(await save(A.owner, "2099-01-01"))).toBe("OK");
+  });
+
+  it("a draft's request id used again with other lines is KEY_REUSED; the same request replays", async () => {
+    const cu = await A.contact("CUSTOMER");
+    const input = { contactId: cu.id, invoiceDate: "2026-12-01", lines: [{ itemId: A.item.id, quantity: "1" }], requestId: randomUUID(), note: "" };
+    const one = ok(await saveSaleDraft(A.owner, input));
+    expect(code(await saveSaleDraft(A.owner, { ...input, lines: [{ itemId: A.item.id, quantity: "2" }] }))).toBe("KEY_REUSED");
+    expect(code(await saveSaleDraft(A.owner, { ...input, note: "other" }))).toBe("KEY_REUSED");
+    expect(ok(await saveSaleDraft(A.owner, input))).toMatchObject({ replayed: true, sale: { id: one.sale!.id } });
   });
 });
