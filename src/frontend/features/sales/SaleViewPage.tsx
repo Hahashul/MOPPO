@@ -9,6 +9,7 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
+import { DocumentPayments } from "@/frontend/features/payments/DocumentPayments";
 import { SaleButtons } from "./SaleButtons";
 import { shortOf } from "./shortage";
 import { StatusChip } from "./StatusChip";
@@ -194,6 +195,9 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
               {sale.billOfSupplyStatement && <p className="mt-2 text-xs text-muted-foreground">{sale.billOfSupplyStatement}</p>}
             </CardContent>
           </Card>
+          {sale.status === "ISSUED" && (
+            <DocumentPayments direction="RECEIVED" documentId={sale.id} contactId={sale.buyer.contactId} paid={sale.paid} due={sale.due} payments={sale.payments} canPay={sale.can.pay} />
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Stock</CardTitle>

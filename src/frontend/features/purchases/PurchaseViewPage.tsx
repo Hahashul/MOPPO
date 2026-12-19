@@ -9,6 +9,7 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
+import { DocumentPayments } from "@/frontend/features/payments/DocumentPayments";
 import { BillButtons } from "./BillButtons";
 import { StatusChip } from "./StatusChip";
 import { TotalsRows } from "./Totals";
@@ -140,6 +141,9 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
               <TotalsRows totals={bill.totals} supplyType={bill.supplyType} registration={bill.registration} claimsInputTax={bill.claimsInputTax} />
             </CardContent>
           </Card>
+          {bill.status === "RECEIVED" && (
+            <DocumentPayments direction="PAID" documentId={bill.id} contactId={bill.supplier.id} paid={bill.paid} due={bill.due} payments={bill.payments} canPay={bill.can.pay} />
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Stock</CardTitle>

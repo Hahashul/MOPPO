@@ -267,6 +267,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   stock: "Stock",
   purchases: "Purchases",
   sales: "Sales",
+  payments: "Payments",
   print: "Print",
   production: "Production",
   orders: "Orders",
@@ -280,7 +281,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   edit: "Edit",
 };
 
-const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill", sales: "New invoice" };
+const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill", sales: "New invoice", payments: "Record payment" };
 const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
 // The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.

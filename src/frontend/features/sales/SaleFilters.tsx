@@ -22,7 +22,7 @@ const SORTS = [
 ];
 
 // A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
-function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+export function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
   if (seen !== value) {

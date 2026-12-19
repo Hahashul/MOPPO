@@ -45,6 +45,9 @@ export async function seedE2e() {
     await tx.contact.create({ data: { companyId: c.id, type: "SUPPLIER", name: "QA Supplier" } });
     await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Customer", address: { state: "Maharashtra" } } });
     await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Delhi Customer", address: { state: "Delhi" } } });
+    // One contact per payments test, so each test's balances start at zero.
+    for (let n = 1; n <= 9; n++) await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: `QA Pay Cust ${n}`, address: { state: "Maharashtra" } } });
+    for (let n = 1; n <= 2; n++) await tx.contact.create({ data: { companyId: c.id, type: "SUPPLIER", name: `QA Pay Sup ${n}` } });
 
     // A second company on the composition scheme: its invoices are bills of supply.
     const comp = await tx.company.create({
