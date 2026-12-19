@@ -42,6 +42,7 @@ export const PURCHASE_ERROR_CODES = [
   "GST_MISMATCH",
   "TOO_MANY_LINES",
   "COMPANY_PROFILE_MISSING",
+  "HAS_PAYMENTS",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
   "WHOLE_NUMBER_REQUIRED",
@@ -84,6 +85,9 @@ export const refuse = {
   stale: (): PurchaseError => ({
     code: "STALE",
     message: "Someone else saved changes to this bill while you were editing. Reload to see them.",
+  }),
+  hasPayments: (numbers: string[]): PurchaseError => ({
+    code: "HAS_PAYMENTS", message: `This bill has payments (${numbers.join(", ")}). Take them off the bill first.`,
   }),
   wrongStatus: (message: string): PurchaseError => ({ code: "WRONG_STATUS", message }),
   mismatch: (computed: Decimal, printed: Decimal): PurchaseError => ({
@@ -340,6 +344,11 @@ export const purchaseViewSchema = z.object({
   claimsInputTax: z.boolean(), // true: "Input tax credit"; false: "GST paid, added to cost"
   companyStateCode: z.string().nullable(),
   totals: totalsSchema,
+  paid: decimalText, // the active payments on it
+  due: decimalText, // total less paid
+  payments: z.array(
+    z.object({ allocationId: z.string(), paymentId: z.string(), number: z.string(), paidOn: z.string(), mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "CHEQUE", "OTHER"]), amount: decimalText })
+  ),
   // What was typed from the supplier's bill (refill the boxes with these); null: worked out.
   billCgst: decimalText.nullable(),
   billSgst: decimalText.nullable(),
@@ -370,7 +379,7 @@ export const purchaseViewSchema = z.object({
   source: z.enum(["USER", "AGENT"]),
   agentId: z.string().nullable(),
   companyComplete: z.boolean(), // false: receive is refused until Settings > Company is completed
-  can: z.object({ edit: z.boolean(), receive: z.boolean(), discard: z.boolean(), cancel: z.boolean(), copy: z.boolean() }),
+  can: z.object({ edit: z.boolean(), receive: z.boolean(), discard: z.boolean(), cancel: z.boolean(), copy: z.boolean(), pay: z.boolean() }),
 });
 export type PurchaseView = z.infer<typeof purchaseViewSchema>;
 

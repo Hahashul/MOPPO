@@ -9,6 +9,7 @@ import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
+import { paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
@@ -410,6 +411,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       footer: setting(company.settings, "invoiceFooter"),
     },
     totals: totalsOf(s),
+    ...(await paymentSummary(client, s.companyId, "SALE", s.id, s.total)),
     lines: s.lines.map((l) => {
       const have = onHand.get(l.itemId) ?? ZERO;
       const total = need.get(l.itemId);
@@ -451,6 +453,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       amend: s.status === "ISSUED",
       cancel: s.status === "ISSUED" && isManager(role),
       print: !draft,
+      pay: s.status === "ISSUED",
     },
   };
 }
@@ -652,6 +655,13 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   if (!prep.known) throw new SaleRefusal(refuse.buyerState());
   const buyer = prep.buyer as Buyer;
 
+  // Paid money stays with this customer and can't exceed the new total.
+  const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
+  if (paid) {
+    if (!same) throw new SaleRefusal(refuse.hasPayments((await paymentsOn(tx, co, "SALE", cur.id)).map((p) => p.number), "Take them off before changing the customer."));
+    if (prep.priced.total.lt(paid)) throw new SaleRefusal(refuse.belowPaid(paid, prep.priced.total));
+  }
+
   const header: Header = {
     ...headerOf(cur), contactId: buyer.contactId, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode,
     supplyType: prep.supply, subtotal: prep.priced.subtotal, cgst: prep.priced.cgst, sgst: prep.priced.sgst, igst: prep.priced.igst,
@@ -796,6 +806,8 @@ export async function cancelInvoice(ctx: Ctx, input: unknown): Promise<SaleResul
       if (cur.status !== "ISSUED") throw new SaleRefusal(refuse.notIssuedCancel());
       if (cur.version !== p.data.version) throw new SaleRefusal(refuse.stale());
       if (!dryRun && reason.length < 3) throw new SaleRefusal(refuse.reason());
+      const payments = await paymentsOn(tx, co, "SALE", id);
+      if (payments.length) throw new SaleRefusal(refuse.hasPayments(payments.map((p) => p.number), "Take them off the invoice first."));
 
       const held = await currentMovements(tx, cur);
       const moves: MovementLine[] = held.map((m) => ({

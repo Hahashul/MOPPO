@@ -263,6 +263,9 @@ export async function deleteContact(
   if (await client.sale.count({ where: { contactId: id } })) {
     return { errors: ["This contact is used by sales invoices. Archive it instead."] };
   }
+  if (await client.payment.count({ where: { contactId: id } })) {
+    return { errors: ["This contact has payments. Archive it instead."] };
+  }
 
   await client.$transaction(async (tx) => {
     const res = await tx.contact.deleteMany({ where: { id } });

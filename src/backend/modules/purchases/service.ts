@@ -10,6 +10,7 @@ import { perUnit } from "@/backend/lib/money";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
+import { paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
@@ -267,6 +268,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       subtotal: text(p.subtotal), cgst: text(p.cgst), sgst: text(p.sgst), igst: text(p.igst),
       roundOff: text(p.roundOff), total: text(p.total), ...gstSplit(p.lines, registration),
     },
+    ...(await paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total)),
     billCgst: p.billCgst && text(p.billCgst),
     billSgst: p.billSgst && text(p.billSgst),
     billIgst: p.billIgst && text(p.billIgst),
@@ -305,6 +307,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       discard: draft,
       cancel: p.status === "RECEIVED" && isManager(role),
       copy: true,
+      pay: p.status === "RECEIVED",
     },
   };
 }
@@ -594,6 +597,8 @@ export async function cancelPurchase(ctx: Ctx, input: unknown): Promise<Purchase
       if (cur.status === "CANCELLED") return { replayed: true, lines: [] as StockChange[] };
       if (cur.status === "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("Only a received bill can be cancelled. Discard the draft instead."));
       if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
+      const payments = await paymentsOn(tx, co, "PURCHASE", id);
+      if (payments.length) throw new PurchaseRefusal(refuse.hasPayments(payments.map((x) => x.number)));
 
       // The lines that put stock in are the ones to take out, whatever the item's type says now.
       const posted = await tx.stockMovement.findMany({ where: { refType: REF.PURCHASE, refId: cur.id } });

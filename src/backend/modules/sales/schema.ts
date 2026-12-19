@@ -4,6 +4,8 @@ import { lineTax } from "@/backend/lib/gst";
 import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { round2 } from "@/backend/lib/money";
+import type { DocumentPayment } from "@/backend/modules/payments/schema";
+import { inr } from "@/backend/modules/purchases/schema";
 import { quantityProblem } from "@/backend/modules/stock/schema";
 
 // The sales module's contract (T09 plan): every input and output, the error
@@ -35,6 +37,8 @@ export const SALE_ERROR_CODES = [
   "BUYER_STATE_REQUIRED",
   "TOO_MANY_LINES",
   "COMPANY_PROFILE_MISSING",
+  "HAS_PAYMENTS",
+  "AMEND_BELOW_PAID",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
   "NOT_TRACKED",
@@ -85,6 +89,13 @@ export const refuse = {
   cancelled: (): SaleError => ({ code: "SALE_CANCELLED", message: "This invoice is cancelled, so it can't be edited." }),
   reason: (): SaleError => ({ code: "REASON_REQUIRED", message: "Say why you are cancelling this invoice (3 to 200 characters).", field: "reason" }),
   amendReason: (): SaleError => ({ code: "AMEND_REASON_REQUIRED", message: "Say why you are changing this invoice (3 to 200 characters).", field: "reason" }),
+  hasPayments: (numbers: string[], what: string): SaleError => ({
+    code: "HAS_PAYMENTS", message: `This invoice has payments (${numbers.join(", ")}). ${what}`,
+  }),
+  belowPaid: (paid: Decimal, total: Decimal): SaleError => ({
+    code: "AMEND_BELOW_PAID", message: `${inr(paid)} is already paid on this invoice, so it can't go down to ${inr(total)}. Take a payment off it first.`, field: "lines",
+    details: { paid: paid.toString(), total: total.toString() },
+  }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),
   buyerState: (): SaleError => ({
     code: "BUYER_STATE_REQUIRED",
@@ -288,6 +299,9 @@ export type SaleView = {
     footer: string | null; // invoice footer text from company settings
   };
   totals: Totals;
+  paid: DecimalText; // the active payments on it
+  due: DecimalText; // total less paid
+  payments: DocumentPayment[];
   lines: SaleLineView[];
   stock: {
     lineNo: number;
@@ -305,7 +319,7 @@ export type SaleView = {
   source: "USER" | "AGENT";
   agentId: string | null;
   companyComplete: boolean; // false: issuing is refused until Settings > Company is completed
-  can: { edit: boolean; issue: boolean; discard: boolean; amend: boolean; cancel: boolean; print: boolean };
+  can: { edit: boolean; issue: boolean; discard: boolean; amend: boolean; cancel: boolean; print: boolean; pay: boolean };
 };
 
 /** What a draft or an edit would be worth: the dry run of a save. */
