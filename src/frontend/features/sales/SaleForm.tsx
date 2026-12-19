@@ -411,7 +411,7 @@ export function SaleForm({ sale, today, company }: Props) {
         <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(back))}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || blocked !== null || (amending && (amend?.noChange === true || shortages > 0))}>
+        <Button type="submit" disabled={pending || blocked !== null || (amending && (amend?.noChange === true || shortages > 0 || draft.reason.trim().length < 3))}>
           {pending ? "Saving…" : amending ? "Save changes" : "Save draft"}
         </Button>
       </div>

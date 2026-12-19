@@ -120,7 +120,28 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
               <CardTitle>Items</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
+              {/* On a phone each line is a small block, so price, tax and amount are all in view without sideways scroll. */}
+              <ul className="divide-y sm:hidden">
+                {sale.lines.map((l) => (
+                  <li key={l.lineNo} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                    <p className="font-medium">
+                      {l.lineNo}. {l.itemName}
+                    </p>
+                    {l.hsn && <p className="text-xs text-muted-foreground">HSN {l.hsn}</p>}
+                    {!l.tracksStock && <p className="text-xs text-muted-foreground">Service — no stock change</p>}
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums">
+                      <MobileCell label="Qty" value={`${l.quantity} ${l.unitName}`} />
+                      <MobileCell label="Price" value={formatMoney(l.unitPrice)} />
+                      {draft && <MobileCell label="On hand" value={l.onHand ?? "—"} />}
+                      {draft && <MobileCell label="Short by" value={l.shortBy ?? "—"} danger={Boolean(l.shortBy)} />}
+                      <MobileCell label="Taxable" value={formatMoney(l.taxableAmount)} />
+                      <MobileCell label="GST %" value={l.taxRate} />
+                      <MobileCell label="Amount" value={formatMoney(l.lineTotal)} strong />
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              <Table className="max-sm:hidden">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead className={PIN_NO}>
@@ -214,6 +235,15 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
           </Card>
         </div>
       </div>
+    </div>
+  );
+}
+
+function MobileCell({ label, value, strong, danger }: { label: string; value: string; strong?: boolean; danger?: boolean }) {
+  return (
+    <div className="flex justify-between gap-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={`text-right ${strong ? "font-medium" : ""} ${danger ? "text-destructive" : ""}`}>{value}</dd>
     </div>
   );
 }

@@ -55,7 +55,7 @@ test("1 same-state invoice: issue takes a number, splits GST into CGST and SGST,
   await expect(page.getByText("Draft invoice").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("CGST").first()).toBeVisible();
   await expect(page.getByText("SGST").first()).toBeVisible();
-  await expect(page.getByText("236.00").first()).toBeVisible();
+  await expect(page.getByText("236.00").locator("visible=true").first()).toBeVisible();
   expect(await stockOf(page, item)).toBe("10"); // a draft takes nothing
   await page.goBack();
   await page.goBack().catch(() => undefined);
@@ -171,6 +171,7 @@ test("8 owner changes the quantity of an issued invoice with a reason; the numbe
   await expect(page).toHaveURL(/\/edit$/);
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
   await page.getByLabel("Line 1 quantity", { exact: true }).fill("3");
+  await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled(); // a reason is needed first
   await page.locator("#reason").fill("QA customer wanted one more");
   await expect(page.getByText("Changes").first()).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -178,7 +179,7 @@ test("8 owner changes the quantity of an issued invoice with a reason; the numbe
   await expect(page).toHaveURL(view);
   await expect(page.getByText(number).first()).toBeVisible();
   await expect(page.getByText(/Amended on/).first()).toBeVisible();
-  await expect(page.getByText("354.00").first()).toBeVisible();
+  await expect(page.getByText("354.00").locator("visible=true").first()).toBeVisible();
   expect(await stockOf(page, item)).toBe("7");
   await page.goto(`${view}/print`);
   await expect(page.getByText(/Amended on/).first()).toBeVisible();
