@@ -509,3 +509,29 @@ describe("who may change prices and GST on invoices", () => {
     expect(code(await amend(A.admin, { contactId: other.id }, { quantity: "3", unitPrice: "150" }, now.version + 1))).toBe("OK");
   });
 });
+
+describe("buyer state is saved back to the contact", () => {
+  const stateOf = async (id: string) => ((await prisma.contact.findFirstOrThrow({ where: { id } })).address as { state?: string } | null)?.state;
+  const save = (ctx: Ctx, contactId: string, buyerStateCode?: string) =>
+    saveSaleDraft(ctx, { contactId, invoiceDate: "2026-12-01", lines: [{ itemId: A.item.id, quantity: "1" }], requestId: randomUUID(), note: "", buyerStateCode });
+
+  it("fills an empty state once, audited, also for staff", async () => {
+    const cu = await prisma.contact.create({ data: { companyId: A.company.id, type: "CUSTOMER", name: `QA nostate ${tag}` } });
+    expect(code(await save(A.staff, cu.id, "24"))).toBe("OK");
+    expect(await stateOf(cu.id)).toBe("Gujarat");
+    expect(await prisma.auditLog.count({ where: { companyId: A.company.id, entity: "Contact", entityId: cu.id, action: "UPDATE" } })).toBe(1);
+  });
+
+  it("never overwrites a state the contact already has", async () => {
+    const cu = await prisma.contact.create({ data: { companyId: A.company.id, type: "CUSTOMER", name: `QA hasstate ${tag}`, address: { line1: "1 Road", city: "X", state: "Maharashtra", pincode: "400001" } } });
+    expect(code(await save(A.owner, cu.id, "24"))).toBe("OK");
+    expect(await stateOf(cu.id)).toBe("Maharashtra");
+    expect(await prisma.auditLog.count({ where: { entityId: cu.id, action: "UPDATE" } })).toBe(0);
+  });
+
+  it("changes nothing without a chosen state", async () => {
+    const cu = await prisma.contact.create({ data: { companyId: A.company.id, type: "CUSTOMER", name: `QA none ${tag}` } });
+    await save(A.owner, cu.id);
+    expect(await stateOf(cu.id)).toBeUndefined();
+  });
+});

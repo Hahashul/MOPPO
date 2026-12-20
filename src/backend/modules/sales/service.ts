@@ -523,6 +523,7 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
       };
       const rows = lineRows(c.prep);
       const after = snapshotOf(header, rows);
+      if (v.buyerStateCode && !contactState(contact)) await fillContactState(tx, co, contact, v.buyerStateCode, ctx.userId);
 
       if (current) {
         const before = snapshotOf(headerOf(current), current.lines);
@@ -982,6 +983,16 @@ const dateAllowed = (role: Role, date: string) =>
 /** What a new draft asked for, in a fixed form, kept in its audit row so a retry with other values is caught. */
 const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
   JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]) });
+
+/** A customer with no state gets the one chosen on the invoice, so it is prefilled next time. Never overwrites a state. */
+async function fillContactState(tx: StockTx, co: string, c: ContactRow, code: string, userId: string) {
+  const state = GST_STATES[code];
+  if (!state) return;
+  const old = (c.address ?? null) as Record<string, unknown> | null;
+  const address = { line1: "", city: "", pincode: "", ...old, state };
+  await tx.contact.updateMany({ where: { id: c.id }, data: { address } });
+  await writeAudit(tx, { companyId: co, userId, entity: "Contact", entityId: c.id, action: "UPDATE", oldValue: { address: old as Prisma.InputJsonValue }, newValue: { address: address as Prisma.InputJsonValue } });
+}
 
 const WALK_IN_CODE = "WALK-IN";
 
