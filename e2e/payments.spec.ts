@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
 // T10 payments flows (plan section 9). Each test uses its own customer or supplier, so balances start at zero.
@@ -104,6 +104,42 @@ test("1 a part receipt leaves the invoice due the remainder and lowers the custo
   await page.getByRole("link", { name: "QA Pay Cust 1" }).first().click();
   await expect(page.getByText("Balance", { exact: true }).first()).toBeVisible();
   await expect(see(page, "1 · ₹780.00")).toBeVisible();
+});
+
+test("1b from an invoice the Settle box follows the Amount until the user edits it", async ({ page }) => {
+  await signIn(page, "OWNER");
+  const sale = await invoice(page, "QA Pay Follow", "10"); // 1,180.00
+  await page.getByRole("button", { name: "Record receipt", exact: true }).click();
+  const box = page.getByLabel(`Settle ${sale.number}`, { exact: true });
+  await expect(box).toHaveValue("1180", { timeout: 15_000 });
+  await page.locator("#amount:visible").fill("600");
+  await expect(box).toHaveValue("600");
+  await page.locator("#amount:visible").fill("5000");
+  await expect(box).toHaveValue("1180");
+  await expect(page.getByText(/has only/)).toHaveCount(0);
+  await page.locator("#amount:visible").fill("600");
+  await box.fill("200");
+  await page.locator("#amount:visible").fill("700");
+  await expect(box).toHaveValue("200");
+});
+
+test("1c a link clicked while the receipt is saving is held back and the save finishes; amounts are left aligned", async ({ page }) => {
+  await signIn(page, "OWNER");
+  const sale = await invoice(page, "QA Pay Guard", "1"); // 118.00
+  await page.getByRole("button", { name: "Record receipt", exact: true }).click();
+  const box = page.getByLabel(`Settle ${sale.number}`, { exact: true });
+  await expect(box).toHaveValue("118", { timeout: 15_000 });
+  for (const field of [page.locator("#amount:visible"), box]) expect(await field.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(start|left)$/);
+  const button = page.getByRole("button", { name: "Save receipt", exact: true });
+  await expect(button).toBeEnabled({ timeout: 15_000 });
+  const slow = (route: Route) => (route.request().method() === "POST" ? setTimeout(() => route.continue(), 3000) : route.continue());
+  await page.route("**/payments/new*", slow);
+  await button.click();
+  await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeVisible();
+  await page.locator("header.sticky a[href='/payments']").first().click();
+  await expect(page.getByText("Saving. Please wait a moment.")).toBeVisible();
+  await expect(page).toHaveURL(/\/payments\/[a-z0-9]+$/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: RECEIPT })).toBeVisible({ timeout: 15_000 });
 });
 
 test("2 a receipt larger than the invoice keeps the rest on account, and a later invoice can use it", async ({ page }) => {

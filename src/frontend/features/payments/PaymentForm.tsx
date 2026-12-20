@@ -17,6 +17,7 @@ import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { formatMoney } from "@/frontend/features/items/format";
 import { DIRECTION, MODE_LABELS, type ModeKey } from "./labels";
 import { failMessage, NOT_SAVED, searchContacts } from "./lookups";
@@ -54,7 +55,10 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   const [problem, setProblem] = useState<PaymentError | null>(null);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
+  useLeaveGuard(pending);
   const focusDoc = useRef(documentId);
+  // The one pre-picked invoice whose Settle box still follows the Amount; cleared once the user edits that box.
+  const follow = useRef<OpenDocument | null>(null);
 
   // The contact's open invoices or bills and balance, whenever the contact changes.
   const contactId = contact?.id ?? null;
@@ -68,6 +72,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
       setLoaded({ contactId, docs: list, balance: balance.ok ? balance.data : null });
       const first = list.find((x) => x.documentId === focusDoc.current);
       focusDoc.current = null;
+      follow.current = first ?? null;
       if (first) {
         setSettle({ [first.documentId]: first.due });
         setAmount((a) => a || first.due);
@@ -161,9 +166,14 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
                 inputMode="decimal"
                 placeholder="0.00"
                 value={amount}
-                onChange={(e) => edit(setAmount)(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  edit(setAmount)(v);
+                  const f = follow.current;
+                  if (f) setSettle({ [f.documentId]: Number(v) > Number(f.due) ? f.due : v });
+                }}
                 aria-invalid={Boolean(fieldError("amount")) || undefined}
-                className={`${CONTROL} text-right tabular-nums`}
+                className={`${CONTROL} tabular-nums`}
               />
             </FormField>
             <FormField label="Date" required id="paidOn" error={fieldError("paidOn")}>
@@ -205,7 +215,10 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
               ) : (
                 <>
                   <p className="text-sm text-muted-foreground">Oldest first. Leave a box empty to skip that {d.doc}. Whatever is left stays on account.</p>
-                  <SettleLines docs={docs} values={settle} after={afterById} onChange={(id, v) => edit(setSettle)({ ...settle, [id]: v })} />
+                  <SettleLines docs={docs} values={settle} after={afterById} onChange={(id, v) => {
+                      follow.current = null;
+                      edit(setSettle)({ ...settle, [id]: v });
+                    }} />
                 </>
               )}
             </CardContent>

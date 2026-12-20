@@ -40,7 +40,7 @@ export function SettleLines({ docs, values, onChange, after }: Props) {
               placeholder="0.00"
               value={values[d.documentId] ?? ""}
               onChange={(e) => onChange(d.documentId, e.target.value)}
-              className="h-11 w-32 text-right tabular-nums sm:h-9"
+              className="h-11 w-32 tabular-nums sm:h-9"
             />
             <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={() => onChange(d.documentId, d.due)} aria-label={`Settle ${d.number} in full`}>
               Full

@@ -10,6 +10,7 @@ import {
 import type { ContactFormValues } from "@/backend/modules/contacts/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import {
   Select,
   SelectContent,
@@ -37,6 +38,7 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+  useLeaveGuard(pending);
   const backHref = contactId ? `/contacts/${contactId}` : "/contacts";
 
   function set<K extends keyof ContactFormValues>(key: K, value: ContactFormValues[K]) {

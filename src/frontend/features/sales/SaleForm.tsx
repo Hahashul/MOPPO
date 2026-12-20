@@ -20,6 +20,7 @@ import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { formatMoney } from "@/frontend/features/items/format";
 import { fieldErrors, isBlank, isComplete, lineInput, toDraft, type Draft } from "./draft";
 import { LineEditor } from "./LineEditor";
@@ -131,6 +132,7 @@ export function SaleForm({ sale, today, company }: Props) {
   const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
+  useLeaveGuard(pending);
   // One per intended new invoice, kept across retries so it is never saved twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const self = saved ? { id: saved.id, version: saved.version } : { requestId };
