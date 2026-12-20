@@ -33,7 +33,7 @@ export async function runService<T, E extends ServiceError>(
   const client = db(ctx.companyId);
   for (let attempt = 0; ; attempt++) {
     try {
-      const role = await authorize(client, ctx, action);
+      const role = await authorize(ctx, action);
       return { ok: true, data: await work(ctx, client, role) };
     } catch (e) {
       if (e instanceof Refusal) return { ok: false, error: e.error as E };

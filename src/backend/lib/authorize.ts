@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
-import type { db } from "@/backend/database/db";
+import { cache } from "react";
+import { db } from "@/backend/database/db";
 import type { Ctx } from "./ctx";
 import { Refusal } from "./result";
 
@@ -42,12 +43,15 @@ export type Action = keyof typeof RULES;
 
 export const isManager = (role: Role) => role === "OWNER" || role === "ADMIN";
 
+// Within one page request (layout, page and several actions) the membership is read once;
+// the role rule below still runs for every action. Outside a request nothing is remembered.
+const membershipOf = cache((companyId: string, userId: string) =>
+  db(companyId).membership.findFirst({ where: { userId, user: { isActive: true } }, select: { role: true } })
+);
+
 /** Reads the person's membership in ctx.companyId and refuses (FORBIDDEN) what their role can't do. */
-export async function authorize(client: Pick<ReturnType<typeof db>, "membership">, ctx: Ctx, action: Action): Promise<Role> {
-  const member = await client.membership.findFirst({
-    where: { userId: ctx.userId, user: { isActive: true } },
-    select: { role: true },
-  });
+export async function authorize(ctx: Ctx, action: Action): Promise<Role> {
+  const member = await membershipOf(ctx.companyId, ctx.userId);
   if (!member) throw new Refusal({ code: "FORBIDDEN", message: "You are not a member of this company." });
   const denied = RULES[action];
   if (denied && !isManager(member.role)) throw new Refusal({ code: "FORBIDDEN", message: denied });
