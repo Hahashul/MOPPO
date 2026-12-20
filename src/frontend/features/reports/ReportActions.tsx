@@ -53,11 +53,11 @@ export function ReportActions({ report, query, disabled }: Props) {
         {busy ? "Preparing…" : "Export CSV"}
       </Button>
       {disabled ? (
-        <Button variant="ghost" disabled>
+        <Button variant="outline" disabled>
           <PrinterIcon className="size-4" aria-hidden="true" /> Print
         </Button>
       ) : (
-        <Button variant="ghost" nativeButton={false} render={<Link href={`/reports/print/${report}${qs}`} target="_blank" prefetch={false} />}>
+        <Button variant="outline" nativeButton={false} render={<Link href={`/reports/print/${report}${qs}`} target="_blank" prefetch={false} />}>
           <PrinterIcon className="size-4" aria-hidden="true" /> Print
         </Button>
       )}
