@@ -157,7 +157,7 @@ type SaleRow = Prisma.SaleGetPayload<{ include: typeof withLines }>;
 /** The invoice, with its row locked on a real write: two clicks on Issue take turns. */
 async function lockSale(tx: StockTx, companyId: string, id: string, lock: boolean): Promise<SaleRow> {
   const [hit] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Sale" WHERE id = ${id} AND "companyId" = ${companyId} ${lockClause(lock)}`;
-  const row = hit && (await tx.sale.findFirst({ where: { id }, include: withLines }));
+  const row = hit && (await tx.sale.findFirst({ where: { id }, include: withLines, relationLoadStrategy: "join" }));
   if (!row) throw new SaleRefusal(refuse.notFound());
   return row;
 }
@@ -355,7 +355,7 @@ const essence = (s: ReturnType<typeof snapshotOf>) =>
 const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REVERSE]: "AMENDED_BACK", [REF.CANCEL]: "CANCELLED" } as const;
 
 async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
-  const s = await client.sale.findFirst({ where: { id }, include: withLines });
+  const s = await client.sale.findFirst({ where: { id }, include: withLines, relationLoadStrategy: "join" });
   if (!s) throw new SaleRefusal(refuse.notFound());
   const [moves, amendRows] = await Promise.all([
     client.stockMovement.findMany({ where: { refId: s.id, refType: { in: Object.values(REF) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
@@ -367,6 +367,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const [company, items, users, wh] = await Promise.all([
     client.company.findUnique({ where: { id: s.companyId } }),
     client.item.findMany({
+      relationLoadStrategy: "join",
       where: { id: { in: itemIds } },
       select: { id: true, name: true, kind: { select: { tracksStock: true } }, unitRelation: { select: { name: true, wholeNumbers: true } } },
     }),
