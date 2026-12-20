@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Sidebar,
@@ -279,14 +279,25 @@ const SEGMENT_LABELS: Record<string, string> = {
   "item-setup": "Item types and units",
   profile: "Profile",
   edit: "Edit",
+  reports: "Reports",
+  "sales-register": "Sales register",
+  "purchase-register": "Purchase register",
+  "gst-summary": "GST summary",
+  receivables: "Receivables",
+  payables: "Payables",
 };
 
 const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill", sales: "New invoice", payments: "Record payment" };
 const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
 // The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
-function computeBreadcrumbs(pathname: string, recordName: string | null) {
+function computeBreadcrumbs(pathname: string, recordName: string | null, side: string | null) {
   const segments = pathname.split("/").filter(Boolean);
+  // A statement sits under the report it came from: Reports > Receivables > the contact.
+  if (segments[0] === "reports" && segments[1] === "statement") {
+    const from = side === "PAYABLE" ? { label: "Payables", href: "/reports/payables" } : { label: "Receivables", href: "/reports/receivables" };
+    return [{ label: "Reports", href: "/reports" }, from, ...(recordName ? [{ label: recordName }] : [])];
+  }
   // A page inside a sidebar group starts with the group's name, which is not a page, so not a link.
   const group = NAV.filter(isGroup).find((g) => g.children.some((c) => c.href === `/${segments[0]}`));
   const items: { label: string; href?: string }[] = group ? [{ label: group.label }] : [];
@@ -295,10 +306,10 @@ function computeBreadcrumbs(pathname: string, recordName: string | null) {
     path += `/${segment}`;
     // A draft bill has no view page, so its form is just "Draft".
     if (segment === "edit" && segments[0] === "purchases") continue;
-    let label = SEGMENT_LABELS[segment];
+    let label = segments[0] === "reports" && segment === "production" ? "Production output" : SEGMENT_LABELS[segment];
     if (segment === "new") label = segments[0] === "production" ? NEW_PRODUCTION[segments[1]] : NEW_LABELS[segments[0]];
     // "Production" names the area and is not a page, so not a link.
-    if (segment === "production") {
+    if (segment === "production" && segments[0] !== "reports") {
       items.push({ label: label ?? segment });
       continue;
     }
@@ -319,7 +330,7 @@ interface TopBarProps {
 export function TopBar({ user }: TopBarProps) {
   const pathname = usePathname();
   const logoutForm = useRef<HTMLFormElement>(null);
-  const crumbs = computeBreadcrumbs(pathname, useRecordName());
+  const crumbs = computeBreadcrumbs(pathname, useRecordName(), useSearchParams().get("side"));
   const home = pathname !== "/dashboard";
   // When space runs out the earlier crumbs shorten first; the last (or the record name before "Edit") keeps its text longest.
   const shrinks = crumbs.length - (crumbs.at(-1)?.label === "Edit" ? 2 : 1);

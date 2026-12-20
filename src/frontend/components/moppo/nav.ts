@@ -56,7 +56,7 @@ export const NAV: (NavLink | NavGroup)[] = [
       { href: "/customer-groups", label: "Customer groups & pricing", icon: UsersIcon, disabled: true },
     ],
   },
-  { href: "/reports", label: "Reports", icon: BarChartIcon, disabled: true },
+  { href: "/reports", label: "Reports", icon: BarChartIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon, children: SETTINGS_NAV },
 ];
 

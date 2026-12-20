@@ -30,7 +30,7 @@ export async function pickSearch(page: Page, input: Locator, text: string, match
   await page.locator('[role="option"]', { hasText: match }).first().click();
 }
 
-export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string; price?: string }) {
+export async function createItem(page: Page, o: { name: string; sku: string; type: string; unit: string; gst: string; price?: string; reorder?: string }) {
   await page.goto("/items/new");
   await page.locator("#name:visible").fill(o.name);
   await pickSelect(page, "kindId", o.type);
@@ -38,6 +38,7 @@ export async function createItem(page: Page, o: { name: string; sku: string; typ
   await pickSelect(page, "unitId", o.unit);
   await page.locator("#taxRate:visible").fill(o.gst);
   if (o.price) await page.locator("#salePrice:visible").fill(o.price);
+  if (o.reorder) await page.locator("#reorderLevel:visible").fill(o.reorder);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/[a-z0-9]+$/);
 }

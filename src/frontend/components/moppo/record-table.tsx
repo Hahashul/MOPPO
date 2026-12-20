@@ -27,7 +27,7 @@ type Props<T> = {
   rows: T[];
   getKey: (row: T) => string;
   /** Whole row links here (lists of records). */
-  rowHref?: (row: T) => string;
+  rowHref?: (row: T) => string | null;
   /** Whole row runs this (settings lists open their edit dialog). */
   onRowClick?: (row: T) => void;
   /** Last 48px column: the ⋯ row menu. */
@@ -95,8 +95,8 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
                         c.hideOnMobile && "max-sm:hidden"
                       )}
                     >
-                      {c.primary && rowHref ? (
-                        <Link href={rowHref(row)} className={stretch}>
+                      {c.primary && rowHref && rowHref(row) ? (
+                        <Link href={rowHref(row) as string} className={stretch}>
                           {value}
                         </Link>
                       ) : c.primary && onRowClick ? (
