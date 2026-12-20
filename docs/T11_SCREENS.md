@@ -232,6 +232,55 @@ Sum of issued invoices dated 1 Apr 2026 to 31 Dec 2026. Cancelled invoices are l
 7. **Breakpoint.** Specs hold at 360px and at 375px (the UI_HANDOFF checkpoint).
 8. **Tester checks.** (a) Staff sees Sales register, Movement and Low stock only, and a direct GST URL shows "Not allowed for your role."; (b) a `to` date before `from` shows the field error; (c) Export disabled on an empty set; (d) a 1-row page at 360 scrolls only the table; (e) the print view titles carry no customer name; (f) each row's link opens a document with the row's amount.
 
-## 12. Not in this doc
+## 12. Charts
 
-Profit and loss, margins, charts, saved reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock, customer grouping (V2), and anything under `src/`.
+One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`, `ChartConfig`, Recharts). Series colour `--chart-1` (and `--chart-2` for a second series) from `DARK_MODE_DESIGN.md`; grid lines `--border`, horizontal only; legend `text-muted-foreground`. No gradients, no glow, no entrance animation (bars appear at once, and reduced motion is the same). Charts sit above the summary strip and the table; the table stays as the proof. Charts are on screen only: print and CSV carry the tables.
+
+**Shared rules**
+
+- **Money on axes.** Indian grouping. Axis ticks abbreviated: `₹1 L`, `₹10 L`, `₹1 Cr`. Tooltips and screen-reader text in full: `₹11,80,000.00`. Bar heights are the only place a string becomes a number; no total is ever computed on the chart side.
+- **Size.** 240px high from `sm`; 200px at 360px. Two-chart pages stack below `md`.
+- **Months.** Every month in the range, zero where empty (same as R3). At 360px, label every third month so labels never overlap; no sideways scroll.
+- **Drill.** A bar or segment that drills is a focusable element (Tab, Enter), with the same focus ring as a row. The tooltip also shows on focus. Bars that do not drill are not focusable.
+- **Screen readers.** The chart is `role="img"` with an `aria-label` that gives the headline (for example "Sales by month, 1 Apr to 31 Dec 2026: highest Dec 2026, ₹4,20,000.00"). A visually hidden table with the same numbers follows it.
+- **Empty.** No data in the range: no chart, one muted line in the card's place ("No sales in this period."). Filters match nothing: "No matches for these filters."
+- **Skeleton.** A 240px block with four bar stubs at fixed heights. Not pulsing under reduced motion.
+- **Errors.** Charts share the page's result, so they fail with it (section 1). No separate chart error.
+- **Units.** No chart adds quantities across items. Where a quantity is charted, it is one item at a time, with its unit on the axis.
+
+**Per report**
+
+| Report | Chart | Axes and units | Drill | Empty |
+|---|---|---|---|---|
+| Sales register | **Sales by month** (column) and **Top 5 customers** (horizontal bar, to the right on `xl`) | Months (x); ₹ taxable value plus tax, i.e. `total` (y). Customers: name (y), ₹ total (x) | Customer bar opens the register for that customer: `/reports/sales-register` with `contact` set and the same dates | No issued invoices in range |
+| Receivables, Payables | **Ageing buckets** (column) and **Biggest debtors** / **Biggest creditors** (horizontal bar, top 5 by open) | Four buckets (x), ₹ open (y). Contacts: name (y), ₹ open (x) | Contact bar opens its statement. Buckets do not drill (the register has no bucket filter). Caption: "Click a contact to see its statement." | No open invoices / bills |
+| GST summary | **Tax collected and claimable by month** (grouped column: output tax, input tax claimable) | Months (x); ₹ tax (y) | None. The "Sales" and "Purchases" links in the table are the drill (contract §7) | No sales or bills in range |
+| Stock valuation | **Value by item type** (horizontal bar, one bar per type) | Type names (y); ₹ at current cost (x). Up to 8 types, rest as "Other types" | Type bar opens the valuation filtered to that type: `kindId` set | No stock on hand |
+| Stock movement | **In and out over time** (grouped column), **only when one item is chosen** | Months (x); quantity with unit from the item (y) | None (the item's ledger is the row link) | No stock moved for this item. Without an item: "Pick one item to see its movement over time. Totals are not added across units." |
+| Production output | **Output by month** (column) | Months (x). Without an item: orders completed (count). With an item: quantity made in its unit (y) | None; the recipe is the row link | No production completed |
+
+**Notes for Frontend**
+
+- Bucket chart: use the totals row, not a re-sum.
+- Stock valuation: items with no cost count as ₹0 in the chart; the caption says "Items with no cost set count as ₹0."
+- Production chart: "Output" is the quantity, never summed across items.
+
+**Chart data Backend returns.** Added to each result, computed over the whole filtered set (not the page), from the same query as the totals. Each is a new field; the contract's `Page` and result types get `chart` (and the two GST fields below).
+
+| Result | Field | Shape |
+|---|---|---|
+| `salesRegister` | `chart.byMonth` | `{ month: "YYYY-MM", total: DecimalText, count: number }[]`, ISSUED only, zero months included |
+| `salesRegister` | `chart.topCustomers` | `{ contactId, name, total: DecimalText, href }[]`, top 5 by `total`; `chart.customerCount` = all customers with sales in range |
+| `receivablesAgeing`, `payablesAgeing` | `chart.buckets` | `{ b0_30, b31_60, b61_90, b90plus: DecimalText }` (same as the totals row) |
+| `receivablesAgeing`, `payablesAgeing` | `chart.topContacts` | `{ contactId, contactName, open: DecimalText, statementHref }[]`, top 5 by `open` |
+| `gstSummary` | `GstMonth.outTax`, `GstMonth.inTaxClaimable` | `outCgst + outSgst + outIgst` and `inCgst + inSgst + inIgst` for the month, `DecimalText` |
+| `stockValuation` | `chart.byKind` | `{ kindId, kindName, count, value: DecimalText }[]`, sorted by `value`; `chart.noCostCount` |
+| `stockMovement` | `chart.series` | `null` unless `itemId` is set; then `{ unit, points: { month: "YYYY-MM", in: DecimalText, out: DecimalText }[] }`, zero months included |
+| `productionOutput` | `chart.byMonth` | `{ month, orders: number, quantity: DecimalText \| null }[]`; `quantity` is set only when `outputItemId` is set |
+
+- **Rule for Backend:** the chart arrays are `GROUP BY` queries on the same filters as the table; they add no paging and no new filters.
+- **Contract change needed.** Contract §12 lists charts as out of scope. This section adds them, so Architect should amend the contract (fields above) before Backend builds them.
+
+## 13. Not in this doc
+
+Profit and loss, margins, print or CSV charts, saved reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock, customer grouping (V2), and anything under `src/`. Not charted, because the owner's list did not name them: Purchase register, Statement and Low stock (their tables carry the view).
