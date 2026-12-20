@@ -150,6 +150,7 @@ Assumes T09 and T10 are on main and the automatic tests from AUTOTEST_PLAN exist
 - **GST return filing** (GSTR-1, GSTR-3B) and any upload to the GST portal. Moppo gives the figures; the accountant files.
 - **Profit and loss, balance sheet, cash flow, bank reconciliation.** A simple margin per item may be added later if the owner asks; not in V1.
 - **Customer and supplier price analysis, trends and charts** (analytics trends are out of V1 per the brief).
+- **Customer type list and customer grouping, with per-type prices:** V2 (brief section 3). No group column or group filter in these reports.
 - **Custom report builder, saved reports, scheduled email reports.**
 - **Dashboard figures** (T13) and **server-side PDF files** (print view covers V1).
 - **Excel-native (.xlsx) files.** CSV opens in Excel; `.xlsx` is a later addition (backlog item 7).

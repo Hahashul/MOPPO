@@ -38,7 +38,7 @@ Detailed documentation follows V1.
 
 ## 3. Nice-to-have (V2)
 
-Analytics trends, customer-group pricing, batch tracking, CSV import, editable roles, guided setup improvements, role-based dashboards, command palette, business templates, full accounting, payroll, error monitoring.
+Analytics trends, customer-group pricing, customer type list and customer grouping (with per-type prices), batch tracking, CSV import, editable roles, guided setup improvements, role-based dashboards, command palette, business templates, full accounting, payroll, error monitoring.
 
 ## 4. Out of scope for V1
 
