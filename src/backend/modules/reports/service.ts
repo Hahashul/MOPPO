@@ -1,0 +1,598 @@
+import { Prisma, type Role } from "@prisma/client";
+import type { z } from "zod";
+import type { db } from "@/backend/database/db";
+import { isManager, type Action } from "@/backend/lib/authorize";
+import type { Ctx } from "@/backend/lib/ctx";
+import { escapeLike } from "@/backend/lib/filters";
+import { runService } from "@/backend/lib/service-run";
+import { onAccountOf, openByAge } from "@/backend/modules/payments/due";
+import { todayIst } from "@/backend/modules/payments/schema";
+import {
+  ageingInput, BASIC_REPORTS, BASIS, BUCKETS, EXPORT_BATCH, exportInput, GST_NOTE, invalidFrom, istEnd, istStart,
+  lowStockInput, MAX_EXPORT_ROWS, monthsOf, movementInput, productionInput, rangeInput, rangeOf, REPORT_IDS, REPORT_PAGE_SIZE,
+  refuse, registerInput, ReportRefusal, statementInput, valuationInput,
+  type AgeingRow, type AgeingTotals, type ExportFile, type GstMonth, type GstSummary, type GstTotals, type LowStockRow, type MovementRow,
+  type Page, type ProductionRow, type PurchaseRow, type PurchaseTotals, type Range, type ReportError, type ReportId, type ReportResult,
+  type SalesRow, type SalesTotals, type StatementRow, type StatementTotals, type ValuationRow,
+} from "./schema";
+
+// Reports (T11). They only read: every figure is added up in SQL from the stored
+// documents, so a total always equals its rows. Each report is one definition
+// (filters, rows, totals, CSV columns) used by its screen function and the export.
+
+const Decimal = Prisma.Decimal;
+type Decimal = Prisma.Decimal;
+type DecimalValue = Prisma.Decimal | string | number;
+type Db = ReturnType<typeof db>;
+
+const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Role) => Promise<T>) =>
+  runService<T, ReportError>(ctx, action, { busy: refuse.busy(), retry: refuse.retry() }, work);
+
+const ZERO = new Decimal(0);
+const dec = (v: unknown) => new Decimal(v as DecimalValue);
+const m2 = (v: unknown) => dec(v ?? 0).toFixed(2);
+const q3 = (v: unknown) => dec(v ?? 0).toFixed(3);
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const sumOf = (xs: Decimal[]) => xs.reduce((a, b) => a.plus(b), ZERO);
+const like = (q: string) => `%${escapeLike(q)}%`;
+
+function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const p = schema.safeParse(input ?? {});
+  if (!p.success) throw new ReportRefusal(invalidFrom(p.error.issues));
+  return p.data;
+}
+
+// ---------- The shape of a report ----------
+
+type Def<F, R, T> = {
+  access: "report.basic" | "report.full";
+  parse: (input: unknown) => F;
+  resolve?: (client: Db, co: string, f: F) => Promise<F>; // checks that need the database (a contact)
+  rows: (client: Db, co: string, f: F, skip: number, take: number, after?: R) => Promise<R[]>; // `after`: the last row read, for registers that export by keyset
+  keyset?: boolean;
+  count: (client: Db, co: string, f: F) => Promise<number>;
+  totals: (client: Db, co: string, f: F) => Promise<T>;
+  basis: (f: F) => string;
+  headers: string[];
+  cells: (r: R) => string[];
+  totalCells: (t: T) => string[];
+  file: (f: F, today: string) => string;
+  tail?: string[]; // a closing line of the CSV
+};
+
+/** Runs `fn` once per filter object, so rows and totals that come from one query don't ask twice. */
+const once = <F extends object, V>(fn: (client: Db, co: string, f: F) => Promise<V>) => {
+  const seen = new WeakMap<F, Promise<V>>();
+  return (client: Db, co: string, f: F) => {
+    let hit = seen.get(f);
+    if (!hit) seen.set(f, (hit = fn(client, co, f)));
+    return hit;
+  };
+};
+
+const withRange = <S extends z.ZodType<{ from?: string; to?: string }>>(schema: S) => (input: unknown) => {
+  const f = parse(schema, input);
+  return { ...f, ...rangeOf(f) };
+};
+
+/** The screen function of a paged report. */
+function screen<F extends { page: number }, R, T, X extends object = object>(d: Def<F, R, T>, extra?: (f: F) => X) {
+  return (ctx: Ctx, input: unknown): Promise<ReportResult<Page<R, T> & X>> =>
+    run(ctx, d.access, async (ctx, client) => {
+      const co = ctx.companyId;
+      const parsed = d.parse(input);
+      const f = d.resolve ? await d.resolve(client, co, parsed) : parsed;
+      const [rows, total, totals] = await Promise.all([
+        d.rows(client, co, f, (f.page - 1) * REPORT_PAGE_SIZE, REPORT_PAGE_SIZE), d.count(client, co, f), d.totals(client, co, f),
+      ]);
+      return {
+        rows, totals, page: f.page, pageCount: Math.max(1, Math.ceil(total / REPORT_PAGE_SIZE)), total, basis: d.basis(f), ...(extra?.(f) ?? ({} as X)),
+      };
+    });
+}
+
+// ---------- R1 and R2: registers ----------
+
+type RegisterFilter = Range & { contactId?: string; includeCancelled: boolean; page: number };
+
+/** Sales and purchases have the same register shape; only the table and column names differ (constants, never input). */
+function registerSql(kind: "sale" | "purchase") {
+  const sale = kind === "sale";
+  const t = Prisma.raw(sale ? `"Sale"` : `"Purchase"`);
+  const date = Prisma.raw(sale ? `s."invoiceDate"` : `s."billDate"`);
+  const who = Prisma.raw(sale ? `s."contactId"` : `s."supplierId"`);
+  const open = sale ? "ISSUED" : "RECEIVED";
+  const where = (co: string, f: RegisterFilter) => Prisma.sql`
+    s."companyId" = ${co} AND s.status::text = ANY(${f.includeCancelled ? [open, "CANCELLED"] : [open]})
+    AND ${date} BETWEEN ${f.from}::date AND ${f.to}::date ${f.contactId ? Prisma.sql`AND ${who} = ${f.contactId}` : Prisma.empty}`;
+  const sums = (extra: Prisma.Sql) => Prisma.sql`
+    count(*) FILTER (WHERE s.status::text = ${open})::int AS count,
+    COALESCE(SUM(s.subtotal) FILTER (WHERE s.status::text = ${open}), 0) AS taxable,
+    COALESCE(SUM(s.cgst) FILTER (WHERE s.status::text = ${open}), 0) AS cgst,
+    COALESCE(SUM(s.sgst) FILTER (WHERE s.status::text = ${open}), 0) AS sgst,
+    COALESCE(SUM(s.igst) FILTER (WHERE s.status::text = ${open}), 0) AS igst,
+    COALESCE(SUM(s.total) FILTER (WHERE s.status::text = ${open}), 0) AS total ${extra}`;
+  const count = async (client: Db, co: string, f: RegisterFilter) =>
+    (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ${t} s WHERE ${where(co, f)}`)[0].n;
+  return { t, date, open, where, sums, count };
+}
+
+type Money = { taxable: unknown; cgst: unknown; sgst: unknown; igst: unknown; total: unknown };
+const money = (r: Money, cancelled: boolean) =>
+  cancelled
+    ? { taxable: "0.00", cgst: "0.00", sgst: "0.00", igst: "0.00", total: "0.00" }
+    : { taxable: m2(r.taxable), cgst: m2(r.cgst), sgst: m2(r.sgst), igst: m2(r.igst), total: m2(r.total) };
+const STATUS_WORD = { ISSUED: "Issued", RECEIVED: "Received", CANCELLED: "Cancelled" } as const;
+const SUPPLY_WORD = { INTRA: "Same state", INTER: "Other state", NONE: "Bill of supply" } as const;
+
+const S = registerSql("sale");
+const salesDef: Def<RegisterFilter, SalesRow, SalesTotals> = {
+  access: "report.basic",
+  parse: withRange(registerInput),
+  keyset: true,
+  rows: async (client, co, f, skip, take, after) => {
+    const rows = await client.$queryRaw<(Money & {
+      id: string; date: Date; number: string; buyerName: string; buyerGstin: string | null; supplyType: SalesRow["supplyType"]; status: SalesRow["status"];
+    })[]>`
+      SELECT s.id, s."invoiceDate" AS date, s.number, s."buyerName", s."buyerGstin", s."supplyType"::text AS "supplyType",
+        s.subtotal AS taxable, s.cgst, s.sgst, s.igst, s.total, s.status::text AS status
+      FROM "Sale" s WHERE ${S.where(co, f)}
+      ${after ? Prisma.sql`AND (s."invoiceDate", s.number, s.id) < (${after.date}::date, ${after.number}, ${after.saleId})` : Prisma.empty}
+      ORDER BY s."invoiceDate" DESC, s.number DESC, s.id DESC LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({
+      saleId: r.id, date: day(r.date), number: r.number, buyerName: r.buyerName, buyerGstin: r.buyerGstin, supplyType: r.supplyType,
+      ...money(r, r.status === "CANCELLED"), status: r.status, href: `/sales/${r.id}`,
+    }));
+  },
+  count: S.count,
+  totals: async (client, co, f) => {
+    const [r] = await client.$queryRaw<(Money & { count: number })[]>`SELECT ${S.sums(Prisma.empty)} FROM "Sale" s WHERE ${S.where(co, f)}`;
+    return { count: r.count, ...money(r, false) };
+  },
+  basis: (f) => BASIS.sales(f),
+  headers: ["Date", "Invoice", "Buyer", "Buyer GSTIN", "Supply", "Taxable value", "CGST", "SGST", "IGST", "Total", "Status"],
+  cells: (r) => [r.date, r.number, r.buyerName, r.buyerGstin ?? "", SUPPLY_WORD[r.supplyType], r.taxable, r.cgst, r.sgst, r.igst, r.total, STATUS_WORD[r.status]],
+  totalCells: (t) => ["Total", `${t.count} invoices`, "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.total, ""],
+  file: (f) => `sales-register_${f.from}_${f.to}.csv`,
+};
+
+const P = registerSql("purchase");
+const purchaseDef: Def<RegisterFilter, PurchaseRow, PurchaseTotals> = {
+  access: "report.full",
+  parse: withRange(registerInput),
+  keyset: true,
+  rows: async (client, co, f, skip, take, after) => {
+    const rows = await client.$queryRaw<(Money & {
+      id: string; date: Date; number: string; billNo: string; supplierName: string; supplierGstin: string | null; supplyType: PurchaseRow["supplyType"];
+      roundOff: unknown; status: PurchaseRow["status"];
+    })[]>`
+      SELECT s.id, s."billDate" AS date, s.number, s."billNo", s."supplierName", s."supplierGstin", s."supplyType"::text AS "supplyType",
+        s.subtotal AS taxable, s.cgst, s.sgst, s.igst, s."roundOff", s.total, s.status::text AS status
+      FROM "Purchase" s WHERE ${P.where(co, f)}
+      ${after ? Prisma.sql`AND (s."billDate", s.number, s.id) < (${after.date}::date, ${after.number}, ${after.purchaseId})` : Prisma.empty}
+      ORDER BY s."billDate" DESC, s.number DESC, s.id DESC LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({
+      purchaseId: r.id, date: day(r.date), number: r.number, billNo: r.billNo, supplierName: r.supplierName, supplierGstin: r.supplierGstin,
+      supplyType: r.supplyType, ...money(r, r.status === "CANCELLED"), roundOff: r.status === "CANCELLED" ? "0.00" : m2(r.roundOff), status: r.status,
+      href: `/purchases/${r.id}`,
+    }));
+  },
+  count: P.count,
+  totals: async (client, co, f) => {
+    const [r] = await client.$queryRaw<(Money & { count: number; roundOff: unknown })[]>`
+      SELECT ${P.sums(Prisma.sql`, COALESCE(SUM(s."roundOff") FILTER (WHERE s.status::text = ${P.open}), 0) AS "roundOff"`)}
+      FROM "Purchase" s WHERE ${P.where(co, f)}`;
+    return { count: r.count, ...money(r, false), roundOff: m2(r.roundOff) };
+  },
+  basis: (f) => BASIS.purchases(f),
+  headers: ["Date", "Our number", "Supplier bill no", "Supplier", "Supplier GSTIN", "Supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Total", "Status"],
+  cells: (r) => [r.date, r.number, r.billNo, r.supplierName, r.supplierGstin ?? "", SUPPLY_WORD[r.supplyType], r.taxable, r.cgst, r.sgst, r.igst, r.roundOff, r.total, STATUS_WORD[r.status]],
+  totalCells: (t) => ["Total", `${t.count} bills`, "", "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.roundOff, t.total, ""],
+  file: (f) => `purchase-register_${f.from}_${f.to}.csv`,
+};
+
+// ---------- R3: GST summary by month ----------
+
+type Parts = { m: string } & Record<string, unknown>;
+
+const gstMonths = once(async (client: Db, co: string, f: Range): Promise<GstMonth[]> => {
+  const between = Prisma.sql`BETWEEN ${f.from}::date AND ${f.to}::date`;
+  const [sales, bills, claim] = await Promise.all([
+    client.$queryRaw<Parts[]>`
+      SELECT to_char("invoiceDate", 'YYYY-MM') AS m,
+        COALESCE(SUM(subtotal) FILTER (WHERE "supplyType" <> 'NONE'), 0) AS "outTaxable",
+        COALESCE(SUM(subtotal) FILTER (WHERE "supplyType" = 'NONE'), 0) AS bos,
+        SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst
+      FROM "Sale" WHERE "companyId" = ${co} AND status = 'ISSUED' AND "invoiceDate" ${between} GROUP BY 1`,
+    client.$queryRaw<Parts[]>`
+      SELECT to_char("billDate", 'YYYY-MM') AS m, SUM(subtotal) AS taxable, SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst, SUM("roundOff") AS "roundOff"
+      FROM "Purchase" WHERE "companyId" = ${co} AND status = 'RECEIVED' AND "billDate" ${between} GROUP BY 1`,
+    // Claimable tax is the line tax of a regular-registered buyer's lines not marked as non-claimable.
+    client.$queryRaw<Parts[]>`
+      SELECT to_char(p."billDate", 'YYYY-MM') AS m, SUM(l.cgst) AS cgst, SUM(l.sgst) AS sgst, SUM(l.igst) AS igst
+      FROM "PurchaseLine" l JOIN "Purchase" p ON p.id = l."purchaseId" AND p."companyId" = ${co}
+      WHERE l."companyId" = ${co} AND p.status = 'RECEIVED' AND p."companyGstRegistration" = 'REGULAR' AND NOT l."gstNotClaimable"
+        AND p."billDate" ${between} GROUP BY 1`,
+  ]);
+  const by = (xs: Parts[]) => new Map(xs.map((x) => [x.m, x]));
+  const [s, b, c] = [by(sales), by(bills), by(claim)];
+  return monthsOf(f).map((month) => {
+    const [so, bo, cl] = [s.get(month), b.get(month), c.get(month)];
+    const v = (row: Parts | undefined, key: string) => dec(row?.[key] ?? 0);
+    const inC = v(cl, "cgst"), inS = v(cl, "sgst"), inI = v(cl, "igst");
+    const out = v(so, "cgst").plus(v(so, "sgst")).plus(v(so, "igst"));
+    return {
+      month, outTaxable: m2(v(so, "outTaxable")), billOfSupplyValue: m2(v(so, "bos")), outCgst: m2(v(so, "cgst")), outSgst: m2(v(so, "sgst")), outIgst: m2(v(so, "igst")),
+      inTaxable: m2(v(bo, "taxable")), inCgst: m2(inC), inSgst: m2(inS), inIgst: m2(inI),
+      ncCgst: m2(v(bo, "cgst").minus(inC)), ncSgst: m2(v(bo, "sgst").minus(inS)), ncIgst: m2(v(bo, "igst").minus(inI)),
+      inRoundOff: m2(v(bo, "roundOff")), netPayable: m2(out.minus(inC).minus(inS).minus(inI)),
+    };
+  });
+});
+
+const GST_KEYS = [
+  "outTaxable", "billOfSupplyValue", "outCgst", "outSgst", "outIgst", "inTaxable", "inCgst", "inSgst", "inIgst",
+  "ncCgst", "ncSgst", "ncIgst", "inRoundOff", "netPayable",
+] as const;
+
+const gstDef: Def<Range, GstMonth, GstTotals> = {
+  access: "report.full",
+  parse: withRange(rangeInput),
+  rows: (client, co, f) => gstMonths(client, co, f),
+  count: async (client, co, f) => (await gstMonths(client, co, f)).length,
+  totals: async (client, co, f) => {
+    const rows = await gstMonths(client, co, f);
+    return Object.fromEntries(GST_KEYS.map((k) => [k, m2(sumOf(rows.map((r) => dec(r[k]))))])) as GstTotals;
+  },
+  basis: (f) => BASIS.gst(f),
+  headers: ["Month", "Taxable sales", "Bill of supply", "Output CGST", "Output SGST", "Output IGST", "Taxable purchases", "Input CGST", "Input SGST", "Input IGST",
+    "Not claimable CGST", "Not claimable SGST", "Not claimable IGST", "Purchase round off", "Net tax payable"],
+  cells: (r) => [r.month, ...GST_KEYS.map((k) => r[k])],
+  totalCells: (t) => ["Total", ...GST_KEYS.map((k) => t[k])],
+  file: (f) => `gst-summary_${f.from}_${f.to}.csv`,
+  tail: [GST_NOTE],
+};
+
+// ---------- R4 and R5: ageing ----------
+
+type AgeingFilter = { contactId?: string; page: number };
+const ageingAll = (side: "RECEIVED" | "PAID") =>
+  once(async (client: Db, co: string, f: AgeingFilter): Promise<AgeingRow[]> => {
+    const [aged, onAccount] = await Promise.all([openByAge(client, co, side, todayIst(), f.contactId), onAccountOf(client, co, side, f.contactId)]);
+    const by = new Map(aged.map((a) => [a.contactId, a]));
+    for (const [id, a] of onAccount) if (a.gt(ZERO) && !by.has(id)) by.set(id, { contactId: id, b0_30: ZERO, b31_60: ZERO, b61_90: ZERO, b90plus: ZERO });
+    const names = new Map((await client.contact.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+    const label = side === "RECEIVED" ? "RECEIVABLE" : "PAYABLE";
+    return [...by.values()]
+      .map((b) => {
+        const open = sumOf(BUCKETS.map((k) => b[k]));
+        const held = onAccount.get(b.contactId) ?? ZERO;
+        const acc = held.gt(ZERO) ? held : ZERO;
+        return {
+          contactId: b.contactId, contactName: names.get(b.contactId) ?? "", b0_30: m2(b.b0_30), b31_60: m2(b.b31_60), b61_90: m2(b.b61_90), b90plus: m2(b.b90plus),
+          open: m2(open), onAccount: m2(acc), net: m2(open.minus(acc)), statementHref: `/reports/statement/${b.contactId}?side=${label}`,
+        };
+      })
+      .filter((r) => dec(r.open).gt(ZERO) || dec(r.onAccount).gt(ZERO))
+      .sort((a, b) => dec(b.open).comparedTo(dec(a.open)) || a.contactName.localeCompare(b.contactName) || a.contactId.localeCompare(b.contactId));
+  });
+
+function ageingDef(side: "RECEIVED" | "PAID"): Def<AgeingFilter, AgeingRow, AgeingTotals> {
+  const all = ageingAll(side);
+  return {
+    access: "report.full",
+    parse: (i) => parse(ageingInput, i),
+    rows: async (client, co, f, skip, take) => (await all(client, co, f)).slice(skip, skip + take),
+    count: async (client, co, f) => (await all(client, co, f)).length,
+    totals: async (client, co, f) => {
+      const rows = await all(client, co, f);
+      const t = (k: keyof AgeingTotals) => m2(sumOf(rows.map((r) => dec(r[k]))));
+      return { b0_30: t("b0_30"), b31_60: t("b31_60"), b61_90: t("b61_90"), b90plus: t("b90plus"), open: t("open"), onAccount: t("onAccount"), net: t("net") };
+    },
+    basis: () => (side === "RECEIVED" ? BASIS.receivables : BASIS.payables)(todayIst()),
+    headers: [side === "RECEIVED" ? "Customer" : "Supplier", "0 to 30 days", "31 to 60 days", "61 to 90 days", "Over 90 days", "Open", "On account", "Net"],
+    cells: (r) => [r.contactName, r.b0_30, r.b31_60, r.b61_90, r.b90plus, r.open, r.onAccount, r.net],
+    totalCells: (t) => ["Total", t.b0_30, t.b31_60, t.b61_90, t.b90plus, t.open, t.onAccount, t.net],
+    file: (_f, today) => `${side === "RECEIVED" ? "receivables" : "payables"}_${today}.csv`,
+  };
+}
+
+// ---------- R6: statement ----------
+
+type Side = "RECEIVABLE" | "PAYABLE";
+type StatementFilter = Range & { contactId: string; side?: Side; page: number; resolved?: { side: Side; name: string } };
+
+/** Every entry of one side up to `to`, as debit and credit columns. */
+function entries(co: string, f: StatementFilter) {
+  return f.resolved?.side === "RECEIVABLE"
+    ? Prisma.sql`
+        SELECT 'INVOICE' AS type, s.id, s."invoiceDate" AS date, s.number, NULL::text AS ref, s.total AS debit, 0::numeric AS credit, s."createdAt" AS at
+        FROM "Sale" s WHERE s."companyId" = ${co} AND s."contactId" = ${f.contactId} AND s.status = 'ISSUED' AND s."invoiceDate" <= ${f.to}::date
+        UNION ALL
+        SELECT 'RECEIPT', p.id, p."paidOn", p.number, p.reference, 0::numeric, p.amount, p."createdAt"
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'RECEIVED' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date`
+    : Prisma.sql`
+        SELECT 'BILL' AS type, s.id, s."billDate" AS date, s.number, s."billNo" AS ref, 0::numeric AS debit, s.total AS credit, s."createdAt" AS at
+        FROM "Purchase" s WHERE s."companyId" = ${co} AND s."supplierId" = ${f.contactId} AND s.status = 'RECEIVED' AND s."billDate" <= ${f.to}::date
+        UNION ALL
+        SELECT 'PAYMENT', p.id, p."paidOn", p.number, p.reference, p.amount, 0::numeric, p."createdAt"
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'PAID' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date`;
+}
+
+/** What each entry adds to "amount owed on this side": receivable debit - credit, payable credit - debit. */
+const owed = (f: StatementFilter) => (f.resolved?.side === "RECEIVABLE" ? Prisma.sql`(debit - credit)` : Prisma.sql`(credit - debit)`);
+
+const statementTotals = once(async (client: Db, co: string, f: StatementFilter): Promise<StatementTotals & { n: number }> => {
+  const [r] = await client.$queryRaw<{ opening: unknown; debit: unknown; credit: unknown; moved: unknown; n: number }[]>`
+    WITH e AS (${entries(co, f)})
+    SELECT COALESCE(SUM(${owed(f)}) FILTER (WHERE date < ${f.from}::date), 0) AS opening,
+      COALESCE(SUM(debit) FILTER (WHERE date >= ${f.from}::date), 0) AS debit,
+      COALESCE(SUM(credit) FILTER (WHERE date >= ${f.from}::date), 0) AS credit,
+      COALESCE(SUM(${owed(f)}) FILTER (WHERE date >= ${f.from}::date), 0) AS moved,
+      (count(*) FILTER (WHERE date >= ${f.from}::date))::int AS n FROM e`;
+  return { opening: m2(r.opening), debit: m2(r.debit), credit: m2(r.credit), closing: m2(dec(r.opening).plus(dec(r.moved))), n: r.n };
+});
+
+const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments" } as const;
+const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment" } as const;
+
+const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
+  access: "report.full",
+  parse: withRange(statementInput) as (i: unknown) => StatementFilter,
+  resolve: async (client, _co, f) => {
+    const c = await client.contact.findFirst({ where: { id: f.contactId }, select: { name: true, type: true } });
+    if (!c) throw new ReportRefusal(refuse.contact());
+    const side = f.side ?? (c.type === "CUSTOMER" ? "RECEIVABLE" : c.type === "SUPPLIER" ? "PAYABLE" : undefined);
+    if (!side) throw new ReportRefusal(refuse.invalid("Choose receivable or payable.", "side"));
+    if ((side === "RECEIVABLE" && c.type === "SUPPLIER") || (side === "PAYABLE" && c.type === "CUSTOMER")) {
+      throw new ReportRefusal(refuse.invalid(`This contact is not a ${side === "RECEIVABLE" ? "customer" : "supplier"}.`, "side"));
+    }
+    return { ...f, side, resolved: { side, name: c.name } };
+  },
+  rows: async (client, co, f, skip, take) => {
+    const totals = await statementTotals(client, co, f);
+    const opening: StatementRow[] = skip === 0 ? [{ date: null, type: "OPENING", number: null, ref: null, debit: "0.00", credit: "0.00", balance: totals.opening, href: null }] : [];
+    const offset = Math.max(0, skip - 1);
+    const limit = skip === 0 ? take - 1 : take;
+    const rows = await client.$queryRaw<{ type: keyof typeof HREF; id: string; date: Date; number: string; ref: string | null; debit: unknown; credit: unknown; balance: unknown }[]>`
+      WITH e AS (${entries(co, f)}),
+      r AS (SELECT e.*, SUM(${owed(f)}) OVER (ORDER BY date, at, id) AS balance FROM e)
+      SELECT * FROM r WHERE date >= ${f.from}::date ORDER BY date, at, id LIMIT ${limit} OFFSET ${offset}`;
+    return [
+      ...opening,
+      ...rows.map((r) => ({
+        date: day(r.date), type: r.type, number: r.number, ref: r.ref, debit: m2(r.debit), credit: m2(r.credit), balance: m2(r.balance), href: `/${HREF[r.type]}/${r.id}`,
+      })),
+    ];
+  },
+  count: async (client, co, f) => (await statementTotals(client, co, f)).n + 1, // the opening row counts as a row
+  totals: async (client, co, f) => {
+    const t = await statementTotals(client, co, f);
+    return { opening: t.opening, debit: t.debit, credit: t.credit, closing: t.closing };
+  },
+  basis: (f) => BASIS.statement(f, f.resolved?.side ?? "RECEIVABLE"),
+  headers: ["Date", "Type", "Number", "Reference", "Debit", "Credit", "Balance"],
+  cells: (r) => [r.date ?? "", TYPE_WORD[r.type], r.number ?? "", r.ref ?? "", r.debit, r.credit, r.balance],
+  totalCells: (t) => ["Total", "", "", "", t.debit, t.credit, t.closing],
+  file: (f) => `statement_${f.from}_${f.to}.csv`,
+};
+
+// ---------- R7 to R9: stock ----------
+
+type StockFilter = { itemId?: string; kindId?: string; q?: string; page: number };
+
+/** Items of stock-tracking types with their on hand (all stores added up; V1 has one). */
+const stockFrom = (co: string) => Prisma.sql`
+  FROM "Item" i
+  JOIN "ItemKind" k ON k.id = i."kindId" AND k."companyId" = ${co} AND k."tracksStock"
+  JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${co}
+  LEFT JOIN (SELECT "itemId", SUM(quantity) AS q FROM "StockBalance" WHERE "companyId" = ${co} GROUP BY "itemId") b ON b."itemId" = i.id`;
+const ON_HAND = Prisma.sql`COALESCE(b.q, 0)`;
+const itemFilters = (f: { itemId?: string; kindId?: string; q?: string }) => [
+  ...(f.itemId ? [Prisma.sql`i.id = ${f.itemId}`] : []),
+  ...(f.kindId ? [Prisma.sql`i."kindId" = ${f.kindId}`] : []),
+  ...(f.q ? [Prisma.sql`(i.name ILIKE ${like(f.q)} OR i.sku ILIKE ${like(f.q)})`] : []),
+];
+const whereAll = (co: string, more: Prisma.Sql[]) => Prisma.sql`WHERE ${Prisma.join([Prisma.sql`i."companyId" = ${co}`, ...more], " AND ")}`;
+
+type ValuationFilter = StockFilter & { includeZero: boolean; status: "active" | "archived" | "all" };
+const valuationWhere = (co: string, f: ValuationFilter) =>
+  whereAll(co, [
+    ...itemFilters(f),
+    ...(f.status === "all" ? [] : [Prisma.sql`i."isActive" = ${f.status === "active"}`]),
+    ...(f.includeZero ? [] : [Prisma.sql`${ON_HAND} <> 0`]),
+  ]);
+const VALUE = Prisma.sql`ROUND(${ON_HAND} * i."costPrice", 2)`;
+
+const valuationDef: Def<ValuationFilter, ValuationRow, { count: number; value: string }> = {
+  access: "report.full",
+  parse: (i) => parse(valuationInput, i),
+  rows: async (client, co, f, skip, take) => {
+    const rows = await client.$queryRaw<{ id: string; name: string; sku: string; kindName: string; unit: string; onHand: unknown; costPrice: unknown; value: unknown }[]>`
+      SELECT i.id, i.name, i.sku, k.name AS "kindName", u.name AS unit, ${ON_HAND} AS "onHand", i."costPrice", ${VALUE} AS value
+      ${stockFrom(co)} ${valuationWhere(co, f)} ORDER BY i.name, i.id LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({
+      itemId: r.id, name: r.name, sku: r.sku, kindName: r.kindName, unit: r.unit, onHand: q3(r.onHand), costPrice: m2(r.costPrice), value: m2(r.value),
+      noCost: dec(r.costPrice).isZero() && dec(r.onHand).gt(ZERO), href: `/items/${r.id}`,
+    }));
+  },
+  count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${stockFrom(co)} ${valuationWhere(co, f)}`)[0].n,
+  totals: async (client, co, f) => {
+    const [r] = await client.$queryRaw<{ n: number; value: unknown }[]>`
+      SELECT count(*)::int AS n, COALESCE(SUM(${VALUE}), 0) AS value ${stockFrom(co)} ${valuationWhere(co, f)}`;
+    return { count: r.n, value: m2(r.value) };
+  },
+  basis: () => BASIS.valuation(),
+  headers: ["Item", "SKU", "Type", "Unit", "On hand", "Cost price", "Value", "Note"],
+  cells: (r) => [r.name, r.sku, r.kindName, r.unit, r.onHand, r.costPrice, r.value, r.noCost ? "No cost price" : ""],
+  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", "", t.value, ""],
+  file: (_f, today) => `stock-valuation_${today}.csv`,
+};
+
+type MovementFilter = Range & StockFilter;
+
+/** One row per item with any stock line up to `to`; opening, in and out are sums of the signed lines. */
+const movementSql = (co: string, f: MovementFilter) => Prisma.sql`
+  WITH a AS (
+    SELECT m."itemId",
+      COALESCE(SUM(m.quantity) FILTER (WHERE m."createdAt" < ${istStart(f.from)}), 0) AS opening,
+      COALESCE(SUM(m.quantity) FILTER (WHERE m."createdAt" >= ${istStart(f.from)} AND m.quantity > 0), 0) AS "in",
+      COALESCE(-SUM(m.quantity) FILTER (WHERE m."createdAt" >= ${istStart(f.from)} AND m.quantity < 0), 0) AS "out"
+    FROM "StockMovement" m WHERE m."companyId" = ${co} AND m."createdAt" < ${istEnd(f.to)} GROUP BY m."itemId")
+  SELECT i.id, i.name, i.sku, u.name AS unit, a.opening, a."in", a."out", a.opening + a."in" - a."out" AS closing
+  FROM a JOIN "Item" i ON i.id = a."itemId" AND i."companyId" = ${co}
+  JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${co}
+  ${whereAll(co, [Prisma.sql`(a.opening <> 0 OR a."in" <> 0 OR a."out" <> 0)`, ...itemFilters(f)])}`;
+
+const movementDef: Def<MovementFilter, MovementRow, { count: number }> = {
+  access: "report.basic",
+  parse: withRange(movementInput),
+  rows: async (client, co, f, skip, take) => {
+    const rows = await client.$queryRaw<{ id: string; name: string; sku: string; unit: string; opening: unknown; in: unknown; out: unknown; closing: unknown }[]>`
+      ${movementSql(co, f)} ORDER BY i.name, i.id LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({ itemId: r.id, name: r.name, sku: r.sku, unit: r.unit, opening: q3(r.opening), in: q3(r.in), out: q3(r.out), closing: q3(r.closing), href: `/items/${r.id}` }));
+  },
+  count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM (${movementSql(co, f)}) x`)[0].n,
+  totals: async (client, co, f) => ({ count: await movementDef.count(client, co, f) }),
+  basis: (f) => BASIS.movement(f),
+  headers: ["Item", "SKU", "Unit", "Opening", "In", "Out", "Closing"],
+  cells: (r) => [r.name, r.sku, r.unit, r.opening, r.in, r.out, r.closing],
+  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", ""],
+  file: (f) => `stock-movement_${f.from}_${f.to}.csv`,
+};
+
+type LowFilter = { kindId?: string; q?: string; page: number };
+const lowWhere = (co: string, f: LowFilter) =>
+  whereAll(co, [...itemFilters(f), Prisma.sql`i."isActive"`, Prisma.sql`i."reorderLevel" > 0`, Prisma.sql`${ON_HAND} <= i."reorderLevel"`]);
+
+const lowStockDef: Def<LowFilter, LowStockRow, { count: number }> = {
+  access: "report.basic",
+  parse: (i) => parse(lowStockInput, i),
+  rows: async (client, co, f, skip, take) => {
+    const rows = await client.$queryRaw<{ id: string; name: string; sku: string; unit: string; onHand: unknown; reorderLevel: unknown }[]>`
+      SELECT i.id, i.name, i.sku, u.name AS unit, ${ON_HAND} AS "onHand", i."reorderLevel" ${stockFrom(co)} ${lowWhere(co, f)}
+      ORDER BY i."reorderLevel" - ${ON_HAND} DESC, i.name, i.id LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({
+      itemId: r.id, name: r.name, sku: r.sku, unit: r.unit, onHand: q3(r.onHand), reorderLevel: q3(r.reorderLevel), shortBy: q3(dec(r.reorderLevel).minus(dec(r.onHand))), href: `/items/${r.id}`,
+    }));
+  },
+  count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${stockFrom(co)} ${lowWhere(co, f)}`)[0].n,
+  totals: async (client, co, f) => ({ count: await lowStockDef.count(client, co, f) }),
+  basis: () => BASIS.lowStock(),
+  headers: ["Item", "SKU", "Unit", "On hand", "Reorder level", "Short by"],
+  cells: (r) => [r.name, r.sku, r.unit, r.onHand, r.reorderLevel, r.shortBy],
+  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", ""],
+  file: (_f, today) => `low-stock_${today}.csv`,
+};
+
+// ---------- R10: production output ----------
+
+type ProductionFilter = Range & { outputItemId?: string; page: number };
+const productionSql = (co: string, f: ProductionFilter) => Prisma.sql`
+  FROM "ProductionOrder" o WHERE o."companyId" = ${co} AND o.status = 'COMPLETED'
+  AND o."completedAt" >= ${istStart(f.from)} AND o."completedAt" < ${istEnd(f.to)} ${f.outputItemId ? Prisma.sql`AND o."outputItemId" = ${f.outputItemId}` : Prisma.empty}`;
+
+const productionDef: Def<ProductionFilter, ProductionRow, { orders: number; componentCost: string }> = {
+  access: "report.full",
+  parse: withRange(productionInput),
+  rows: async (client, co, f, skip, take) => {
+    const rows = await client.$queryRaw<{ recipeId: string; outputItemId: string; name: string; unit: string; orders: number; quantity: unknown; cost: unknown }[]>`
+      SELECT o."recipeId", (array_agg(o."outputItemId" ORDER BY o."completedAt" DESC))[1] AS "outputItemId",
+        (array_agg(o."outputItemName" ORDER BY o."completedAt" DESC))[1] AS name, (array_agg(o."outputUnitName" ORDER BY o."completedAt" DESC))[1] AS unit,
+        count(*)::int AS orders, SUM(o.quantity) AS quantity, COALESCE(SUM(o."componentCost"), 0) AS cost
+      ${productionSql(co, f)} GROUP BY o."recipeId" ORDER BY 3, o."recipeId" LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => ({
+      recipeId: r.recipeId, outputItemId: r.outputItemId, outputItemName: r.name, unit: r.unit, orders: r.orders, quantity: q3(r.quantity), componentCost: m2(r.cost),
+      href: `/production/recipes/${r.recipeId}`,
+    }));
+  },
+  count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(DISTINCT o."recipeId")::int AS n ${productionSql(co, f)}`)[0].n,
+  totals: async (client, co, f) => {
+    const [r] = await client.$queryRaw<{ orders: number; cost: unknown }[]>`SELECT count(*)::int AS orders, COALESCE(SUM(o."componentCost"), 0) AS cost ${productionSql(co, f)}`;
+    return { orders: r.orders, componentCost: m2(r.cost) };
+  },
+  basis: (f) => BASIS.production(f),
+  headers: ["Item made", "Unit", "Orders", "Quantity made", "Component cost"],
+  cells: (r) => [r.outputItemName, r.unit, String(r.orders), r.quantity, r.componentCost],
+  totalCells: (t) => ["Total", "", String(t.orders), "", t.componentCost],
+  file: (f) => `production_${f.from}_${f.to}.csv`,
+};
+
+// ---------- The screen functions ----------
+
+export const salesRegister = screen(salesDef);
+export const purchaseRegister = screen(purchaseDef);
+export const receivablesAgeing = screen(ageingDef("RECEIVED"));
+export const payablesAgeing = screen(ageingDef("PAID"));
+export const statement = screen(statementDef, (f) => ({ contact: { id: f.contactId, name: f.resolved?.name ?? "" }, side: f.resolved?.side ?? ("RECEIVABLE" as Side) }));
+export const stockValuation = screen(valuationDef);
+export const stockMovement = screen(movementDef);
+export const lowStock = screen(lowStockDef);
+export const productionOutput = screen(productionDef);
+
+/** The GST summary has one row per month and no pages. */
+export function gstSummary(ctx: Ctx, input: unknown): Promise<ReportResult<GstSummary>> {
+  return run(ctx, gstDef.access, async (ctx, client) => {
+    const f = gstDef.parse(input);
+    const [rows, totals] = await Promise.all([gstDef.rows(client, ctx.companyId, f, 0, Infinity), gstDef.totals(client, ctx.companyId, f)]);
+    return { rows, totals, basis: gstDef.basis(f), note: GST_NOTE };
+  });
+}
+
+/** The reports this role may open, for the hub and the menu. */
+export function listAvailableReports(ctx: Ctx): Promise<ReportResult<ReportId[]>> {
+  return run(ctx, "report.basic", async (_ctx, _client, role) => (isManager(role) ? [...REPORT_IDS] : [...BASIC_REPORTS]));
+}
+
+// ---------- CSV export ----------
+
+// The rows and cells of every report have different types; the export only moves them from rows to cells.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const DEFS: Record<ReportId, Def<any, any, any>> = {
+  "sales-register": salesDef, "purchase-register": purchaseDef, "gst-summary": gstDef, receivables: ageingDef("RECEIVED"), payables: ageingDef("PAID"),
+  statement: statementDef, "stock-valuation": valuationDef, "stock-movement": movementDef, "low-stock": lowStockDef, production: productionDef,
+};
+
+// shortcut: counted in memory per server instance (serverless, so only approximate); use a database counter with the pilot-gate rate limits.
+const EXPORTS_PER_MINUTE = 10;
+const exportHits = new Map<string, number[]>();
+export function exportAllowed(userId: string, now = Date.now()): boolean {
+  const recent = (exportHits.get(userId) ?? []).filter((t) => now - t < 60_000);
+  if (recent.length >= EXPORTS_PER_MINUTE) {
+    exportHits.set(userId, recent);
+    return false;
+  }
+  exportHits.set(userId, [...recent, now]);
+  return true;
+}
+
+/** The whole filtered report as rows of cells (header first, totals last), read 1,000 rows at a time. Refuses over 50,000 rows. */
+export function exportReport(ctx: Ctx, input: unknown): Promise<ReportResult<ExportFile>> {
+  const p = exportInput.safeParse(input ?? {});
+  if (!p.success) return Promise.resolve({ ok: false, error: invalidFrom(p.error.issues) });
+  const d = DEFS[p.data.report];
+  return run(ctx, d.access, async (ctx, client) => {
+    const co = ctx.companyId;
+    if (!exportAllowed(ctx.userId)) throw new ReportRefusal(refuse.rate());
+    const parsed = d.parse(input);
+    const f = d.resolve ? await d.resolve(client, co, parsed) : parsed;
+    const n = await d.count(client, co, f);
+    if (n > MAX_EXPORT_ROWS) throw new ReportRefusal(refuse.tooMany(n));
+    const totals = await d.totals(client, co, f);
+    async function* lines() {
+      yield d.headers as string[];
+      let read = 0;
+      let last: unknown;
+      while (read < n) {
+        const batch = await d.rows(client, co, f, d.keyset ? 0 : read, EXPORT_BATCH, last);
+        if (!batch.length) break;
+        for (const r of batch) yield d.cells(r);
+        read += batch.length;
+        last = batch.at(-1);
+      }
+      yield d.totalCells(totals);
+      if (d.tail) yield d.tail;
+    }
+    return { filename: d.file(f, todayIst()), rows: lines() };
+  });
+}

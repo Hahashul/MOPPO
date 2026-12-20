@@ -7,7 +7,7 @@ import { containsText } from "@/backend/lib/filters";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import type { StockTx } from "@/backend/modules/stock/service";
-import { paidOn, type DocKind } from "./due";
+import { onAccountOf, openDocuments, paidOn, type DocKind } from "./due";
 import {
   allocateInput,
   balanceInput,
@@ -460,23 +460,6 @@ export function listPayments(ctx: Ctx, input: unknown): Promise<PaymentResult<Pa
   });
 }
 
-type OpenRow = { id: string; number: string; billNo: string | null; date: Date; total: Decimal; paid: Decimal };
-
-/** Every open document of a contact with what is paid on it: the one place due is added up for the picker and for balances. */
-async function openRows(tx: StockTx, co: string, d: Direction, contactId: string): Promise<OpenRow[]> {
-  return d === "RECEIVED"
-    ? tx.$queryRaw<OpenRow[]>`
-        SELECT s.id, s.number, NULL AS "billNo", s."invoiceDate" AS date, s.total,
-          COALESCE((SELECT SUM(a.amount) FROM "PaymentAllocation" a WHERE a."saleId" = s.id AND a."removedAt" IS NULL), 0) AS paid
-        FROM "Sale" s WHERE s."companyId" = ${co} AND s."contactId" = ${contactId} AND s.status = 'ISSUED'
-        ORDER BY s."invoiceDate", s.number, s.id`
-    : tx.$queryRaw<OpenRow[]>`
-        SELECT s.id, s.number, s."billNo", s."billDate" AS date, s.total,
-          COALESCE((SELECT SUM(a.amount) FROM "PaymentAllocation" a WHERE a."purchaseId" = s.id AND a."removedAt" IS NULL), 0) AS paid
-        FROM "Purchase" s WHERE s."companyId" = ${co} AND s."supplierId" = ${contactId} AND s.status = 'RECEIVED'
-        ORDER BY s."billDate", s.number, s.id`;
-}
-
 /** The contact's open invoices (receipt) or bills (payment) that still owe something, oldest first. */
 export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResult<OpenDocuments>> {
   const p = openDocsInput.safeParse(input);
@@ -485,8 +468,7 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
   return run(ctx, "payment.read", async (ctx, client) => {
     const contact = await loadContact(client, ctx.companyId, contactId, false);
     if (!fitsDirection(contact, direction)) throw new PaymentRefusal(refuse.direction(direction));
-    const documents: OpenDocument[] = (await openRows(client, ctx.companyId, direction, contactId))
-      .filter((r) => r.total.gt(r.paid))
+    const documents: OpenDocument[] = (await openDocuments(client, ctx.companyId, direction, contactId))
       .map((r) => ({
         documentId: r.id, documentType: kindOf(direction), number: r.number, billNo: r.billNo, date: day(r.date),
         total: text(r.total), paid: text(r.paid), due: text(r.total.minus(r.paid)),
@@ -496,12 +478,10 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
 }
 
 async function sideOf(tx: StockTx, co: string, d: Direction, contactId: string): Promise<BalanceSide> {
-  const rows = await openRows(tx, co, d, contactId);
-  const [{ onAccount }] = await tx.$queryRaw<{ onAccount: Decimal }[]>`
-    SELECT COALESCE(SUM(p.amount - COALESCE((SELECT SUM(a.amount) FROM "PaymentAllocation" a WHERE a."paymentId" = p.id AND a."removedAt" IS NULL), 0)), 0) AS "onAccount"
-    FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${contactId} AND p.direction = ${d}::"PaymentDirection" AND p.status = 'ACTIVE'`;
+  const [rows, onAccounts] = await Promise.all([openDocuments(tx, co, d, contactId), onAccountOf(tx, co, d, contactId)]);
+  const onAccount = onAccounts.get(contactId) ?? ZERO;
   const due = sum(rows.map((r) => r.total.minus(r.paid)));
-  return { due: text(due), openCount: rows.filter((r) => r.total.gt(r.paid)).length, onAccount: text(onAccount), net: text(netOf(due, onAccount)) };
+  return { due: text(due), openCount: rows.length, onAccount: text(onAccount), net: text(netOf(due, onAccount)) };
 }
 
 /** What a contact owes (receivable) and what we owe them (payable), worked out from the documents and payments, never stored. */

@@ -37,7 +37,6 @@ type Co = Awaited<ReturnType<typeof makeCompany>>;
 
 let A: Co;
 let B: Co;
-const made: Co[] = [];
 beforeAll(async () => {
   [A, B] = [await makeCompany("a"), await makeCompany("b")];
 });

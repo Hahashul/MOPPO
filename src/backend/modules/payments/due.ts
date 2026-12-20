@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { StockTx } from "@/backend/modules/stock/service";
-import type { DocumentPayment, Mode } from "./schema";
+import type { Direction, DocumentPayment, Mode } from "./schema";
 
 // What an invoice or bill has been paid: the active allocations on it. Shared by
 // the payments service and the sale and purchase services, so every screen and
@@ -39,4 +39,58 @@ export async function paymentsOn(tx: StockTx, companyId: string, kind: DocKind, 
     allocationId: r.allocationId, paymentId: r.paymentId, number: r.number, paidOn: r.paidOn.toISOString().slice(0, 10),
     mode: r.mode as Mode, amount: r.amount.toString(),
   }));
+}
+
+export type OpenDoc = { id: string; number: string; billNo: string | null; contactId: string; date: Date; total: Decimal; paid: Decimal };
+
+/** The documents that still owe something (FROM and WHERE), read by the open-document list and the ageing sums so both agree on "open". */
+function openSource(co: string, d: Direction, contactId?: string) {
+  const sale = d === "RECEIVED";
+  const col = sale ? COLUMN.SALE : COLUMN.PURCHASE;
+  const who = Prisma.raw(sale ? `s."contactId"` : `s."supplierId"`);
+  const date = Prisma.raw(sale ? `s."invoiceDate"` : `s."billDate"`);
+  const paid = Prisma.sql`(SELECT ${col} AS id, SUM(amount) AS paid FROM "PaymentAllocation"
+    WHERE "companyId" = ${co} AND ${col} IS NOT NULL AND "removedAt" IS NULL GROUP BY ${col})`;
+  const from = Prisma.sql`FROM ${Prisma.raw(sale ? `"Sale"` : `"Purchase"`)} s LEFT JOIN ${paid} a ON a.id = s.id
+    WHERE s."companyId" = ${co} AND s.status = ${Prisma.raw(sale ? `'ISSUED'` : `'RECEIVED'`)} AND s.total > COALESCE(a.paid, 0)
+    ${contactId ? Prisma.sql`AND ${who} = ${contactId}` : Prisma.empty}`;
+  return { from, who, date, billNo: Prisma.raw(sale ? `NULL` : `s."billNo"`) };
+}
+
+/**
+ * Invoices (RECEIVED) or bills (PAID) that still owe something, with what is paid on each, oldest first.
+ * The one place "open" is worked out: payments, balances and the ageing reports all read it.
+ */
+export async function openDocuments(tx: StockTx, co: string, d: Direction, contactId?: string): Promise<OpenDoc[]> {
+  const o = openSource(co, d, contactId);
+  return tx.$queryRaw<OpenDoc[]>`
+    SELECT s.id, s.number, ${o.billNo} AS "billNo", ${o.who} AS "contactId", ${o.date} AS date, s.total, COALESCE(a.paid, 0) AS paid
+    ${o.from} ORDER BY ${o.date}, s.number, s.id`;
+}
+
+/** What is still owed per contact, split by days since the document date as of `today` (ageing: 0 to 30, 31 to 60, 61 to 90, over 90; a future date counts as the first). */
+export async function openByAge(tx: StockTx, co: string, d: Direction, today: string, contactId?: string) {
+  const o = openSource(co, d, contactId);
+  const age = Prisma.sql`${today}::date - ${o.date}`;
+  const owed = Prisma.sql`s.total - COALESCE(a.paid, 0)`;
+  return tx.$queryRaw<{ contactId: string; b0_30: Decimal; b31_60: Decimal; b61_90: Decimal; b90plus: Decimal }[]>`
+    SELECT ${o.who} AS "contactId",
+      COALESCE(SUM(${owed}) FILTER (WHERE ${age} <= 30), 0) AS "b0_30",
+      COALESCE(SUM(${owed}) FILTER (WHERE ${age} BETWEEN 31 AND 60), 0) AS "b31_60",
+      COALESCE(SUM(${owed}) FILTER (WHERE ${age} BETWEEN 61 AND 90), 0) AS "b61_90",
+      COALESCE(SUM(${owed}) FILTER (WHERE ${age} > 90), 0) AS "b90plus"
+    ${o.from} GROUP BY ${o.who}`;
+}
+
+/** Money received or paid but not yet allocated, per contact (active payments only). */
+export async function onAccountOf(tx: StockTx, co: string, d: Direction, contactId?: string): Promise<Map<string, Decimal>> {
+  const mine = contactId ? Prisma.sql`AND p."contactId" = ${contactId}` : Prisma.empty;
+  const rows = await tx.$queryRaw<{ id: string; onAccount: Decimal }[]>`
+    SELECT p."contactId" AS id, SUM(p.amount - COALESCE(a.allocated, 0)) AS "onAccount"
+    FROM "Payment" p
+    LEFT JOIN (SELECT "paymentId", SUM(amount) AS allocated FROM "PaymentAllocation"
+      WHERE "companyId" = ${co} AND "removedAt" IS NULL GROUP BY "paymentId") a ON a."paymentId" = p.id
+    WHERE p."companyId" = ${co} AND p.direction = ${d}::"PaymentDirection" AND p.status = 'ACTIVE' ${mine}
+    GROUP BY p."contactId"`;
+  return new Map(rows.map((r) => [r.id, r.onAccount]));
 }

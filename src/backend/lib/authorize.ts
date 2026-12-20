@@ -30,6 +30,8 @@ const RULES = {
   "payment.record": null,
   "payment.allocate": null,
   "payment.cancel": "Only an owner or admin can cancel a payment.",
+  "report.basic": null,
+  "report.full": "Not allowed for your role.",
   "production.read": null,
   "recipe.save": null,
   "recipe.deactivate": "Only an owner or admin can archive a recipe.",

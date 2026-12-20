@@ -1,0 +1,195 @@
+import { z } from "zod";
+import { financialYear } from "@/backend/lib/numbering";
+import { Refusal, type ServiceResult } from "@/backend/lib/result";
+import { todayIst } from "@/backend/modules/payments/schema";
+
+// The reports module's contract (docs/T11_CONTRACT.md): every input and output,
+// the error codes and the one-line "how this was worked out" sentences. Reports
+// write nothing. Money is plain decimal text with 2 places, quantities 3.
+
+// ---------- Errors ----------
+
+export type ReportError = {
+  code: "FORBIDDEN" | "INVALID" | "RANGE_TOO_LONG" | "NOT_FOUND" | "TOO_MANY_ROWS" | "RATE_LIMITED" | "RETRY";
+  message: string;
+  field?: string;
+};
+export type ReportResult<T> = ServiceResult<T, ReportError>;
+
+/** Thrown inside a report to stop it; the service returns its error. */
+export class ReportRefusal extends Refusal<ReportError> {}
+
+export const REPORT_PAGE_SIZE = 50;
+export const MAX_RANGE_DAYS = 731;
+export const MAX_EXPORT_ROWS = 50_000;
+export const EXPORT_BATCH = 1_000;
+
+export const refuse = {
+  busy: (): ReportError => ({ code: "RETRY", message: "The report is busy. Try again in a moment." }),
+  retry: (): ReportError => ({ code: "RETRY", message: "We couldn't load the report. Try again." }),
+  invalid: (message: string, field?: string): ReportError => ({ code: "INVALID", message, field }),
+  tooLong: (): ReportError => ({ code: "RANGE_TOO_LONG", message: "Choose a range of up to 2 years.", field: "to" }),
+  contact: (): ReportError => ({ code: "NOT_FOUND", message: "This contact doesn't exist. Choose one from the list.", field: "contactId" }),
+  tooMany: (n: number): ReportError => ({
+    code: "TOO_MANY_ROWS", message: `This report has ${n} rows. Choose a shorter range; the limit is ${MAX_EXPORT_ROWS.toLocaleString("en-US")}.`,
+  }),
+  rate: (): ReportError => ({ code: "RATE_LIMITED", message: "Too many exports. Wait a minute and try again." }),
+};
+
+export function invalidFrom(issues: readonly { message: string; path: readonly PropertyKey[] }[]): ReportError {
+  const [first] = issues;
+  return refuse.invalid(first.message, first.path.length ? first.path.map(String).join(".") : undefined);
+}
+
+// ---------- Dates (India's clock) ----------
+
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 330 * 60_000;
+
+export const isoDate = (v: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
+
+const ms = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
+export const addDays = (day: string, n: number) => new Date(ms(day) + n * DAY_MS).toISOString().slice(0, 10);
+export const daysBetween = (from: string, to: string) => Math.round((ms(to) - ms(from)) / DAY_MS);
+
+/** The moment a day starts on India's clock, for timestamp columns. */
+export const istStart = (day: string) => new Date(ms(day) - IST_OFFSET_MS);
+/** The first moment after a day on India's clock: timestamps compare `< istEnd(to)`. */
+export const istEnd = (day: string) => istStart(addDays(day, 1));
+
+/** 1 April of the financial year that `today` falls in. */
+export function fyStart(today: string): string {
+  const year = Number(financialYear(new Date(`${today}T12:00:00.000Z`)).slice(0, 4));
+  return `${year}-04-01`;
+}
+
+export type Range = { from: string; to: string };
+
+/** The range with defaults (1 April to today), or the refusal for a reversed or over-long one. */
+export function rangeOf(input: { from?: string; to?: string }, now = new Date()): Range {
+  const today = todayIst(now);
+  const from = input.from ?? fyStart(today);
+  const to = input.to ?? today;
+  if (to < from) throw new ReportRefusal(refuse.invalid("The end date can't be before the start date.", "to"));
+  if (daysBetween(from, to) > MAX_RANGE_DAYS) throw new ReportRefusal(refuse.tooLong());
+  return { from, to };
+}
+
+/** Every calendar month (YYYY-MM) the range touches. */
+export function monthsOf({ from, to }: Range): string[] {
+  const out: string[] = [];
+  for (let y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)); `${y}-${String(m).padStart(2, "0")}` <= to.slice(0, 7); m === 12 ? (y++, (m = 1)) : m++) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+export const BUCKETS = ["b0_30", "b31_60", "b61_90", "b90plus"] as const;
+
+// ---------- Which reports exist ----------
+
+export const REPORT_IDS = [
+  "sales-register", "purchase-register", "gst-summary", "receivables", "payables",
+  "statement", "stock-valuation", "stock-movement", "low-stock", "production",
+] as const;
+export type ReportId = (typeof REPORT_IDS)[number];
+/** What staff may open. */
+export const BASIC_REPORTS: readonly ReportId[] = ["sales-register", "stock-movement", "low-stock"];
+
+// ---------- Inputs (unknown keys are ignored; bad values are INVALID with their field) ----------
+
+const id = (message: string) => z.string({ message }).trim().min(1, message).max(40, message);
+const day = (name: string) => z.string({ message: `Enter the ${name} date.` }).trim().refine(isoDate, `Enter a valid ${name} date.`);
+const dates = { from: day("start").optional(), to: day("end").optional() };
+const page = z.number({ message: "Page must be a whole number from 1." }).int().min(1).default(1);
+const optionalId = id("Choose from the list.").optional();
+const text = z.string().trim().max(100).optional();
+
+export const registerInput = z.object({ ...dates, contactId: optionalId, includeCancelled: z.boolean().default(true), page });
+export const rangeInput = z.object({ ...dates });
+export const ageingInput = z.object({ contactId: optionalId, page });
+export const statementInput = z.object({ contactId: id("Choose a contact."), side: z.enum(["RECEIVABLE", "PAYABLE"], { message: "Choose receivable or payable." }).optional(), ...dates, page });
+export const valuationInput = z.object({
+  itemId: optionalId, kindId: optionalId, q: text, includeZero: z.boolean().default(false),
+  status: z.enum(["active", "archived", "all"], { message: "Choose active, archived or all." }).default("active"), page,
+});
+export const movementInput = z.object({ ...dates, itemId: optionalId, kindId: optionalId, q: text, page });
+export const lowStockInput = z.object({ kindId: optionalId, q: text, page });
+export const productionInput = z.object({ ...dates, outputItemId: optionalId, page });
+export const exportInput = z.object({ report: z.enum(REPORT_IDS, { message: "Choose a report." }) }).loose();
+
+// ---------- Outputs ----------
+
+type DecimalText = string; // exact decimal as text: money "11800.00", quantities "12.500"
+export type Page<R, T> = { rows: R[]; totals: T; page: number; pageCount: number; total: number; basis: string };
+
+export type SalesRow = {
+  saleId: string; date: string; number: string; buyerName: string; buyerGstin: string | null; supplyType: "INTRA" | "INTER" | "NONE";
+  taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText; status: "ISSUED" | "CANCELLED"; href: string;
+};
+export type SalesTotals = { count: number; taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
+
+export type PurchaseRow = {
+  purchaseId: string; date: string; number: string; billNo: string; supplierName: string; supplierGstin: string | null; supplyType: "INTRA" | "INTER";
+  taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; roundOff: DecimalText; total: DecimalText; status: "RECEIVED" | "CANCELLED"; href: string;
+};
+export type PurchaseTotals = SalesTotals & { roundOff: DecimalText };
+
+export type GstMonth = {
+  month: string; outTaxable: DecimalText; billOfSupplyValue: DecimalText; outCgst: DecimalText; outSgst: DecimalText; outIgst: DecimalText;
+  inTaxable: DecimalText; inCgst: DecimalText; inSgst: DecimalText; inIgst: DecimalText;
+  ncCgst: DecimalText; ncSgst: DecimalText; ncIgst: DecimalText; inRoundOff: DecimalText; netPayable: DecimalText;
+};
+export type GstTotals = Omit<GstMonth, "month">;
+export type GstSummary = { rows: GstMonth[]; totals: GstTotals; basis: string; note: string };
+export const GST_NOTE = "For your accountant to file. Moppo does not file GST.";
+
+export type AgeingRow = {
+  contactId: string; contactName: string; b0_30: DecimalText; b31_60: DecimalText; b61_90: DecimalText; b90plus: DecimalText;
+  open: DecimalText; onAccount: DecimalText; net: DecimalText; statementHref: string;
+};
+export type AgeingTotals = Omit<AgeingRow, "contactId" | "contactName" | "statementHref">;
+
+export type StatementRow = {
+  date: string | null; type: "OPENING" | "INVOICE" | "BILL" | "RECEIPT" | "PAYMENT"; number: string | null; ref: string | null;
+  debit: DecimalText; credit: DecimalText; balance: DecimalText; href: string | null;
+};
+export type StatementTotals = { opening: DecimalText; debit: DecimalText; credit: DecimalText; closing: DecimalText };
+export type Statement = Page<StatementRow, StatementTotals> & { contact: { id: string; name: string }; side: "RECEIVABLE" | "PAYABLE" };
+
+export type ValuationRow = {
+  itemId: string; name: string; sku: string; kindName: string; unit: string; onHand: DecimalText; costPrice: DecimalText; value: DecimalText; noCost: boolean; href: string;
+};
+export type MovementRow = {
+  itemId: string; name: string; sku: string; unit: string; opening: DecimalText; in: DecimalText; out: DecimalText; closing: DecimalText; href: string;
+};
+export type LowStockRow = {
+  itemId: string; name: string; sku: string; unit: string; onHand: DecimalText; reorderLevel: DecimalText; shortBy: DecimalText; href: string;
+};
+export type ProductionRow = {
+  recipeId: string; outputItemId: string; outputItemName: string; unit: string; orders: number; quantity: DecimalText; componentCost: DecimalText; href: string;
+};
+
+export type ExportFile = { filename: string; rows: AsyncIterable<string[]> };
+
+// ---------- "How this was worked out", one sentence per result ----------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-04-01" as "1 Apr 2026". */
+export const longDay = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const span = (r: Range) => `${longDay(r.from)} to ${longDay(r.to)}`;
+
+export const BASIS = {
+  sales: (r: Range) => `Sum of issued invoices dated ${span(r)}. Cancelled invoices are listed at 0 and not counted.`,
+  purchases: (r: Range) => `Sum of received bills dated ${span(r)}. Cancelled bills are listed at 0 and not counted.`,
+  gst: (r: Range) => `By month, from issued invoices and received bills dated ${span(r)}. Input tax is only what your bills mark as claimable.`,
+  receivables: (today: string) => `Open amounts of issued invoices, by invoice date, as of ${longDay(today)}.`,
+  payables: (today: string) => `Open amounts of received bills, by bill date, as of ${longDay(today)}.`,
+  statement: (r: Range, side: "RECEIVABLE" | "PAYABLE") =>
+    `Every ${side === "RECEIVABLE" ? "invoice and receipt" : "bill and payment"} dated ${span(r)}, with the balance carried from before.`,
+  valuation: () => "On hand times the item's current cost price.",
+  movement: (r: Range) => `Stock lines dated ${span(r)}: opening, what came in, what went out, and closing.`,
+  lowStock: () => "Active items at or below their reorder level now.",
+  production: (r: Range) => `Completed production orders finished ${span(r)}, per recipe.`,
+};
