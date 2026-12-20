@@ -118,6 +118,7 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
       description="It gets its number and the stock goes out. After this, changes need a reason."
       cancelLabel="Not yet"
       confirmLabel={paidNow ? "Issue and take payment" : "Issue invoice"}
+      destructive={false}
       pendingLabel="Issuing…"
       pending={pending}
       error={error}
@@ -142,12 +143,12 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
               <label htmlFor="paid-amount" className="text-sm font-medium">
                 Amount received <span className="font-normal text-muted-foreground">(invoice total {formatMoney(total)})</span>
               </label>
-              <Input id="paid-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={fieldError?.field === "payment.amount" || undefined} className="h-11 sm:h-9" />
+              <Input id="paid-amount" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setFieldError(null); }} aria-invalid={fieldError?.field === "payment.amount" || undefined} className="h-11 sm:h-9" />
               {fieldError?.field === "payment.amount" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
             </div>
             <div className="space-y-1">
               <label htmlFor="paid-mode" className="text-sm font-medium">How was it paid</label>
-              <Select value={mode} onValueChange={(v) => setMode(v as ModeKey)}>
+              <Select value={mode} onValueChange={(v) => { setMode(v as ModeKey); setFieldError(null); }}>
                 <SelectTrigger id="paid-mode" className="h-11 w-full sm:h-9" size="default">
                   <SelectValue>{(v: ModeKey) => MODE_LABELS[v]}</SelectValue>
                 </SelectTrigger>

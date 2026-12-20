@@ -321,7 +321,7 @@ export function TopBar({ user }: TopBarProps) {
   const logoutForm = useRef<HTMLFormElement>(null);
   const crumbs = computeBreadcrumbs(pathname, useRecordName());
   const home = pathname !== "/dashboard";
-  // One crumb gives way when space runs out: the last, or the record name before "Edit".
+  // When space runs out the earlier crumbs shorten first; the last (or the record name before "Edit") keeps its text longest.
   const shrinks = crumbs.length - (crumbs.at(-1)?.label === "Edit" ? 2 : 1);
 
   return (
@@ -342,8 +342,8 @@ export function TopBar({ user }: TopBarProps) {
               </BreadcrumbItem>
             )}
             {crumbs.map((crumb, i) => (
-              // Phones keep the last two.
-              <BreadcrumbItem key={i} className={cn(i === shrinks ? "min-w-0" : "shrink-0", i < crumbs.length - 2 && "max-sm:hidden")}>
+              // Phones keep only the page name (and the record name before "Edit"), so it is not cut short.
+              <BreadcrumbItem key={i} className={cn("min-w-0", i < shrinks ? "shrink-[8] max-sm:hidden" : i === shrinks ? "shrink" : "shrink-0")}>
                 {home && <BreadcrumbSeparator />}
                 {i === crumbs.length - 1 ? (
                   <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
