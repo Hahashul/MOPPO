@@ -116,6 +116,9 @@ Common filter inputs: `from`, `to`, `page`. Row order is always date then number
 7. R10 `quantity` per recipe = sum of the `PRODUCTION_IN` movement lines of those orders (net of cancels).
 8. Every `href` opens a document whose total equals the row's total.
 9. Switching a document to `CANCELLED` removes it from every total and keeps R1 and R2 listing it at 0.
+10. **Charts equal tables (section 12).** For the same filters: the sum of `chart.byMonth.total` = the R1 / R2 totals `total`; the sum of `byMonth.count` = totals `count`; `chart.buckets` = the R4 / R5 totals row; the sum of `GstMonth.outTax` = R3 `outCgst + outSgst + outIgst` totals, and likewise `inTaxClaimable`; the sum of `chart.byKind.value` (with "Other types") = R7 `value`, and the sum of its `count` = R7 `count`; the sum of `chart.series.points` for one item: `opening + in - out` = R8 `closing` for that item; the sum of `productionOutput.chart.byMonth.orders` = R10 `orders`, and with `outputItemId` set, the sum of `quantity` = that recipe row's `quantity`.
+11. **Top 5 are really the top 5.** Each `topCustomers`, `topSuppliers` and `topContacts` list is the first 5 of the same grouped query that the register or ageing rows come from, ordered by amount descending, then name, then id; each amount equals that contact's own total in the table (filter the table by `contactId` to prove it). Cancelled documents never appear.
+12. **Chart roles.** A chart is returned only to roles that may see its report (section 2); a STAFF call to R2, R3, R4, R5, R7 or R10 stays `FORBIDDEN` with no chart data. The R8 chart for STAFF carries quantities only.
 
 ## 5. Service API
 
@@ -203,6 +206,56 @@ One plain sentence per result, built in the service so the screen, print view an
 4. Over 50,000 rows the export is **refused** with a message, not truncated.
 5. R3's not-claimable tax is **header tax minus claimable line tax**, so it always ties to the purchase register even when a bill was entered with the supplier's printed tax.
 
-## 12. Not in this contract
+## 12. Charts (added; the owner asked for them, design in `T11_SCREENS.md` section 12)
 
-Profit and loss, margins, charts, saved or scheduled reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock (one store in V1), customer grouping (V2), and anything under `src/` (Frontend and Backend build from this file).
+**Rules (one set for every chart)**
+
+- A chart is **extra fields on the same service call**, under `chart` (R3 puts two fields on each month row instead). Same filters, same role, same errors as the report. No new function, no new filter, no paging.
+- Computed over the **whole filtered set, never the page**, by the same query as the totals, so chart and table cannot disagree (tie 10). Frontend never adds or averages: a bar height is one returned value.
+- Money is `DecimalText`; months are `"YYYY-MM"` of the IST date; every month in the range is present, with `"0.00"` where empty (the same as R3). Only counted documents (section 1) are charted.
+- Charts are on screen only. `exportReport` and the print view ignore them (the extra queries are skipped on export).
+- The "Other types" and top-5 cut-offs are made in the query, not by the screen.
+
+**Types**
+
+```ts
+type Month = string;                                  // "YYYY-MM"
+type ByMonth = { month: Month; total: DecimalText; count: number }[];
+type TopContact = { contactId: string; name: string; total: DecimalText; href: string };
+
+// R1 salesRegister  (any member)
+chart: { byMonth: ByMonth;                            // ISSUED only
+         topCustomers: TopContact[];                  // top 5 by total; href = sales register with contact + same dates
+         customerCount: number }                      // all customers with sales in range
+
+// R2 purchaseRegister  (OWNER/ADMIN), mirrors R1
+chart: { byMonth: ByMonth;                            // RECEIVED only; total includes roundOff
+         topSuppliers: TopContact[];                  // top 5 by total; href = purchase register with contact + same dates
+         supplierCount: number }
+
+// R4 receivablesAgeing, R5 payablesAgeing  (OWNER/ADMIN)
+chart: { buckets: { b0_30: DecimalText; b31_60: DecimalText; b61_90: DecimalText; b90plus: DecimalText };  // equals the totals row
+         topContacts: { contactId: string; contactName: string; open: DecimalText; statementHref: string }[] }  // top 5 by open
+
+// R3 gstSummary  (OWNER/ADMIN): two new fields on every GstMonth, and on GstTotals
+GstMonth.outTax: DecimalText;                         // outCgst + outSgst + outIgst
+GstMonth.inTaxClaimable: DecimalText;                 // inCgst + inSgst + inIgst (claimable only)
+
+// R7 stockValuation  (OWNER/ADMIN)
+chart: { byKind: { kindId: string | null; kindName: string; count: number; value: DecimalText }[];  // up to 8 by value, then one "Other types" row (kindId null)
+         noCostCount: number }                        // items with stock and no cost, counted at 0
+
+// R8 stockMovement  (any member, quantities only)
+chart: { series: null | { unit: string; points: { month: Month; in: DecimalText; out: DecimalText }[] } }  // null unless itemId is set
+
+// R10 productionOutput  (OWNER/ADMIN)
+chart: { byMonth: { month: Month; orders: number; quantity: DecimalText | null }[] }  // quantity only when outputItemId is set, else null
+```
+
+**Not charted:** R6 statement and R9 low stock (the table carries the view). Stock movement and production quantity are charted **one item at a time**, never added across units (see R8 and R10 totals).
+
+**Decided here:** (a) the purchase register chart mirrors the sales one, so every register has a chart (the screens doc listed it as not charted; Designer adds the screen); (b) "Other types" is built by Backend, so no sum is made on the screen; (c) the first 5 are cut after ordering by amount, then name, then id, so a tie never changes between loads; (d) R3 gets its two sums per month on the row, not under `chart`, because the table already has the months.
+
+## 13. Not in this contract
+
+Profit and loss, margins, chart export or print, saved or scheduled reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock (one store in V1), customer grouping (V2), and anything under `src/` (Frontend and Backend build from this file).
