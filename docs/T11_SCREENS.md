@@ -253,6 +253,7 @@ One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`,
 | Report | Chart | Axes and units | Drill | Empty |
 |---|---|---|---|---|
 | Sales register | **Sales by month** (column) and **Top 5 customers** (horizontal bar, to the right on `xl`) | Months (x); ₹ taxable value plus tax, i.e. `total` (y). Customers: name (y), ₹ total (x) | Customer bar opens the register for that customer: `/reports/sales-register` with `contact` set and the same dates | No issued invoices in range |
+| Purchase register | **Bills by month** (column) and **Top 5 suppliers** (horizontal bar, to the right on `xl`) | Months (x); ₹ total incl. round-off (y). Suppliers: name (y), ₹ total (x) | Supplier bar opens the purchase register for that supplier with the same dates | No received bills in range |
 | Receivables, Payables | **Ageing buckets** (column) and **Biggest debtors** / **Biggest creditors** (horizontal bar, top 5 by open) | Four buckets (x), ₹ open (y). Contacts: name (y), ₹ open (x) | Contact bar opens its statement. Buckets do not drill (the register has no bucket filter). Caption: "Click a contact to see its statement." | No open invoices / bills |
 | GST summary | **Tax collected and claimable by month** (grouped column: output tax, input tax claimable) | Months (x); ₹ tax (y) | None. The "Sales" and "Purchases" links in the table are the drill (contract §7) | No sales or bills in range |
 | Stock valuation | **Value by item type** (horizontal bar, one bar per type) | Type names (y); ₹ at current cost (x). Up to 8 types, rest as "Other types" | Type bar opens the valuation filtered to that type: `kindId` set | No stock on hand |
@@ -271,6 +272,8 @@ One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`,
 |---|---|---|
 | `salesRegister` | `chart.byMonth` | `{ month: "YYYY-MM", total: DecimalText, count: number }[]`, ISSUED only, zero months included |
 | `salesRegister` | `chart.topCustomers` | `{ contactId, name, total: DecimalText, href }[]`, top 5 by `total`; `chart.customerCount` = all customers with sales in range |
+| `purchaseRegister` | `chart.byMonth` | `{ month: "YYYY-MM", total: DecimalText, count: number }[]`, RECEIVED only, total includes `roundOff`, zero months included |
+| `purchaseRegister` | `chart.topSuppliers` | `{ contactId, name, total: DecimalText, href }[]`, top 5 by `total`; `chart.supplierCount` = all suppliers with bills in range |
 | `receivablesAgeing`, `payablesAgeing` | `chart.buckets` | `{ b0_30, b31_60, b61_90, b90plus: DecimalText }` (same as the totals row) |
 | `receivablesAgeing`, `payablesAgeing` | `chart.topContacts` | `{ contactId, contactName, open: DecimalText, statementHref }[]`, top 5 by `open` |
 | `gstSummary` | `GstMonth.outTax`, `GstMonth.inTaxClaimable` | `outCgst + outSgst + outIgst` and `inCgst + inSgst + inIgst` for the month, `DecimalText` |
@@ -279,8 +282,8 @@ One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`,
 | `productionOutput` | `chart.byMonth` | `{ month, orders: number, quantity: DecimalText \| null }[]`; `quantity` is set only when `outputItemId` is set |
 
 - **Rule for Backend:** the chart arrays are `GROUP BY` queries on the same filters as the table; they add no paging and no new filters.
-- **Contract change needed.** Contract §12 lists charts as out of scope. This section adds them, so Architect should amend the contract (fields above) before Backend builds them.
+- **Contract.** `T11_CONTRACT.md` §12 (commit `ef80efc`) carries these fields, including the purchase chart. Backend builds from the contract; this table is the screen side.
 
 ## 13. Not in this doc
 
-Profit and loss, margins, print or CSV charts, saved reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock, customer grouping (V2), and anything under `src/`. Not charted, because the owner's list did not name them: Purchase register, Statement and Low stock (their tables carry the view).
+Profit and loss, margins, print or CSV charts, saved reports, `.xlsx`, server PDF, past-date ageing, per-warehouse stock, customer grouping (V2), and anything under `src/`. Not charted: Statement and Low stock (their tables carry the view).
