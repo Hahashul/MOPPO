@@ -90,6 +90,9 @@ describe("company profile", () => {
     expect(p).toMatchObject({ invoicePrefix: null, invoiceFooter: null });
     const bad = await updateCompanyProfile(A.owner, form(p, { invoicePrefix: "TOO-LONG-1" }));
     expect(bad).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", field: "invoicePrefix" } });
+    // Four characters is over the 3-character limit: refused with the message, nothing saved.
+    const four = await updateCompanyProfile(A.owner, form(p, { invoicePrefix: "QAB4" }));
+    expect(four).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", field: "invoicePrefix", message: "Use 1 to 3 letters or digits." } });
     expect(await updateCompanyProfile(A.owner, form(p, { invoiceFooter: "x".repeat(301) }))).toMatchObject({ ok: false, error: { field: "invoiceFooter" } });
     const dry = await updateCompanyProfile(A.owner, form(p, { invoicePrefix: "qa7", dryRun: true }));
     expect(dry).toMatchObject({ ok: true, data: { changed: true, profile: { invoicePrefix: "QA7" } } });
