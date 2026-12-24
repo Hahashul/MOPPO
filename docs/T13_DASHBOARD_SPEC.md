@@ -4,17 +4,14 @@ Design, 24 Dec 2026. Docs only, checked against the code at commit `699c41d`. No
 
 Read with: `T12_PLAN.md` (who sees what), `T11_CONTRACT.md` (what each figure means), `T11_SCREENS.md` section 12 (charts), `UI_HANDOFF.md` (looks).
 
-## 0. Question for the owner (1)
+## 0. Owner's decisions (no open questions)
 
-| Question | Default | If you say otherwise |
-|---|---|---|
-| **May we add one small open source library, NumberFlow?** It makes the digits of a figure roll to the new number. Free for commercial use (MIT), about 6.5 KB, loaded on the dashboard only. It would be the app's first animation library. | **Yes.** It is the most visible part of the new look, and the only thing to install. | "No": figures fade to the new number. Everything else in section 13 stays the same. |
-
-**Decided 24 Dec 2026** (defaults taken)
+**Decided 24 Dec 2026**
 
 1. Gross profit is shown, counting from release day. Each new invoice saves its cost. Rent, salaries and other expenses are not in it.
 2. An owner can also open the Admin dashboard, with a "Money" and "Work" switch. Money opens first.
 3. An admin gets no users card. Only an owner sees the team, as decided in T12.
+4. NumberFlow may be added for the rolling digits (MIT licence, about 6.5 KB, dashboard only). It is the only new library.
 
 ## 1. The idea
 
@@ -259,7 +256,7 @@ T12 goes live first. T13 commits stay separate from T12 commits.
 | B3 Save cost on invoices, gross profit, wider cost test | Backend | T12 live |
 | F1 Page, grid, figure card, trend line, date picker, skeletons | Frontend | B1 |
 | F2 Main chart, list cards, empty and error states, Money and Work switch; filter chips on the sales and purchase lists | Frontend | B1 |
-| F3 Motion, linked day, new-company card (section 13); headline, meanings and hints (section 14) | Frontend | F1, F2, answer in section 0 |
+| F3 Motion, linked day, new-company card (section 13); headline, meanings and hints (section 14) | Frontend | F1, F2 |
 | V1 Browser tests for three roles, light and dark at 1280 and 1440 | Tester | all above |
 | S1 Check of section 10 | Security | V1 |
 
@@ -310,7 +307,7 @@ Versions, dates and licences were read from npm and GitHub on 24 Dec 2026. Sizes
 |---|---|---|---|---|---|---|
 | [Recharts](https://github.com/recharts/recharts) | Main chart and its draw-in | MIT | 3.11.3, Nov 2026 | 147 KB | Yes, installed (3.8.0) through the shadcn chart kit | **Keep** |
 | [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | Card entrance and fades | MIT | 1.5.0, Dec 2026 | CSS only, no JavaScript | Yes, installed (1.4.0); made for Tailwind v4 | **Keep** |
-| [NumberFlow](https://github.com/barvian/number-flow) (`@number-flow/react`) | Rolling digits | MIT | 0.6.2, Jul 2026 | 6.5 KB | Accepts React 19; needs neither Tailwind nor shadcn; prints ₹12,34,567 correctly | **Add, if the owner agrees** |
+| [NumberFlow](https://github.com/barvian/number-flow) (`@number-flow/react`) | Rolling digits | MIT | 0.6.2, Jul 2026 | 6.5 KB | Accepts React 19; needs neither Tailwind nor shadcn; prints ₹12,34,567 correctly | **Add** (approved) |
 | [Motion](https://github.com/motiondivision/motion) (formerly Framer Motion) | Entrance, hover, transitions | MIT | 15.0.3, Dec 2026 | 35 to 51 KB | Accepts React 19 | **No.** CSS does all we need here |
 | [Magic UI](https://github.com/magicuidesign/magicui) | Animated components to copy in | MIT | Copied, not installed; active this week | Its number ticker needs Motion | Its docs name Tailwind v4 and React 19 | **No.** We would add Motion for effects we can write in a few lines of CSS |
 
