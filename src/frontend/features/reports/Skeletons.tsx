@@ -55,7 +55,7 @@ export function HubSkeleton() {
         {[0, 1].map((s) => (
           <div key={s} className="space-y-3">
             <Skeleton className="h-4 w-24" />
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               {[0, 1, 2].map((c) => (
                 <div key={c} className="flex gap-3 rounded-lg border bg-card p-4">
                   <Skeleton className="size-10 rounded-lg" />

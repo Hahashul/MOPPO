@@ -25,6 +25,8 @@ export const MAX_RANGE_DAYS = 731;
 export const MAX_EXPORT_ROWS = 50_000;
 export const EXPORT_BATCH = 5_000; // fewer round trips to the database; 5,000 rows of cells is a few MB
 
+export const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 export const refuse = {
   busy: (): ReportError => ({ code: "RETRY", message: "The report is busy. Try again in a moment." }),
   retry: (): ReportError => ({ code: "RETRY", message: "We couldn't load the report. Try again." }),

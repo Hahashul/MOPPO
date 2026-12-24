@@ -6,6 +6,7 @@ import {
   gstSummaryAction, lowStockAction, payablesAgeingAction, productionOutputAction, purchaseRegisterAction, receivablesAgeingAction,
   salesRegisterAction, statementAction, stockMovementAction, stockValuationAction,
 } from "@/backend/modules/reports/actions";
+import { counted } from "@/backend/modules/reports/schema";
 import type {
   AgeingChart, AgeingRow, AgeingTotals, ByMonth, GstMonth, LowStockRow, MovementChart, MovementRow, Page, ProductionChart, ProductionRow, PurchaseChart,
   PurchaseRow, PurchaseTotals, ReportId, ReportResult, SalesChart, SalesRow, SalesTotals, Statement, StatementRow, StatementTotals, TopContact,
@@ -199,7 +200,7 @@ const salesRegister: Def = {
       { label: "Count", value: t.count }, { label: "Taxable value (₹)", value: money(t.taxable) }, { label: "CGST", value: money(t.cgst) },
       { label: "SGST", value: money(t.sgst) }, { label: "IGST", value: money(t.igst) }, { label: "Total", value: money(t.total) },
     ],
-    foot: (t) => ({ number: "Total", buyer: `${t.count} invoices`, taxable: money(t.taxable), cgst: money(t.cgst), sgst: money(t.sgst), igst: money(t.igst), total: money(t.total) }),
+    foot: (t) => ({ number: "Total", buyer: counted(t.count, "invoice"), taxable: money(t.taxable), cgst: money(t.cgst), sgst: money(t.sgst), igst: money(t.igst), total: money(t.total) }),
   }),
 };
 
@@ -227,7 +228,7 @@ const purchaseRegister: Def = {
       { label: "SGST", value: money(t.sgst) }, { label: "IGST", value: money(t.igst) }, { label: "Round-off", value: money(t.roundOff) }, { label: "Total", value: money(t.total) },
     ],
     foot: (t) => ({
-      number: "Total", supplier: `${t.count} bills`, taxable: money(t.taxable), cgst: money(t.cgst), sgst: money(t.sgst), igst: money(t.igst), roundOff: money(t.roundOff), total: money(t.total),
+      number: "Total", supplier: counted(t.count, "bill"), taxable: money(t.taxable), cgst: money(t.cgst), sgst: money(t.sgst), igst: money(t.igst), roundOff: money(t.roundOff), total: money(t.total),
     }),
   }),
 };
@@ -440,7 +441,7 @@ const stockValuation: Def = {
           series={["Value (₹)"]}
           horizontal
           format="money"
-          note={c.noCostCount > 0 ? `Items with no cost set count as ₹0 (${c.noCostCount} items).` : undefined}
+          note={c.noCostCount > 0 ? `Items with no cost set count as ₹0 (${counted(c.noCostCount, "item")}).` : undefined}
         />
       );
     },
@@ -455,7 +456,7 @@ const stockValuation: Def = {
       { key: "value", header: "Value (₹)", align: "right", cell: (r) => (r.noCost ? "" : <span className="font-medium">{money(r.value)}</span>) },
     ],
     strip: (t) => [{ label: "Items", value: t.count }, { label: "Value (₹) at current cost", value: money(t.value) }],
-    foot: (t) => ({ item: "Total", unit: `${t.count} items`, value: money(t.value) }),
+    foot: (t) => ({ item: "Total", unit: counted(t.count, "item"), value: money(t.value) }),
   }),
 };
 
@@ -492,7 +493,7 @@ const stockMovement: Def = {
     ],
     strip: (t) => [{ label: "Items", value: t.count }],
     stripNote: "Totals are not added across items, because units differ.",
-    foot: (t) => ({ item: "Total", unit: `${t.count} items` }),
+    foot: (t) => ({ item: "Total", unit: counted(t.count, "item") }),
   }),
 };
 
@@ -513,7 +514,7 @@ const lowStock: Def = {
       { key: "short", header: "Short by", align: "right", cell: (r) => <span className="font-medium text-warning">{qty(r.shortBy)}</span> },
     ],
     strip: (t) => [{ label: "Items at or below reorder level", value: t.count }],
-    foot: (t) => ({ item: "Total", unit: `${t.count} items` }),
+    foot: (t) => ({ item: "Total", unit: counted(t.count, "item") }),
   }),
 };
 
