@@ -3,8 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { CardData, Dates } from "@/backend/modules/dashboard/schema";
+import { Slide } from "@/frontend/components/moppo/slide";
+import { Total } from "./bits";
 import { chartColor } from "@/frontend/features/reports/chart-colors";
-import { cardHref, pointLabel, rupees, wholeRupees } from "./format";
+import { cardHref, pointLabel, rupees } from "./format";
 
 // Loaded apart from the page: staff never have this card, so never load the chart code.
 const ReportChart = dynamic(() => import("@/frontend/features/reports/Charts").then((m) => m.ReportChart), {
@@ -28,10 +30,11 @@ export function MainChart({ data, range, draw, active, onActive }: Props) {
               <span aria-hidden="true" className="size-2 rounded-xs" style={{ background: t.colour }} />
               {t.name}
             </span>
-            <span className="text-xl leading-7 font-semibold tabular-nums" title={rupees(t.total)}>{wholeRupees(t.total)}</span>
+            <Total amount={t.total} fromZero={draw} />
           </Link>
         ))}
       </div>
+      <Slide from={range.from} to={range.to}>
       {data.points.length === 0 ? (
         <p className="flex h-[280px] items-center justify-center text-muted-foreground">No sales or payments in this period.</p>
       ) : (
@@ -48,6 +51,7 @@ export function MainChart({ data, range, draw, active, onActive }: Props) {
           rows={data.points.map((p) => ({ label: pointLabel(p.date), values: [Number(p.sales), Number(p.collected)] }))}
         />
       )}
+      </Slide>
       {data.last14 && <p className="text-xs text-muted-foreground">Last 14 days</p>}
     </div>
   );

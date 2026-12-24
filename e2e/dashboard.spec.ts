@@ -62,11 +62,11 @@ test("owner: money cards, work view, dates and the overdue list", async ({ page 
   await dashboard(page, OWNER);
   await expect(card(page, "Sales")).toHaveAttribute("href", /^\/reports\/sales-register\?from=/);
 
-  await page.getByRole("button", { name: "Last month", exact: true }).click();
+  await page.getByRole("tab", { name: "Last month", exact: true }).click();
   await expect(page).toHaveURL(/range=last-month/);
   await expect(page.getByText("Chosen dates").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Work", exact: true }).click();
+  await page.getByRole("tab", { name: "Work", exact: true }).click();
   await expect(page).toHaveURL(/view=work/);
   await dashboard(page, ADMIN);
 
@@ -80,7 +80,7 @@ test("owner: money cards, work view, dates and the overdue list", async ({ page 
 test("admin: work cards and the bills due list", async ({ page }) => {
   await signIn(page, "ADMIN");
   await dashboard(page, ADMIN);
-  await expect(page.getByRole("button", { name: "Work", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Work", exact: true })).toHaveCount(0);
   await card(page, "Bills to pay").click();
   await expect(page).toHaveURL(/\/purchases\?due=week/);
   await chip(page, "Due in 7 days").click();

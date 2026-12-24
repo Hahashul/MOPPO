@@ -6,13 +6,14 @@ import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CardDef, Dashboard, DashboardCard } from "@/backend/modules/dashboard/schema";
 import { Button } from "@/frontend/components/ui/button";
+import { Slide } from "@/frontend/components/moppo/slide";
 import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { dateText, qty } from "@/frontend/features/reports/format";
 import { BarRows, Donut, Figure, Hint, TrendLine } from "./bits";
 import { cardHref, changeText, HINTS, MEANING, plural, rupees, wholeRupees } from "./format";
 import { MainChart } from "./MainChart";
 
-const NOW = ["overdue", "bills-to-pay", "draft-invoices", "my-drafts", "orders-to-finish", "my-recent", "low-stock", "receive-pay", "stock-value", "chase"];
+export const NOW = ["overdue", "bills-to-pay", "draft-invoices", "my-drafts", "orders-to-finish", "my-recent", "low-stock", "receive-pay", "stock-value", "chase"];
 const ROW = "flex items-center justify-between gap-3 rounded-md px-1 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
 const muted = "text-xs text-muted-foreground";
 
@@ -44,9 +45,9 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       const none = Number(d.total) === 0;
       return figure(`${rupees(d.total)}, ${none ? "Nothing in this period" : changeText(d.change, range.key).text}`, (
         <>
-          <Figure money={d.total} />
+          <Figure money={d.total} fromZero={draw} />
           {none ? note("Nothing in this period") : change(d.change)}
-          <TrendLine points={d.points} colour={chartColor(card.id)} active={active} draw={draw} />
+          <Slide from={range.from} to={range.to}><TrendLine points={d.points} colour={chartColor(card.id)} active={active} draw={draw} /></Slide>
           {d.last14 && note("Last 14 days")}
         </>
       ));
@@ -55,19 +56,19 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       const d = card.data;
       return figure(`${plural(d.count, "invoice")}, ${rupees(d.total)}`, (
         <>
-          <Figure count={d.count} />
+          <Figure count={d.count} fromZero={draw} />
           <p className="tabular-nums">{d.count === 1 ? "invoice" : "invoices"}, {wholeRupees(d.total)}</p>
           {d.count === 0 ? note("Nothing in this period") : change(d.change)}
-          <TrendLine points={d.points} colour={chartColor("sales")} active={null} draw={draw} />
+          <Slide from={range.from} to={range.to}><TrendLine points={d.points} colour={chartColor("sales")} active={null} draw={draw} /></Slide>
         </>
       ));
     }
     case "overdue": {
       const d = card.data;
-      if (!d.count) return figure("Nothing is overdue", <><Figure money={d.amount} />{empty("Nothing is overdue")}</>);
+      if (!d.count) return figure("Nothing is overdue", <><Figure money={d.amount} fromZero={draw} />{empty("Nothing is overdue")}</>);
       return figure(`${rupees(d.amount)}, ${plural(d.count, "invoice")}, oldest ${plural(d.oldestDays, "day")} late`, (
         <>
-          <Figure money={d.amount} />
+          <Figure money={d.amount} fromZero={draw} />
           <p>{plural(d.count, "invoice")}, <span className="text-destructive">oldest {plural(d.oldestDays, "day")} late</span></p>
         </>
       ), "overdue");
@@ -78,7 +79,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       const missing = d.invoices - d.covered;
       return figure(`${rupees(d.amount)}, margin ${d.marginPercent}%`, (
         <>
-          <Figure money={d.amount} />
+          <Figure money={d.amount} fromZero={draw} />
           <p>{d.marginPercent}% margin</p>
           {change(d.change)}
           {missing > 0 && note(`Covers ${d.covered} of ${plural(d.invoices, "invoice")}. ${missing} ${missing === 1 ? "has" : "have"} an item with no cost.`)}
@@ -89,7 +90,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       const d = card.data;
       return figure(d.count ? `${rupees(d.amount)}, ${plural(d.count, "bill")}, ${d.late} late` : "Nothing due in the next 7 days", (
         <>
-          <Figure money={d.amount} />
+          <Figure money={d.amount} fromZero={draw} />
           {d.count ? <p>{plural(d.count, "bill")}, <span className={d.late ? "text-destructive" : ""}>{d.late} late</span></p> : empty("Nothing due in the next 7 days")}
         </>
       ));
@@ -98,11 +99,11 @@ function body({ card, board, draw, active, onActive }: Props): Body {
     case "my-drafts": {
       const d = card.data;
       const none = d.anyInvoices ? "All invoices are issued" : "No invoices yet";
-      return figure(d.count ? plural(d.count, "draft") : none, <><Figure count={d.count} />{d.count ? <p>{d.count === 1 ? "draft" : "drafts"}</p> : empty(none)}</>);
+      return figure(d.count ? plural(d.count, "draft") : none, <><Figure count={d.count} fromZero={draw} />{d.count ? <p>{d.count === 1 ? "draft" : "drafts"}</p> : empty(none)}</>);
     }
     case "orders-to-finish": {
       const { count } = card.data;
-      return figure(count ? plural(count, "order") : "All orders are finished", <><Figure count={count} />{count ? <p>{count === 1 ? "order" : "orders"}</p> : empty("All orders are finished")}</>);
+      return figure(count ? plural(count, "order") : "All orders are finished", <><Figure count={count} fromZero={draw} />{count ? <p>{count === 1 ? "order" : "orders"}</p> : empty("All orders are finished")}</>);
     }
     case "sales-collections":
       return { node: <MainChart data={card.data} range={range} draw={draw} active={active} onActive={onActive} /> };
@@ -129,8 +130,12 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       };
     case "top-customers":
       return {
-        node: card.data.rows.length === 0 ? empty("No sales in this period.") : (
-          <BarRows draw={draw} rows={card.data.rows.map((r) => ({ key: r.contactId, name: r.name, amount: r.amount, href: `/reports/sales-register?contact=${r.contactId}&from=${range.from}&to=${range.to}` }))} />
+        node: (
+          <Slide from={range.from} to={range.to}>
+            {card.data.rows.length === 0 ? empty("No sales in this period.") : (
+              <BarRows draw={draw} rows={card.data.rows.map((r) => ({ key: r.contactId, name: r.name, amount: r.amount, href: `/reports/sales-register?contact=${r.contactId}&from=${range.from}&to=${range.to}` }))} />
+            )}
+          </Slide>
         ),
       };
     case "low-stock": {
@@ -183,7 +188,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
             <p className="sr-only">{rupees(d.total)}</p>
             {d.types.length === 0 ? (
               <>
-                <Figure money={d.total} />
+                <Figure money={d.total} fromZero={draw} />
                 {empty("Add opening stock to see its value.", ["/stock/opening", "Opening stock"])}
               </>
             ) : Number(d.total) === 0 ? (

@@ -5,10 +5,12 @@ import { SearchXIcon } from "lucide-react";
 import { getSession } from "@/backend/auth/session";
 import { getContact } from "@/backend/modules/contacts/service";
 import { getItem } from "@/backend/modules/items/service";
+import { dashboardRange } from "@/backend/modules/dashboard/range";
 import { fyStart, type ReportError, type ReportId } from "@/backend/modules/reports/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
+import { Slide } from "@/frontend/components/moppo/slide";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { indiaToday } from "@/frontend/features/stock/format";
 import { DEFS, type Ctx } from "./defs";
@@ -40,6 +42,8 @@ export function fieldError(e: ReportError): { field: string; message: string } |
   return null;
 }
 
+const PRESETS = [["today", "Today"], ["month", "This month"], ["last-month", "Last month"], ["year", "This year"]] as const;
+
 type Props = {
   report: ReportId;
   /** The page's own path, e.g. /reports/sales-register. */
@@ -68,6 +72,11 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
   if (fields.item) fields.item.selected = item && { id: item.id, name: item.name };
   const values: Query = { ...sp };
   delete values.page;
+  // The same days as the dashboard's buttons; This year is the financial year.
+  const presets = PRESETS.map(([key, name]) => {
+    const { from, to } = dashboardRange({ range: key }, today).range;
+    return { key, name, from, to };
+  });
   const tabParam = sp.tab ? `?tab=${sp.tab}` : "";
 
   if (res.ok && res.data.total > 0 && res.data.page > res.data.pageCount) {
@@ -129,12 +138,14 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
       {forbidden ? (
         <ReportNotice code="FORBIDDEN" backHref="/reports" backLabel="Back to Reports" />
       ) : (
-        <div className="has-data-pending:[&_tbody]:opacity-50">
-          <ReportFilters values={values} fields={fields} count={count} error={dateError} />
+        <div className="has-data-pending:[&_[data-dim]]:opacity-50 has-data-pending:[&_tbody]:opacity-50">
+          <ReportFilters presets={presets} values={values} fields={fields} count={count} error={dateError} />
           {view ? (
-            <>
-              {view.chart && <div className="mb-4">{view.chart}</div>}
-              <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
+            <Slide from={sp.from ?? fields.range?.from ?? ""} to={sp.to ?? fields.range?.to ?? ""}>
+              <div data-dim className="transition-opacity duration-120">
+                {view.chart && <div className="mb-4">{view.chart}</div>}
+                <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
+              </div>
               {view.table("screen", empty)}
               {view.after}
               <p className="mt-3 text-xs text-muted-foreground">{view.basis}</p>
@@ -142,7 +153,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
               <div className="mt-4">
                 <ListPager basePath={path} params={values as Record<string, string>} page={view.page} pageCount={view.pageCount} />
               </div>
-            </>
+            </Slide>
           ) : dateError ? (
             <p className="text-sm text-muted-foreground">Fix the dates to see this report.</p>
           ) : (

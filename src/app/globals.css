@@ -176,7 +176,14 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
@@ -201,4 +208,89 @@
   from {
     transform: scaleX(0);
   }
+}
+
+/* Motion (docs/MOTION_PLAN.md). One curve everywhere. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes out-right {
+  to {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+@keyframes in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+@keyframes in-right {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+/* Every page but the dashboard, which has its own entry. Backwards fill: no transform stays behind. */
+@media screen {
+  [data-page] > :not(.skeleton-delay, [data-own-motion]) {
+    animation: rise-in 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  [data-slot="table-body"] {
+    transition: opacity 120ms;
+  }
+}
+
+/* Only the parts that slide move: no whole-page cross-fade, and clicks still land. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+::view-transition-old(.slide-earlier) {
+  animation: out-right 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+::view-transition-new(.slide-earlier) {
+  animation: in-left 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+::view-transition-old(.slide-later) {
+  animation: out-left 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+::view-transition-new(.slide-later) {
+  animation: in-right 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+::view-transition-old(.slide-fade) {
+  animation: fade-out 120ms both;
+}
+::view-transition-new(.slide-fade) {
+  animation: fade-in 320ms both;
 }

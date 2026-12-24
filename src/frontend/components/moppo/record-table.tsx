@@ -70,7 +70,7 @@ export function RecordTable<T>({ columns, rows, getKey, rowHref, onRowClick, men
             {rows.map((row) => (
               <TableRow
                 key={getKey(row)}
-                className="group/row relative h-12 border-b duration-120 hover:bg-muted focus-within:bg-muted"
+                className="group/row relative h-12 animate-[fade-in_160ms_backwards] border-b duration-120 hover:bg-muted focus-within:bg-muted"
               >
                 {columns.map((c) => {
                   const content = c.cell(row);

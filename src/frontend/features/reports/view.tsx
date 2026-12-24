@@ -71,7 +71,7 @@ export function ReportTable<R>({ columns, rows, getKey, groups, foot, print }: T
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={getKey(r)} className={cn("h-12 border-b", print && "h-auto break-inside-avoid")}>
+          <TableRow key={getKey(r)} className={cn("h-12 border-b", print ? "h-auto break-inside-avoid" : "animate-[fade-in_160ms_backwards]")}>
             {columns.map((c) => (
               <TableCell key={c.key} className={cn(body, c.align === "right" && "text-right tabular-nums", stickyCell(c))}>
                 {cellValue(c.cell(r))}

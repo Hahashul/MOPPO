@@ -2,25 +2,54 @@
 
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Info } from "lucide-react";
 import type { Point } from "@/backend/modules/dashboard/schema";
 import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { figureParts, rupees, wholeRupees } from "./format";
 
+const never = () => () => {};
+
+/** True first, then false: a figure opened from inside the app starts at 0 and rolls up.
+ *  After a refresh the real figure is already on the page, so it never shows a false 0. */
+function useRollUp(wanted: boolean) {
+  const hydrating = useSyncExternalStore(never, () => false, () => true);
+  const [zero, setZero] = useState(wanted && !hydrating);
+  useEffect(() => {
+    if (!zero) return;
+    const frame = requestAnimationFrame(() => setZero(false));
+    return () => cancelAnimationFrame(frame);
+  }, [zero]);
+  return zero;
+}
+
 /** The big figure. Digits roll when it changes; readers get the card's sentence instead. */
-export function Figure({ money, count }: { money?: string; count?: number }) {
+export function Figure({ money, count, fromZero = false }: { money?: string; count?: number; fromZero?: boolean }) {
+  const zero = useRollUp(fromZero);
   const parts = money === undefined ? { value: count ?? 0, suffix: "", digits: 0 } : figureParts(money);
   return (
     <p aria-hidden="true" title={money === undefined ? undefined : rupees(money)} className="h-9 text-[28px] leading-9 font-semibold tracking-[-0.01em] tabular-nums">
       <NumberFlow
         locales="en-IN"
-        value={parts.value}
+        value={zero ? 0 : parts.value}
         suffix={parts.suffix}
         format={{ ...(money !== undefined && { style: "currency", currency: "INR" }), minimumFractionDigits: parts.digits, maximumFractionDigits: parts.digits }}
-        transformTiming={{ duration: 600, easing: "cubic-bezier(0.16,1,0.3,1)" }}
+        transformTiming={ROLL}
       />
     </p>
+  );
+}
+
+const ROLL = { duration: 600, easing: "cubic-bezier(0.16,1,0.3,1)" };
+
+/** A chart's total in whole rupees, rolling like the card figures. */
+export function Total({ amount, fromZero }: { amount: string; fromZero: boolean }) {
+  const zero = useRollUp(fromZero);
+  return (
+    <span className="text-xl leading-7 font-semibold tabular-nums" title={rupees(amount)}>
+      <NumberFlow locales="en-IN" value={zero ? 0 : Math.round(Number(amount))} format={{ style: "currency", currency: "INR", maximumFractionDigits: 0 }} transformTiming={ROLL} />
+    </span>
   );
 }
 
@@ -73,8 +102,8 @@ export function BarRows({ rows, draw }: { rows: { key: string; name: string; amo
             <span className="truncate">{r.name}</span>
             <span aria-hidden="true">
               <span
-                className={`block h-2 origin-left rounded-sm ${draw ? "motion-safe:animate-[grow_400ms_cubic-bezier(0.16,1,0.3,1)_backwards]" : ""}`}
-                style={{ width: `${(Number(r.amount) / max) * 100}%`, background: chartColor("customers") }}
+                className={`block h-2 w-full origin-left rounded-sm transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${draw ? "motion-safe:animate-[grow_400ms_cubic-bezier(0.16,1,0.3,1)_backwards]" : ""}`}
+                style={{ transform: `scaleX(${Math.max(Number(r.amount), 0) / max})`, background: chartColor("customers") }}
               />
             </span>
             <span className="text-right tabular-nums" title={rupees(r.amount)}>{wholeRupees(r.amount)}</span>

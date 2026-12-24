@@ -17,7 +17,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const view = session.role === "OWNER" && q.view === "work" ? "work" : "money";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-own-motion>
       <PageHeader
         title="Dashboard"
         action={
@@ -28,7 +28,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </>
         }
       />
-      <Suspense key={view} fallback={<DashboardSkeleton role={session.role} view={view} />}>
+      <Suspense fallback={<DashboardSkeleton role={session.role} view={view} />}>
         <Board companyId={session.companyId} query={q} />
       </Suspense>
     </div>
@@ -38,5 +38,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 async function Board({ companyId, query }: { companyId: string; query: DashboardQuery }) {
   const result = await getDashboardAction(query);
   if (!result.ok) throw new Error(result.error.message);
-  return <DashboardBody key={`${companyId}-${result.data.view}`} board={result.data} />;
+  return <DashboardBody key={companyId} board={result.data} />;
 }

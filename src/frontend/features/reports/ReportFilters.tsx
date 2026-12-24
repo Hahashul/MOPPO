@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Input } from "@/frontend/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { searchCustomers } from "@/frontend/features/sales/lookups";
 import { searchSuppliers } from "@/frontend/features/payments/lookups";
@@ -32,7 +33,11 @@ export type FilterFields = {
   item?: { kind: "stock" | "producible"; selected: Picked | null };
 };
 
+export type Preset = { key: string; name: string; from: string; to: string };
+
 type Props = {
+  /** Today, This month, Last month, This year: dates worked out on the server. */
+  presets: Preset[];
   values: Query;
   fields: FilterFields;
   /** e.g. "412 rows" */
@@ -126,18 +131,23 @@ function ChoiceSelect({ label, value, options, onChange, width }: { label: strin
 }
 
 /** The one filter bar of every report. Choices apply at once and live in the URL. */
-export function ReportFilters({ values, fields, count, error }: Props) {
+export function ReportFilters({ presets, values, fields, count, error }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState<Picked | null>(fields.contact?.selected ?? null);
   const [itemPicked, setItemPicked] = useState<Picked | null>(fields.item?.selected ?? null);
 
+  // The dates show on the click, ahead of the rows.
+  const [dates, setDates] = useOptimistic({ from: values.from ?? null, to: values.to ?? null });
   function go(patch: Record<string, string>) {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...values, ...patch })) if (v && k !== "page") next.set(k, v);
     const qs = next.toString();
-    start(() => router.replace(qs ? `${pathname}?${qs}` : pathname));
+    start(() => {
+      setDates({ from: next.get("from"), to: next.get("to") });
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    });
   }
   const filtered = FILTER_KEYS.some((k) => values[k]);
   const clear = () => {
@@ -145,17 +155,36 @@ export function ReportFilters({ values, fields, count, error }: Props) {
     go(Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])));
   };
   const range = fields.range;
+  const from = dates.from ?? range?.from ?? "";
+  const to = dates.to ?? range?.to ?? "";
+  // Two presets can name the same days (April: This month and This year); the first one lights.
+  const preset = presets.find((p) => p.from === from && p.to === to)?.key ?? null;
   const toError = error && (error.field === "to" || error.field === "from") ? error.message : undefined;
   const showCancelled = values.cancelled !== "0";
 
   return (
     <div className="mb-4 space-y-1.5">
+      {range && (
+        <Tabs
+          value={preset}
+          onValueChange={(key: string) => {
+            const p = presets.find((x) => x.key === key);
+            if (p) go({ from: p.from, to: p.to });
+          }}
+        >
+          <TabsList aria-label="Period">
+            {presets.map((p) => (
+              <TabsTrigger key={p.key} value={p.key} className="px-3">{p.name}</TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <span data-pending={pending ? "" : undefined} className="hidden" />
         {range && (
           <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
-            <DateField label="From" value={values.from ?? range.from} onChange={(from) => go({ from })} />
-            <DateField label="To" value={values.to ?? range.to} onChange={(to) => go({ to })} invalid={Boolean(toError)} />
+            <DateField label="From" value={from} onChange={(from) => go({ from })} />
+            <DateField label="To" value={to} onChange={(to) => go({ to })} invalid={Boolean(toError)} />
           </div>
         )}
         {fields.contact && (

@@ -1,19 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { Dashboard, DashboardQuery } from "@/backend/modules/dashboard/schema";
+import type { Dashboard, DashboardQuery, RangeKey } from "@/backend/modules/dashboard/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { dateText } from "@/frontend/features/reports/format";
 
 const RANGES = [["today", "Today"], ["month", "This month"], ["last-month", "Last month"], ["year", "This year"], ["custom", "Custom"]] as const;
 
-function Segment({ on, ...props }: React.ComponentProps<typeof Button> & { on: boolean }) {
-  return <Button size="sm" variant={on ? "secondary" : "ghost"} aria-pressed={on} {...props} />;
-}
-
 /** The Money/Work switch (owner) and the date picker. Both live in the address. */
-export function Controls({ board, go }: { board: Dashboard; go: (change: DashboardQuery) => void }) {
+export function Controls({ board, chosen, go }: { board: Dashboard; chosen: { view: Dashboard["view"]; range: RangeKey }; go: (change: DashboardQuery) => void }) {
   const [custom, setCustom] = useState(board.range.key === "custom");
   const { range, previous } = board;
   const span = (d: { from: string; to: string }) => (d.from === d.to ? dateText(d.from) : `${dateText(d.from)} to ${dateText(d.to)}`);
@@ -21,25 +18,27 @@ export function Controls({ board, go }: { board: Dashboard; go: (change: Dashboa
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-4">
         {board.role === "OWNER" && (
-          <div role="group" aria-label="View" className="flex gap-1 rounded-lg border p-0.5">
-            <Segment on={board.view === "money"} onClick={() => go({ view: undefined })}>Money</Segment>
-            <Segment on={board.view === "work"} onClick={() => go({ view: "work" })}>Work</Segment>
-          </div>
+          <Tabs value={chosen.view} onValueChange={(v) => go({ view: v === "work" ? "work" : undefined })}>
+            <TabsList aria-label="View">
+              <TabsTrigger value="money" className="px-3">Money</TabsTrigger>
+              <TabsTrigger value="work" className="px-3">Work</TabsTrigger>
+            </TabsList>
+          </Tabs>
         )}
-        <div role="group" aria-label="Dates" className="flex gap-1 rounded-lg border p-0.5">
-          {RANGES.map(([key, name]) => (
-            <Segment
-              key={key}
-              on={custom ? key === "custom" : range.key === key}
-              onClick={() => {
-                setCustom(key === "custom");
-                if (key !== "custom") go({ range: key, from: undefined, to: undefined });
-              }}
-            >
-              {name}
-            </Segment>
-          ))}
-        </div>
+        <Tabs
+          value={custom ? "custom" : chosen.range}
+          onValueChange={(key: RangeKey) => {
+            setCustom(key === "custom");
+            // Custom only opens the date boxes.
+            if (key !== "custom") go({ range: key, from: undefined, to: undefined });
+          }}
+        >
+          <TabsList aria-label="Dates">
+            {RANGES.map(([key, name]) => (
+              <TabsTrigger key={key} value={key} className="px-3">{name}</TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         {custom && (
           <form
             className="flex items-center gap-2"

@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, Tooltip, XAxis, YAxis } from "recharts";
+import { useSliding } from "@/frontend/components/moppo/slide";
 import { ChartContainer, type ChartConfig } from "@/frontend/components/ui/chart";
 import { cn } from "cn";
 import { chartColor, type ChartMeaning } from "./chart-colors";
@@ -53,8 +55,11 @@ function DrillBar({ x = 0, y = 0, width = 0, height = 0, fill, payload, onOpen }
 }
 
 /** A report chart: the bars, a headline for screen readers, and the same numbers as a hidden table. */
-export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note, bare, tall, drawIn, active, onActive, meaning = "sales" }: Props) {
+export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note, bare, tall, drawIn = true, active, onActive, meaning = "sales" }: Props) {
   const router = useRouter();
+  // Columns grow on opening (500ms), then move to new heights (320ms). A sliding period doesn't also grow.
+  const sliding = useSliding();
+  const [drawn, setDrawn] = useState(false);
   const keys = series.map((_, i) => `s${i}`);
   const config: ChartConfig = Object.fromEntries(series.map((name, i) => [keys[i], { label: name, color: chartColor(meaning, i) }]));
   const data = rows.map((r) => ({ label: r.label, href: r.href, ...Object.fromEntries(keys.map((k, i) => [k, r.values[i]])) }));
@@ -113,8 +118,10 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
                     dataKey={k}
                     name={series[keys.indexOf(k)]}
                     fill={`var(--color-${k})`}
-                    isAnimationActive={drawIn ? "auto" : false}
-                    animationDuration={500}
+                    isAnimationActive={drawIn && !sliding ? "auto" : false}
+                    animationDuration={drawn ? 320 : 500}
+                    animationEasing="cubic-bezier(0.16,1,0.3,1)"
+                    onAnimationEnd={() => setDrawn(true)}
                     radius={horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0]}
                     shape={(p: ShapeProps) => (
                       <g opacity={active == null || active === p.index ? 1 : 0.4}>
