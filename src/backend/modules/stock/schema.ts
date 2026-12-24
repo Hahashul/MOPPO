@@ -314,6 +314,7 @@ export const ledgerLineSchema = z.object({
   refId: z.string().nullable(),
   productionNumber: z.string().nullable(), // PRD/2026-27/0001 for lines that came from or were taken back from a production order (refId is the order's id)
   purchaseNumber: z.string().nullable(), // PUR/2026-27/0001 for lines that came from or were taken back from a purchase bill (refId is the bill's id)
+  saleNumber: z.string().nullable(), // INV/2026-27/0001 for lines that went out on or came back from an invoice (refId is the invoice's id)
   quantity: decimalText, // signed
   balance: decimalText, // on hand right after this line
   unitCost: decimalText.nullable(),

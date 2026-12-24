@@ -433,6 +433,13 @@ export function getPayment(ctx: Ctx, input: unknown): Promise<PaymentResult<Paym
   return run(ctx, "payment.read", (_ctx, client, role) => viewOf(client, role, p.data.id));
 }
 
+/** What the list's search box matches; global search uses the same. */
+export const paymentMatches = (q: string): Prisma.PaymentWhereInput[] => [
+  { number: containsText(q) },
+  { contactName: containsText(q) },
+  { reference: containsText(q) },
+];
+
 /** One page of payments, newest first by default; tabs are `direction`, the period is `from` and `to`. */
 export function listPayments(ctx: Ctx, input: unknown): Promise<PaymentResult<PaymentList>> {
   const f = listPaymentsInput.parse(input ?? {});
@@ -445,7 +452,7 @@ export function listPayments(ctx: Ctx, input: unknown): Promise<PaymentResult<Pa
     if (f.status !== "all") where.status = f.status;
     if (f.contactId) where.contactId = f.contactId;
     if (f.from || f.to) where.paidOn = { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) };
-    if (f.q) where.OR = [{ number: containsText(f.q) }, { contactName: containsText(f.q) }, { reference: containsText(f.q) }];
+    if (f.q) where.OR = paymentMatches(f.q);
     const orderBy: Prisma.PaymentOrderByWithRelationInput[] =
       f.sort === "oldest" ? [{ paidOn: "asc" }, { number: "asc" }, { id: "asc" }]
       : f.sort === "amount_desc" ? [{ amount: "desc" }, { id: "desc" }]

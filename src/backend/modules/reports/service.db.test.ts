@@ -293,10 +293,12 @@ describe("registers and GST", () => {
     for (const r of ok(await salesRegister(G.owner, MAY)).rows.filter((x) => x.status === "ISSUED")) {
       const s = await prisma.sale.findUniqueOrThrow({ where: { id: r.href.split("/")[2] } });
       expect(s.total.toFixed(2)).toBe(r.total);
+      expect(r.contactId).toBe(s.contactId);
     }
     for (const r of ok(await purchaseRegister(G.owner, MAY)).rows.filter((x) => x.status === "RECEIVED")) {
       const p = await prisma.purchase.findUniqueOrThrow({ where: { id: r.href.split("/")[2] } });
       expect(p.total.toFixed(2)).toBe(r.total);
+      expect(r.supplierId).toBe(p.supplierId);
     }
   });
   it("tie 9: cancelling a document removes it from every total and keeps it listed at 0", async () => {
@@ -419,7 +421,7 @@ describe("stock and production", () => {
       ["QA nocost", "4.000", "0.000", "0.000", "4.000"],
       ["QA widget", "105.000", "7.000", "92.000", "20.000"], // 100 + 5 before; +7 at 00:15 IST on the 10th
     ]);
-    expect(r.rows[3].href).toBe(`/items/${t.i1.id}`);
+    expect(r.rows[3].href).toBe(`/stock/${t.i1.id}`);
   });
   it("tie 5: R7 on hand matches R8 closing when the range runs to today", async () => {
     const m = ok(await stockMovement(T7.owner, { from: "2026-04-01", to: todayIst() }));
@@ -443,7 +445,7 @@ describe("stock and production", () => {
   });
   it("R10 sums completed orders per recipe by IST completion day", async () => {
     const april = ok(await productionOutput(T7.owner, { from: "2026-04-01", to: "2026-04-30" }));
-    expect(april.rows).toEqual([expect.objectContaining({ recipeId, outputItemName: "QA bundle", orders: 1, quantity: "10.000", componentCost: "50.00", href: `/production/recipes/${recipeId}` })]);
+    expect(april.rows).toEqual([expect.objectContaining({ recipeId, outputItemName: "QA bundle", orders: 1, quantity: "10.000", componentCost: "50.00", href: `/production/recipes/${recipeId}/edit` })]);
     const into = ok(await productionOutput(T7.owner, { from: "2026-04-01", to: "2026-05-01" }));
     expect(into.rows).toHaveLength(1);
     expect(into.rows[0]).toMatchObject({ orders: 2, quantity: "15.000", componentCost: "80.00" }); // the order done at 00:30 IST on 1 May joins; the 23:30 IST 31 Mar one never does

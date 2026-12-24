@@ -20,17 +20,20 @@ export type ContactFilters = {
   page?: number;
 };
 
+/** What the list's search box matches; global search uses the same. */
+export const contactMatches = (q: string): Prisma.ContactWhereInput[] => [
+  { name: containsText(q) },
+  { code: containsText(q) },
+  { phone: containsText(q) },
+  { email: containsText(q) },
+];
+
 export async function listContacts(companyId: string, f: ContactFilters) {
   const where: Prisma.ContactWhereInput = isActiveWhere(f.status);
 
   const q = f.q?.trim();
   if (q) {
-    where.OR = [
-      { name: containsText(q) },
-      { code: containsText(q) },
-      { phone: containsText(q) },
-      { email: containsText(q) },
-    ];
+    where.OR = contactMatches(q);
   }
 
   if (f.type === "customer") where.type = { in: ["CUSTOMER", "BOTH"] };

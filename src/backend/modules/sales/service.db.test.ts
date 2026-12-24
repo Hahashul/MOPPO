@@ -4,7 +4,7 @@ import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { deleteItem } from "@/backend/modules/items/service";
-import { checkBalances, postAdjustment } from "@/backend/modules/stock/service";
+import { checkBalances, getItemLedger, postAdjustment } from "@/backend/modules/stock/service";
 import { recordPayment, removeAllocation } from "@/backend/modules/payments/service";
 import type { SaleView, SaveDraftInput } from "./schema";
 import {
@@ -610,5 +610,14 @@ describe("invoice number limit", () => {
     const sQ = await draft(Q.owner, cuQ.id, [l(itQ.id, "1")]);
     const issued10000 = await issue(Q.owner, sQ);
     expect(issued10000.sale.number).toBe("QA/2026-27/10000");
+  });
+});
+
+describe("stock history", () => {
+  it("names the invoice on the line that took the stock out", async () => {
+    const { it: item, sale } = await issued(A);
+    const r = await getItemLedger(A.staff, { itemId: item.id });
+    expect(r.ok && r.data.lines[0]).toMatchObject({ refId: sale.id, saleNumber: sale.number, purchaseNumber: null });
+    expect(r.ok && r.data.lines[1].saleNumber).toBeNull();
   });
 });

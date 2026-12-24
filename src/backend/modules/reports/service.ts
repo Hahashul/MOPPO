@@ -156,15 +156,15 @@ const salesDef: Def<RegisterFilter, SalesRow, SalesTotals, SalesChart> = {
   keyset: true,
   rows: async (client, co, f, skip, take, after) => {
     const rows = await client.$queryRaw<(Money & {
-      id: string; date: Date; number: string; buyerName: string; buyerGstin: string | null; supplyType: SalesRow["supplyType"]; status: SalesRow["status"];
+      id: string; date: Date; number: string; contactId: string; buyerName: string; buyerGstin: string | null; supplyType: SalesRow["supplyType"]; status: SalesRow["status"];
     })[]>`
-      SELECT s.id, s."invoiceDate" AS date, s.number, s."buyerName", s."buyerGstin", s."supplyType"::text AS "supplyType",
+      SELECT s.id, s."invoiceDate" AS date, s.number, s."contactId", s."buyerName", s."buyerGstin", s."supplyType"::text AS "supplyType",
         s.subtotal AS taxable, s.cgst, s.sgst, s.igst, s.total, s.status::text AS status
       FROM "Sale" s WHERE ${S.where(co, f)}
       ${after ? Prisma.sql`AND (s."invoiceDate", s.number, s.id) < (${after.date}::date, ${after.number}, ${after.saleId})` : Prisma.empty}
       ORDER BY s."invoiceDate" DESC, s.number DESC, s.id DESC LIMIT ${take} OFFSET ${skip}`;
     return rows.map((r) => ({
-      saleId: r.id, date: day(r.date), number: r.number, buyerName: r.buyerName, buyerGstin: r.buyerGstin, supplyType: r.supplyType,
+      saleId: r.id, date: day(r.date), number: r.number, contactId: r.contactId, buyerName: r.buyerName, buyerGstin: r.buyerGstin, supplyType: r.supplyType,
       ...money(r, r.status === "CANCELLED"), status: r.status, href: `/sales/${r.id}`,
     }));
   },
@@ -191,16 +191,16 @@ const purchaseDef: Def<RegisterFilter, PurchaseRow, PurchaseTotals, PurchaseChar
   keyset: true,
   rows: async (client, co, f, skip, take, after) => {
     const rows = await client.$queryRaw<(Money & {
-      id: string; date: Date; number: string; billNo: string; supplierName: string; supplierGstin: string | null; supplyType: PurchaseRow["supplyType"];
+      id: string; date: Date; number: string; billNo: string; supplierId: string; supplierName: string; supplierGstin: string | null; supplyType: PurchaseRow["supplyType"];
       roundOff: unknown; status: PurchaseRow["status"];
     })[]>`
-      SELECT s.id, s."billDate" AS date, s.number, s."billNo", s."supplierName", s."supplierGstin", s."supplyType"::text AS "supplyType",
+      SELECT s.id, s."billDate" AS date, s.number, s."billNo", s."supplierId", s."supplierName", s."supplierGstin", s."supplyType"::text AS "supplyType",
         s.subtotal AS taxable, s.cgst, s.sgst, s.igst, s."roundOff", s.total, s.status::text AS status
       FROM "Purchase" s WHERE ${P.where(co, f)}
       ${after ? Prisma.sql`AND (s."billDate", s.number, s.id) < (${after.date}::date, ${after.number}, ${after.purchaseId})` : Prisma.empty}
       ORDER BY s."billDate" DESC, s.number DESC, s.id DESC LIMIT ${take} OFFSET ${skip}`;
     return rows.map((r) => ({
-      purchaseId: r.id, date: day(r.date), number: r.number, billNo: r.billNo, supplierName: r.supplierName, supplierGstin: r.supplierGstin,
+      purchaseId: r.id, date: day(r.date), number: r.number, billNo: r.billNo, supplierId: r.supplierId, supplierName: r.supplierName, supplierGstin: r.supplierGstin,
       supplyType: r.supplyType, ...money(r, r.status === "CANCELLED"), roundOff: r.status === "CANCELLED" ? "0.00" : m2(r.roundOff), status: r.status,
       href: `/purchases/${r.id}`,
     }));
@@ -453,7 +453,7 @@ const valuationDef: Def<ValuationFilter, ValuationRow, { count: number; value: s
       ${stockFrom(co)} ${valuationWhere(co, f)} ORDER BY i.name, i.id LIMIT ${take} OFFSET ${skip}`;
     return rows.map((r) => ({
       itemId: r.id, name: r.name, sku: r.sku, kindName: r.kindName, unit: r.unit, onHand: q3(r.onHand), costPrice: m2(r.costPrice), value: m2(r.value),
-      noCost: dec(r.costPrice).isZero() && dec(r.onHand).gt(ZERO), href: `/items/${r.id}`,
+      noCost: dec(r.costPrice).isZero() && dec(r.onHand).gt(ZERO), href: `/stock/${r.id}`,
     }));
   },
   count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${stockFrom(co)} ${valuationWhere(co, f)}`)[0].n,
@@ -502,7 +502,7 @@ const movementDef: Def<MovementFilter, MovementRow, { count: number }, MovementC
   rows: async (client, co, f, skip, take) => {
     const rows = await client.$queryRaw<{ id: string; name: string; sku: string; unit: string; opening: unknown; in: unknown; out: unknown; closing: unknown }[]>`
       ${movementSql(co, f)} ORDER BY i.name, i.id LIMIT ${take} OFFSET ${skip}`;
-    return rows.map((r) => ({ itemId: r.id, name: r.name, sku: r.sku, unit: r.unit, opening: q3(r.opening), in: q3(r.in), out: q3(r.out), closing: q3(r.closing), href: `/items/${r.id}` }));
+    return rows.map((r) => ({ itemId: r.id, name: r.name, sku: r.sku, unit: r.unit, opening: q3(r.opening), in: q3(r.in), out: q3(r.out), closing: q3(r.closing), href: `/stock/${r.id}` }));
   },
   count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM (${movementSql(co, f)}) x`)[0].n,
   totals: async (client, co, f) => ({ count: await movementDef.count(client, co, f) }),
@@ -568,7 +568,7 @@ const productionDef: Def<ProductionFilter, ProductionRow, { orders: number; comp
       ${productionSql(co, f)} GROUP BY o."recipeId" ORDER BY 3, o."recipeId" LIMIT ${take} OFFSET ${skip}`;
     return rows.map((r) => ({
       recipeId: r.recipeId, outputItemId: r.outputItemId, outputItemName: r.name, unit: r.unit, orders: r.orders, quantity: q3(r.quantity), componentCost: m2(r.cost),
-      href: `/production/recipes/${r.recipeId}`,
+      href: `/production/recipes/${r.recipeId}/edit`,
     }));
   },
   count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(DISTINCT o."recipeId")::int AS n ${productionSql(co, f)}`)[0].n,

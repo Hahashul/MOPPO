@@ -962,6 +962,9 @@ export function getSale(ctx: Ctx, id: unknown): Promise<SaleResult<SaleView>> {
   });
 }
 
+/** What the list's search box matches; global search uses the same. */
+export const saleMatches = (q: string): Prisma.SaleWhereInput[] => [{ number: containsText(q) }, { buyerName: containsText(q) }];
+
 /** Invoices, 25 per page: stored totals and snapshots, plus one query for what is paid on the page. */
 export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList>> {
   const f = listSalesInput.parse(input ?? {}); // lenient: bad values fall back to defaults
@@ -974,7 +977,7 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       ...(f.status === "all" ? {} : { status: f.status }),
       ...(f.contactId ? { contactId: f.contactId } : {}),
       ...(f.from || f.to ? { invoiceDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),
-      ...(q ? { OR: [{ number: containsText(q) }, { buyerName: containsText(q) }] } : {}),
+      ...(q ? { OR: saleMatches(q) } : {}),
     };
     const orderBy: Prisma.SaleOrderByWithRelationInput[] = {
       newest: [{ invoiceDate: "desc" as const }, { id: "desc" as const }],
