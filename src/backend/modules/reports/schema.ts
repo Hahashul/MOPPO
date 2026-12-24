@@ -207,3 +207,6 @@ export const BASIS = {
   lowStock: () => "Active items at or below their reorder level now.",
   production: (r: Range) => `Completed production orders finished ${span(r)}, per recipe.`,
 };
+
+/** One choice in a report's item picker. */
+export type ReportItemOption = { id: string; name: string; sku: string };

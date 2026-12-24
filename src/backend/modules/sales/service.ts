@@ -356,6 +356,20 @@ const essence = (s: ReturnType<typeof snapshotOf>) =>
 
 // ---------- Reading an invoice ----------
 
+/** Due day, overdue and what money already on the invoice still allows. One rule for the view and the list. */
+function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | null; total: Decimal }, role: Role, paid: Decimal) {
+  const dueDay = dueDayOf(day(s.invoiceDate), s.dueDate ? day(s.dueDate) : null);
+  const issued = s.status === "ISSUED";
+  return {
+    dueDay,
+    overdue: isOverdue({ dueDay, open: issued && paid.lt(s.total), today: todayIst() }),
+    can: {
+      amend: issued && !(paid.gt(0) && paid.gte(s.total)), // a fully paid invoice is locked
+      cancel: issued && isManager(role) && paid.isZero(), // any payment blocks it
+    },
+  };
+}
+
 const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REVERSE]: "AMENDED_BACK", [REF.CANCEL]: "CANCELLED" } as const;
 
 async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
@@ -380,8 +394,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
   const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
-  const paidInFull = new Decimal(pay.paid).gt(0) && new Decimal(pay.due).lte(0);
-  const dueDay = dueDayOf(day(s.invoiceDate), s.dueDate ? day(s.dueDate) : null);
+  const state = paymentState(s, role, new Decimal(pay.paid));
   const balances = wh
     ? await client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } })
     : [];
@@ -425,8 +438,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     totals: totalsOf(s),
     ...pay,
     dueDate: s.dueDate ? day(s.dueDate) : null,
-    dueDay,
-    overdue: isOverdue({ dueDay, open: s.status === "ISSUED" && new Decimal(pay.due).gt(0), today: todayIst() }),
+    dueDay: state.dueDay,
+    overdue: state.overdue,
     lines: s.lines.map((l) => {
       const have = onHand.get(l.itemId) ?? ZERO;
       const total = need.get(l.itemId);
@@ -465,8 +478,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       edit: draft,
       issue: draft && complete,
       discard: draft,
-      amend: s.status === "ISSUED" && !paidInFull, // a fully paid invoice is locked
-      cancel: s.status === "ISSUED" && isManager(role) && pay.payments.length === 0, // any payment blocks it
+      ...state.can,
       print: !draft,
       pay: s.status === "ISSUED",
     },
@@ -945,10 +957,10 @@ export function getSale(ctx: Ctx, id: unknown): Promise<SaleResult<SaleView>> {
   });
 }
 
-/** Invoices, 25 per page: stored totals and snapshots, one query plus one count. */
+/** Invoices, 25 per page: stored totals and snapshots, plus one query for what is paid on the page. */
 export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList>> {
   const f = listSalesInput.parse(input ?? {}); // lenient: bad values fall back to defaults
-  return run(ctx, "sale.read", async (_ctx, client, role) => {
+  return run(ctx, "sale.read", async (ctx, client, role) => {
     const q = f.q;
     const where: Prisma.SaleWhereInput = {
       ...(f.status === "all" ? {} : { status: f.status }),
@@ -965,11 +977,16 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       client.sale.findMany({ where, orderBy, skip: (f.page - 1) * SALE_PAGE_SIZE, take: SALE_PAGE_SIZE }),
       client.sale.count({ where }),
     ]);
+    const paidOf = await paidOn(client, ctx.companyId, "SALE", rows.map((r) => r.id));
     return {
-      rows: rows.map((r) => ({
-        id: r.id, status: r.status, number: r.number, contactId: r.contactId, buyerName: r.buyerName,
-        invoiceDate: day(r.invoiceDate), total: text(r.total), amended: r.amendCount > 0,
-      })),
+      rows: rows.map((r) => {
+        const paid = paidOf.get(r.id) ?? ZERO;
+        return {
+          id: r.id, status: r.status, number: r.number, contactId: r.contactId, buyerName: r.buyerName,
+          invoiceDate: day(r.invoiceDate), total: text(r.total), amended: r.amendCount > 0,
+          paid: text(paid), due: text(r.total.minus(paid)), ...paymentState(r, role, paid),
+        };
+      }),
       total,
       page: f.page,
       pageCount: Math.max(1, Math.ceil(total / SALE_PAGE_SIZE)),

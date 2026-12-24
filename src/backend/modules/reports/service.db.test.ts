@@ -8,7 +8,7 @@ import { checkBalances, listStock } from "@/backend/modules/stock/service";
 import { csvStream } from "./csv";
 import { addDays, type ExportFile, type ReportResult } from "./schema";
 import {
-  exportReport, gstSummary, listAvailableReports, lowStock, payablesAgeing, productionOutput, purchaseRegister, receivablesAgeing, salesRegister,
+  exportReport, gstSummary, listAvailableReports, lowStock, payablesAgeing, productionOutput, purchaseRegister, receivablesAgeing, salesRegister, searchReportItems,
   statement, stockMovement, stockValuation,
 } from "./service";
 
@@ -615,6 +615,13 @@ describe("tenancy and input checks", () => {
     expect(ok(await stockValuation(M.owner, {})).rows).toEqual([]);
     expect(ok(await receivablesAgeing(M.owner, {})).rows.map((x) => x.open)).toEqual(["777.00"]); // only its own invoice
     expect(ok(await salesRegister(M.owner, { ...MAY, contactId: gx.id })).rows).toEqual([]);
+  });
+  it("the item picker lists every active item of this company, staff too", async () => {
+    const plain = await G.item("pick-plain"); // no sale, purchase or recipe use needed
+    const off = await G.item("pick-off");
+    await prisma.item.update({ where: { id: off.id }, data: { isActive: false } });
+    expect(ok(await searchReportItems(G.staff, { q: "pick-" })).map((i) => i.id)).toEqual([plain.id]);
+    expect(ok(await searchReportItems(M.owner, { q: "pick-" }))).toEqual([]);
   });
   it("refuses a reversed range, a range over 731 days, and a bad page or date", async () => {
     expect(await salesRegister(G.owner, { from: "2026-05-02", to: "2026-05-01" })).toMatchObject({ ok: false, error: { code: "INVALID", field: "to" } });

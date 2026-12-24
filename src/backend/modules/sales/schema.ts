@@ -445,6 +445,11 @@ export type SaleRow = {
   invoiceDate: string;
   total: DecimalText;
   amended: boolean;
+  paid: DecimalText; // the active payments on it; above 0 and below total: part-paid
+  due: DecimalText; // total less paid
+  dueDay: string; // the due date, else 30 days after the invoice date
+  overdue: boolean; // issued, money still owed, past the due day
+  can: { amend: boolean; cancel: boolean }; // the row menu: same rules as SaleView.can
 };
 export type SaleList = {
   rows: SaleRow[];

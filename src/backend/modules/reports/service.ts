@@ -3,13 +3,14 @@ import type { z } from "zod";
 import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { escapeLike } from "@/backend/lib/filters";
+import { containsText, escapeLike } from "@/backend/lib/filters";
 import { runService } from "@/backend/lib/service-run";
 import { onAccountOf, openByAge } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
+import { lookupInput } from "@/backend/modules/sales/schema";
 import {
   ageingInput, BASIC_REPORTS, BASIS, BUCKETS, EXPORT_BATCH, exportInput, GST_NOTE, invalidFrom, istEnd, istStart,
-  lowStockInput, MAX_EXPORT_ROWS, monthsOf, movementInput, productionInput, rangeInput, rangeOf, REPORT_IDS, REPORT_PAGE_SIZE,
+  lowStockInput, MAX_EXPORT_ROWS, monthsOf, movementInput, productionInput, rangeInput, rangeOf, REPORT_IDS, REPORT_PAGE_SIZE, type ReportItemOption,
   refuse, registerInput, ReportRefusal, statementInput, valuationInput,
   type AgeingChart, type AgeingRow, type AgeingTotals, type ByMonth, type MovementChart, type ProductionChart, type PurchaseChart, type SalesChart, type TopContact, type ValuationChart, type ExportFile, type GstMonth, type GstSummary, type GstTotals, type LowStockRow, type MovementRow,
   type Page, type ProductionRow, type PurchaseRow, type PurchaseTotals, type Range, type ReportError, type ReportId, type ReportResult,
@@ -612,6 +613,20 @@ export function gstSummary(ctx: Ctx, input: unknown): Promise<ReportResult<GstSu
 /** The reports this role may open, for the hub and the menu. */
 export function listAvailableReports(ctx: Ctx): Promise<ReportResult<ReportId[]>> {
   return run(ctx, "report.basic", async (_ctx, _client, role) => (isManager(role) ? [...REPORT_IDS] : [...BASIC_REPORTS]));
+}
+
+/** Every active item, whatever its type: the item pickers of the movement and production reports. */
+export function searchReportItems(ctx: Ctx, input: unknown): Promise<ReportResult<ReportItemOption[]>> {
+  const f = lookupInput.parse(input ?? {});
+  return run(ctx, "report.basic", async (_ctx, client) => {
+    const rows = await client.item.findMany({
+      where: { isActive: true, ...(f.q ? { OR: [{ name: containsText(f.q) }, { sku: containsText(f.q) }] } : {}) },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: f.limit,
+      select: { id: true, name: true, sku: true },
+    });
+    return rows;
+  });
 }
 
 // ---------- CSV export ----------

@@ -442,7 +442,22 @@ describe("reading, lists and pickers", () => {
     const { it, cu, sale } = await issued(A);
     const list = await listSales(A.staff, { q: sale.number ?? "", status: "ISSUED" });
     expect(list).toMatchObject({ ok: true, data: { total: 1, rows: [{ id: sale.id, buyerName: cu.name }], can: { cancel: false } } });
-    expect((await listSales(A.owner, { status: "ISSUED" })).ok && true).toBe(true);
+    // The row carries what the list needs: badge and row menu, before and after money arrives.
+    const row = async () => {
+      const r = await listSales(A.owner, { q: sale.number ?? "" });
+      if (!r.ok) throw new Error(r.error.code);
+      return r.data.rows[0];
+    };
+    expect(await row()).toMatchObject({ paid: "0", due: "236", dueDay: "2026-12-31", can: { amend: true, cancel: true } });
+    const pay = (amount: string) =>
+      recordPayment(A.owner, {
+        requestId: randomUUID(), direction: "RECEIVED", contactId: cu.id, amount, mode: "UPI", reference: "", paidOn: "2026-12-10", note: "",
+        allocations: [{ documentId: sale.id, amount }], dryRun: false,
+      });
+    expect((await pay("100")).ok).toBe(true);
+    expect(await row()).toMatchObject({ paid: "100", due: "136", can: { amend: true, cancel: false } });
+    expect((await pay("136")).ok).toBe(true);
+    expect(await row()).toMatchObject({ paid: "236", due: "0", overdue: false, can: { amend: false, cancel: false } });
     const cs = await searchCustomers(A.owner, { q: cu.name });
     expect(cs).toMatchObject({ ok: true, data: [{ id: cu.id, stateCode: "27" }] });
     const items = await searchSellableItems(A.owner, { q: it.name });
