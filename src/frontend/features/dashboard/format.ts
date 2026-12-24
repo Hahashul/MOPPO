@@ -82,5 +82,8 @@ export function cardHref(id: CardId, { from, to }: Dates): string {
   return links[id];
 }
 
+/** A point that is the current month, in India: its total is only "so far". */
+export const isThisMonth = (d: string) => d.length === 7 && new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).startsWith(d);
+
 /** Axis and tooltip label: "24 Dec", or "Dec 2026" for a month. */
 export const pointLabel = (d: string) => (d.length === 7 ? dateText(`${d}-01`).slice(2) : dateText(d).slice(0, -5));

@@ -19,6 +19,7 @@ import type { FilterFields } from "./ReportFilters";
 import { dateText, isZero, money, moneyOrDash, monthDates, monthText, qty } from "./format";
 import { ReportTable, type Detail } from "./view";
 import { ReportChart } from "./Charts";
+import { StockMeter } from "@/frontend/components/moppo/stock-meter";
 import { fullMoney } from "./chart-format";
 
 export type Ctx = { today: string; fy: string; contact: { id: string; name: string; code: string | null; type: "CUSTOMER" | "SUPPLIER" | "BOTH" } | null };
@@ -153,6 +154,7 @@ function registerCharts(
   page: "sales-register" | "purchase-register",
   c: { byMonth: ByMonth; top: TopContact[]; count: number },
   r: { from: string; to: string },
+  today: string,
 ): ReactNode {
   if (!c.byMonth.length) return null;
   const w = REGISTER_WORDS[page];
@@ -163,7 +165,9 @@ function registerCharts(
       <ReportChart
         title={w.month}
         label={`${w.month}, ${period}: highest ${monthText(peak.month)}, ${fullMoney(Number(peak.total))}`}
-        rows={c.byMonth.map((m) => ({ label: monthText(m.month), values: [Number(m.total)] }))}
+        rows={c.byMonth.map((m) => ({ label: monthText(m.month), values: [Number(m.total)], soFar: m.month === today.slice(0, 7) }))}
+        line
+        dots
         series={[w.amount]}
         format="money"
       />
@@ -188,7 +192,7 @@ const salesRegister: Def = {
   empty: { icon: ReceiptTextIcon, title: "No invoices in this period.", description: "Try a wider range." },
   run: paged<SalesRow, SalesTotals, SalesPage>({
     load: (i) => salesRegisterAction(i),
-    chart: (d, input, c) => registerCharts("sales-register", { byMonth: d.chart.byMonth, top: d.chart.topCustomers, count: d.chart.customerCount }, span(input, c)),
+    chart: (d, input, c) => registerCharts("sales-register", { byMonth: d.chart.byMonth, top: d.chart.topCustomers, count: d.chart.customerCount }, span(input, c), c.today),
     key: (r) => r.saleId,
     href: (r) => r.href,
     columns: (rows) => [
@@ -213,7 +217,7 @@ const purchaseRegister: Def = {
   empty: { icon: ReceiptTextIcon, title: "No bills in this period.", description: "Try a wider range." },
   run: paged<PurchaseRow, PurchaseTotals, PurchasePage>({
     load: (i) => purchaseRegisterAction(i),
-    chart: (d, input, c) => registerCharts("purchase-register", { byMonth: d.chart.byMonth, top: d.chart.topSuppliers, count: d.chart.supplierCount }, span(input, c)),
+    chart: (d, input, c) => registerCharts("purchase-register", { byMonth: d.chart.byMonth, top: d.chart.topSuppliers, count: d.chart.supplierCount }, span(input, c), c.today),
     key: (r) => r.purchaseId,
     href: (r) => r.href,
     columns: (rows) => [
@@ -471,14 +475,15 @@ const stockMovement: Def = {
   empty: { icon: WarehouseIcon, title: "No stock moved in this period.", description: "Try a wider range." },
   run: paged<MovementRow, { count: number }, MovementPage>({
     load: (i) => stockMovementAction(i),
-    chart: (d) => {
+    chart: (d, _input, c) => {
       const series = d.chart.series;
       return (
         <ReportChart
-          title="Stock in and out by month"
-          label={series ? `Stock in and out by month, in ${series.unit}` : "Stock in and out by month"}
-          rows={series ? series.points.map((p) => ({ label: monthText(p.month), values: [Number(p.in), Number(p.out)] })) : []}
-          series={["In", "Out"]}
+          title="Stock in hand at month end"
+          label={series ? `Stock in hand at month end, in ${series.unit}` : "Stock in hand at month end"}
+          rows={series ? series.points.map((p) => ({ label: monthText(p.month), values: [Number(p.closing)], soFar: p.month === c.today.slice(0, 7) })) : []}
+          series={["In hand"]}
+          line
           meaning="stock"
           format="qty"
           unit={series?.unit}
@@ -514,7 +519,7 @@ const lowStock: Def = {
     columns: () => [
       { key: "item", header: "Item", primary: true, cell: (r) => item(r.name, r.sku) },
       { key: "unit", header: "Unit", cell: (r) => r.unit },
-      { key: "onHand", header: "On hand", align: "right", cell: (r) => qty(r.onHand) },
+      { key: "onHand", header: "On hand", align: "right", cell: (r) => <>{qty(r.onHand)}<StockMeter onHand={r.onHand} reorderLevel={r.reorderLevel} /></> },
       { key: "reorder", header: "Reorder level", align: "right", cell: (r) => qty(r.reorderLevel) },
       { key: "short", header: "Short by", align: "right", cell: (r) => <span className="font-medium text-warning">{qty(r.shortBy)}</span> },
     ],

@@ -6,7 +6,7 @@ import type { CardData, Dates } from "@/backend/modules/dashboard/schema";
 import { Slide } from "@/frontend/components/moppo/slide";
 import { Total } from "./bits";
 import { chartColor } from "@/frontend/features/reports/chart-colors";
-import { cardHref, pointLabel, rupees } from "./format";
+import { cardHref, isThisMonth, pointLabel, rupees } from "./format";
 
 // Loaded apart from the page: staff never have this card, so never load the chart code.
 const ReportChart = dynamic(() => import("@/frontend/features/reports/Charts").then((m) => m.ReportChart), {
@@ -48,7 +48,8 @@ export function MainChart({ data, range, draw, active, onActive }: Props) {
           label={`Sales ${rupees(data.sales)} and collections ${rupees(data.collected)}`}
           series={["Sales", "Collected"]}
           format="money"
-          rows={data.points.map((p) => ({ label: pointLabel(p.date), values: [Number(p.sales), Number(p.collected)] }))}
+          line
+          rows={data.points.map((p) => ({ label: pointLabel(p.date), values: [Number(p.sales), Number(p.collected)], soFar: isThisMonth(p.date) }))}
         />
       )}
       </Slide>

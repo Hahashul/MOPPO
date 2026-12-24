@@ -58,12 +58,12 @@ test("owner: sales chart drills to the register, movement chart waits for an ite
   await expect(page).toHaveURL(/contact=[a-z0-9]+/);
   await expect(page.getByText(CUSTOMER, { exact: false }).first()).toBeVisible();
 
-  // 2. The movement chart says to pick an item, then draws that item's in and out.
+  // 2. The movement chart says to pick an item, then draws what was in hand.
   await page.goto("/reports/stock?tab=movement");
   await expect(page.getByText("Pick one item to see its movement over time.")).toBeVisible();
-  await expect(chart(page, /^Stock in and out by month/)).toHaveCount(0);
+  await expect(chart(page, /^Stock in hand at month end/)).toHaveCount(0);
   await pickSearch(page, page.getByLabel("Item", { exact: true }), item, item);
-  await expect(chart(page, /^Stock in and out by month/)).toBeVisible({ timeout: 20_000 });
+  await expect(chart(page, /^Stock in hand at month end/)).toBeVisible({ timeout: 20_000 });
 });
 
 test("dark: the sales chart draws and the page does not scroll sideways on desktop", async ({ page }) => {

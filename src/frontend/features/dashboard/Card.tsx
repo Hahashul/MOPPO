@@ -7,11 +7,13 @@ import type { ReactNode } from "react";
 import type { CardDef, Dashboard, DashboardCard } from "@/backend/modules/dashboard/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Slide } from "@/frontend/components/moppo/slide";
+import { StockMeter } from "@/frontend/components/moppo/stock-meter";
 import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { dateText, qty } from "@/frontend/features/reports/format";
 import { BarRows, Donut, Figure, Hint, TrendLine } from "./bits";
 import { cardHref, changeText, HINTS, MEANING, plural, rupees, wholeRupees } from "./format";
 import { MainChart } from "./MainChart";
+import { ProfitTrend } from "./ProfitTrend";
 
 export const NOW = ["overdue", "bills-to-pay", "draft-invoices", "my-drafts", "orders-to-finish", "my-recent", "low-stock", "receive-pay", "stock-value", "chase"];
 const ROW = "flex items-center justify-between gap-3 rounded-md px-1 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
@@ -82,6 +84,12 @@ function body({ card, board, draw, active, onActive }: Props): Body {
           <Figure money={d.amount} fromZero={draw} />
           <p>{d.marginPercent}% margin</p>
           {change(d.change)}
+          {d.points.filter((p) => p.value !== null).length > 0 && (
+            <div className="relative z-10">
+              <ProfitTrend points={d.points} draw={draw} />
+              {d.last14 && <p className={muted}>Last 14 days</p>}
+            </div>
+          )}
           {missing > 0 && note(`Covers ${d.covered} of ${plural(d.invoices, "invoice")}. ${missing} ${missing === 1 ? "has" : "have"} an item with no cost.`)}
         </>
       ));
@@ -152,6 +160,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
                 <li key={r.itemId}>
                   <Link href={`/stock/${r.itemId}`} className={ROW}>
                     <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                    <StockMeter onHand={r.onHand} reorderLevel={r.reorderLevel} />
                     <span className="tabular-nums">{qty(r.onHand, r.unit)} <span className={muted}>of {qty(r.reorderLevel)}</span></span>
                   </Link>
                 </li>
