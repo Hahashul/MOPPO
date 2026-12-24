@@ -65,7 +65,7 @@ export type TeamMember = {
   status: MemberStatus;
   isYou: boolean;
   addedAt: string; // ISO
-  can: { changeRole: boolean; turnOff: boolean; turnOn: boolean; newLink: boolean };
+  can: { changeRole: boolean; turnOff: boolean; turnOn: boolean; newLink: boolean; remove: boolean }; // remove: never joined
   lockedReason: string | null; // why changeRole and turnOff are off, for the tooltip
 };
 
@@ -74,7 +74,7 @@ export type TeamChange = {
   at: string; // ISO
   byName: string | null;
   personName: string;
-  kind: "ADDED" | "ROLE" | "OFF" | "ON" | "LINK" | "JOINED";
+  kind: "ADDED" | "ROLE" | "OFF" | "ON" | "LINK" | "JOINED" | "REMOVED";
   from: Role | null;
   to: Role | null;
 };
@@ -105,6 +105,9 @@ export type SetAccessInput = z.input<typeof setAccessInput>;
 
 export const newLinkInput = z.object({ userId });
 export type NewLinkInput = z.input<typeof newLinkInput>;
+
+export const removeMemberInput = z.object({ userId });
+export type RemoveMemberInput = z.input<typeof removeMemberInput>;
 
 export const setPasswordInput = z
   .object({

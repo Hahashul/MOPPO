@@ -2,8 +2,8 @@
 
 import { callService } from "@/backend/lib/action";
 import { friendlyError } from "@/backend/lib/errors";
-import type { AddMemberInput, ChangeRoleInput, NewLinkInput, SetAccessInput, SetPasswordInput, TeamResult } from "./schema";
-import { addMember, changeRole, listTeam, newLink, setAccess, setPassword } from "./service";
+import type { AddMemberInput, ChangeRoleInput, NewLinkInput, RemoveMemberInput, SetAccessInput, SetPasswordInput, TeamResult } from "./schema";
+import { addMember, changeRole, listTeam, newLink, removeMember, setAccess, setPassword } from "./service";
 
 const REFRESH = [["/settings/team", "page"]] as const;
 
@@ -26,6 +26,10 @@ export async function setAccessAction(input: SetAccessInput) {
 
 export async function newLinkAction(input: NewLinkInput) {
   return callService("team", (ctx) => newLink(ctx, input), REFRESH);
+}
+
+export async function removeMemberAction(input: RemoveMemberInput) {
+  return callService("team", (ctx) => removeMember(ctx, input), REFRESH);
 }
 
 /** Public: the token in the link is the only proof. */

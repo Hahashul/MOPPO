@@ -6,7 +6,7 @@ import { db, prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { runService } from "@/backend/lib/service-run";
 import {
-  addMemberInput, changeRoleInput, invalidFrom, newLinkInput, refuse, setAccessInput, setPasswordInput, TeamRefusal,
+  addMemberInput, changeRoleInput, invalidFrom, newLinkInput, refuse, removeMemberInput, setAccessInput, setPasswordInput, TeamRefusal,
   type MemberStatus, type MemberWithLink, type TeamChange, type TeamList, type TeamMember, type TeamResult,
 } from "./schema";
 
@@ -38,7 +38,7 @@ function memberView(m: Row, you: string, owners: string[]): TeamMember {
     status: statusOf(m.user),
     isYou,
     addedAt: m.createdAt.toISOString(),
-    can: { changeRole: !lastOwner, turnOff: active && !isYou && !lastOwner, turnOn: !active, newLink: active && !isYou },
+    can: { changeRole: !lastOwner, turnOff: active && !isYou && !lastOwner, turnOn: !active, newLink: active && !isYou, remove: m.user.passwordHash === NO_PASSWORD_HASH && !isYou },
     lockedReason: lastOwner ? refuse.lastOwner().message : null,
   };
 }
@@ -76,7 +76,7 @@ async function target(tx: Tx, ctx: Ctx, userId: string): Promise<Row> {
   return m;
 }
 
-const audit = (tx: Tx, ctx: Ctx, userId: string, action: "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "LINK", values: { oldValue?: Prisma.InputJsonValue; newValue?: Prisma.InputJsonValue } = {}) =>
+const audit = (tx: Tx, ctx: Ctx, userId: string, action: "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "LINK" | "DELETE", values: { oldValue?: Prisma.InputJsonValue; newValue?: Prisma.InputJsonValue } = {}) =>
   writeAudit(tx, { companyId: ctx.companyId, userId: ctx.userId, entity: "Membership", entityId: userId, action, ...values });
 
 // shortcut: counted in memory per server instance, like the export limit; a database counter comes with the pilot-gate rate limits.
@@ -99,13 +99,18 @@ export function listTeam(ctx: Ctx): Promise<TeamResult<TeamList>> {
     ]);
     const owners = rows.filter((m) => m.role === "OWNER" && statusOf(m.user) === "ACTIVE").map((m) => m.userId);
     const names = new Map(rows.map((m) => [m.userId, m.user.name]));
-    const KIND = { CREATE: "ADDED", UPDATE: "ROLE", ARCHIVE: "OFF", ACTIVATE: "ON", LINK: "LINK", JOIN: "JOINED" } as const;
+    const KIND = { CREATE: "ADDED", UPDATE: "ROLE", ARCHIVE: "OFF", ACTIVATE: "ON", LINK: "LINK", JOIN: "JOINED", DELETE: "REMOVED" } as const;
     const roleIn = (v: Prisma.JsonValue) => (v as { role?: Role } | null)?.role ?? null;
+    // A removed person has no row left: the name is in what was logged about them.
+    const logged = new Map(log.flatMap((a) => {
+      const name = ((a.newValue ?? a.oldValue) as { name?: string } | null)?.name;
+      return name ? [[a.entityId, name] as const] : [];
+    }));
     const changes: TeamChange[] = log.map((a) => ({
       id: a.id,
       at: a.createdAt.toISOString(),
       byName: (a.userId && names.get(a.userId)) || null,
-      personName: names.get(a.entityId ?? "") ?? "Someone",
+      personName: names.get(a.entityId ?? "") ?? logged.get(a.entityId) ?? "Someone",
       kind: KIND[a.action as keyof typeof KIND],
       from: roleIn(a.oldValue),
       to: roleIn(a.newValue),
@@ -191,6 +196,23 @@ export async function newLink(ctx: Ctx, input: unknown): Promise<TeamResult<Memb
     });
     return { member: made.member, link: await signLink({ userId, companyId: ctx.companyId, authVersion: made.authVersion }) };
   });
+}
+
+/** Only someone who never chose a password, so never signed in and made nothing. Frees the email. */
+export async function removeMember(ctx: Ctx, input: unknown): Promise<TeamResult<{ done: true }>> {
+  const p = removeMemberInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const { userId } = p.data;
+  return run(ctx, async (ctx) =>
+    change(ctx, async (tx) => {
+      const m = await target(tx, ctx, userId);
+      // The password check is part of the delete: a link used at the same moment wins. The membership goes with the user.
+      const { count } = await tx.user.deleteMany({ where: { id: userId, passwordHash: NO_PASSWORD_HASH } });
+      if (!count) throw new TeamRefusal({ code: "NOT_ALLOWED", message: "They have already joined. Turn off their access instead." });
+      await audit(tx, ctx, userId, "DELETE", { oldValue: { name: m.user.name, email: m.user.email, role: m.role } });
+      return { done: true as const };
+    })
+  );
 }
 
 // ---------- The link (public, no session) ----------

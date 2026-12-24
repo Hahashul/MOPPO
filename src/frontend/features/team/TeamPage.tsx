@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import type { Role } from "@prisma/client";
-import { addMemberAction, changeRoleAction, newLinkAction, setAccessAction } from "@/backend/modules/team/actions";
+import { addMemberAction, changeRoleAction, newLinkAction, removeMemberAction, setAccessAction } from "@/backend/modules/team/actions";
 import type { SignInLink, TeamError, TeamList, TeamMember, TeamResult } from "@/backend/modules/team/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -25,6 +25,7 @@ type Open =
   | { kind: "add" }
   | { kind: "role"; member: TeamMember }
   | { kind: "off"; member: TeamMember }
+  | { kind: "remove"; member: TeamMember }
   | { kind: "link"; name: string; link: SignInLink }
   | null;
 
@@ -122,6 +123,7 @@ export function TeamPage({ team, now }: { team: TeamList; now: number }) {
               m.can.turnOn
                 ? { label: "Turn on access", onSelect: () => turnOn(m) }
                 : { label: "Turn off access", destructive: true, onSelect: () => show({ kind: "off", member: m }), disabledReason: m.can.turnOff ? null : m.lockedReason },
+              ...(m.can.remove ? [{ label: "Remove", destructive: true, onSelect: () => show({ kind: "remove", member: m }) }] : []),
             ]}
           />
         )}
@@ -219,6 +221,28 @@ export function TeamPage({ team, now }: { team: TeamList; now: number }) {
             () => {
               show(null);
               toast.success(`Access turned off for ${name}.`);
+            },
+          );
+        }}
+      />
+
+      <ConfirmDialog
+        open={open?.kind === "remove"}
+        onOpenChange={(o) => !o && !pending && show(null)}
+        title={`Remove ${open?.kind === "remove" ? open.member.name : ""}?`}
+        description="They haven't joined yet. Their link stops working and you can add this email again."
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        pending={pending}
+        error={error?.message}
+        onConfirm={() => {
+          if (open?.kind !== "remove") return;
+          const { userId, name } = open.member;
+          send(
+            () => removeMemberAction({ userId }),
+            () => {
+              show(null);
+              toast.success(`${name} was removed.`);
             },
           );
         }}

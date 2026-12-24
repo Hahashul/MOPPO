@@ -4,7 +4,7 @@ import { readLink } from "@/backend/auth/link";
 import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import type { MemberWithLink } from "./schema";
-import { addMember, changeRole, listTeam, newLink, setAccess, setPassword } from "./service";
+import { addMember, changeRole, listTeam, newLink, removeMember, setAccess, setPassword } from "./service";
 
 // Runs against the Neon test branch only (test/db-setup.ts). Each run makes its own QA companies.
 
@@ -109,6 +109,22 @@ describe("adding and links", () => {
     for (let i = 3; i < 20; i++) expect(code(await addMember(c.owner, { name: "QA taken", email: taken, role: "STAFF" }))).toBe("EMAIL_TAKEN");
     expect(code(await addMember(c.owner, { name: "QA late", email: `${tag}-late@moppo.test`, role: "STAFF" }))).toBe("TOO_MANY");
     expect(code(await newLink(c.owner, { userId: first.member.userId }))).toBe("TOO_MANY");
+  });
+});
+
+describe("removing", () => {
+  it("lets an owner remove only a person who never joined, which frees the email", async () => {
+    const invited = await add(A.owner, "STAFF");
+    const { userId, email, name } = invited.member;
+    expect(code(await removeMember(B.owner, { userId }))).toBe("NOT_FOUND"); // another company
+    const admin = await person(A.owner.companyId, "ADMIN");
+    expect(code(await removeMember(admin, { userId }))).toBe("FORBIDDEN");
+    expect(code(await removeMember(A.owner, { userId: admin.userId }))).toBe("NOT_ALLOWED"); // has a password
+    expect(await removeMember(A.owner, { userId })).toEqual({ ok: true, data: { done: true } });
+    expect(await prisma.user.findUnique({ where: { id: userId } })).toBeNull();
+    expect(code(await use(invited.link.token))).toBe("LINK_INVALID");
+    expect(ok(await listTeam(A.owner)).changes[0]).toMatchObject({ kind: "REMOVED", personName: name });
+    expect(code(await addMember(A.owner, { name, email, role: "STAFF" }))).toBe("OK"); // free again
   });
 });
 

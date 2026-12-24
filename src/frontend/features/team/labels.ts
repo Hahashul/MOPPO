@@ -18,5 +18,6 @@ export function changeText({ kind, byName, personName, to }: TeamChange) {
   if (kind === "OFF") return `${by} turned off access for ${personName}`;
   if (kind === "ON") return `${by} turned access back on for ${personName}`;
   if (kind === "LINK") return `${by} made a new sign-in link for ${personName}`;
+  if (kind === "REMOVED") return `${by} removed ${personName}`;
   return `${personName} set a password`;
 }
