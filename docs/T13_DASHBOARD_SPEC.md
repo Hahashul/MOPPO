@@ -130,7 +130,7 @@ One picker for the page, kept in the address (`?range=month`, or `?from=...&to=.
 | Custom | From and To, up to 2 years | the same number of days just before |
 
 - India dates, the same as in reports. If last month is shorter, the comparison stops at its last day.
-- One muted line beside the picker names both periods: "01-12-2026 to 24-12-2026, compared with 01-11-2026 to 24-11-2026". The cards use words such as "the same days last month".
+- One muted line beside the picker names both periods: "1 Dec 2026 to 24 Dec 2026, compared with 1 Nov 2026 to 24 Nov 2026". The cards use words such as "the same days last month".
 - The chart shows days for ranges up to 31 days and months for longer ones.
 - **Under 7 days** the chart and trend lines show the 14 days up to the end date, with the caption "Last 14 days". The figures still follow the chosen range.
 - Changing the range keeps the old figures on screen, dimmed, until the new ones arrive. This is how the report filters behave today. Section 13 says how the new ones come in.
@@ -482,9 +482,8 @@ Test for every line on the page: a factory owner who has never used business sof
 **6. Formats.**
 
 - Money: ₹ with lakh and crore commas, "₹4,20,000". From one crore up "₹1.18 Cr" (section 4).
-- Dates: dd-mm-yyyy, "24-12-2026", also in lists and chart tooltips. Chart axes use "24-12" for days and "12-2026" for months.
+- Dates: "24 Dec 2026", the style the rest of the app uses, also in lists and chart tooltips. Chart axes use "24 Dec" for days and "Dec 2026" for months.
 - Counts always carry their noun: "6 invoices", not "6".
-- The rest of the app writes "24 Dec 2026". Changing it is a separate task; until then the two differ.
 
 **7. Every number opens its list.** Rows, bars and both halves of To receive and to pay included. The list opens with the same dates and filter, so its total matches.
 
