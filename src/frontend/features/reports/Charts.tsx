@@ -50,7 +50,7 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
   const data = rows.map((r) => ({ label: r.label, href: r.href, ...Object.fromEntries(keys.map((k, i) => [k, r.values[i]])) }));
   const full = (n: number) => (format === "money" ? fullMoney(n) : format === "qty" ? fullQty(n, unit) : fullCount(n));
   const axis = (n: number) => (format === "money" ? axisMoney(n) : format === "qty" ? fullQty(n) : fullCount(n));
-  const clip = (s: string) => (s.length > 16 ? `${s.slice(0, 15)}…` : s);
+  const clip = (s: string) => (s.length > 32 ? `${s.slice(0, 31)}…` : s);
 
   return (
     <section className="min-w-0 rounded-lg border bg-card p-4">
@@ -65,7 +65,7 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
                 {horizontal ? (
                   <>
                     <XAxis type="number" tickFormatter={axis} tickLine={false} axisLine={false} />
-                    <YAxis type="category" dataKey="label" width={120} tickLine={false} axisLine={false} tickFormatter={clip} />
+                    <YAxis type="category" dataKey="label" width={220} tickLine={false} axisLine={false} tickFormatter={clip} />
                   </>
                 ) : (
                   <>
