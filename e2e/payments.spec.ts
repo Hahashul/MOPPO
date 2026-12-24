@@ -247,8 +247,8 @@ test("9 cancelling an invoice that has a payment is refused and names the paymen
   await record(page, { contact: "QA Pay Cust 8", amount: "118.00", settle: { [sale.number]: "118.00" } });
   const number = (await page.getByRole("heading", { name: RECEIPT }).innerText()).trim();
   await page.goto(sale.url);
-  await page.getByRole("button", { name: "Cancel invoice", exact: true }).click();
-  await expect(dialog(page).getByText(number)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`This invoice has payments (${number}).`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Cancel invoice", exact: true })).toHaveCount(0);
 });
 
 test("10 a receipt cannot be made out to a supplier", async ({ page }) => {

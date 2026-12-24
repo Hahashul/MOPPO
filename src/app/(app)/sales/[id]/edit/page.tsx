@@ -11,8 +11,8 @@ export default async function EditSalePage({ params }: { params: Promise<{ id: s
     if (sale.error.code === "NOT_FOUND") notFound();
     throw new Error(sale.error.message);
   }
-  // A cancelled invoice is only read.
-  if (sale.data.status === "CANCELLED") redirect(`/sales/${id}`);
+  // A cancelled invoice is only read, and so is a fully paid one: the invoice page says why.
+  if (sale.data.status === "CANCELLED" || (sale.data.status === "ISSUED" && !sale.data.can.amend)) redirect(`/sales/${id}`);
   if (!company.ok) throw new Error(company.error.message);
   const { complete, can } = company.data;
 

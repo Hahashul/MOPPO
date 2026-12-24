@@ -10,8 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { searchCustomers } from "@/frontend/features/sales/lookups";
 import { searchSuppliers } from "@/frontend/features/payments/lookups";
-import { searchItems } from "@/frontend/features/sales/lookups";
-import { searchProducible } from "@/frontend/features/production/common";
+import { searchItems as searchSold } from "@/frontend/features/sales/lookups";
+import { searchItems as searchBought } from "@/frontend/features/purchases/lookups";
+import { searchParts, searchProducible } from "@/frontend/features/production/common";
 import { dateText } from "./format";
 import type { Query } from "./params";
 
@@ -51,6 +52,14 @@ const SIDES = [
   { value: "RECEIVABLE", label: "Customer" },
   { value: "PAYABLE", label: "Supplier" },
 ];
+
+// No lookup lists every item, so this joins the four that exist: sold, bought, made and used as a part.
+// ponytail: an item with none of those four uses is not listed; needs a backend "all items" lookup if one turns up.
+async function searchAnyItem(q: string) {
+  const found = await Promise.all([searchSold(q), searchBought(q), searchProducible(q), searchParts(q)].map((p) => p.catch(() => [])));
+  const byId = new Map(found.flat().map((i) => [i.id, { id: i.id, name: i.name }]));
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 // A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
 function DateField({ label, value, onChange, caption, error }: { label: string; value: string; onChange: (v: string) => void; caption?: string; error?: string }) {
@@ -186,7 +195,7 @@ export function ReportFilters({ values, fields, count, error }: Props) {
               setItemPicked(s);
               go({ item: s?.id ?? "" });
             }}
-            search={fields.item.kind === "stock" ? searchItems : searchProducible}
+            search={fields.item.kind === "stock" ? searchAnyItem : searchProducible}
             empty={() => "No items match."}
             placeholder="Pick an item"
             aria-labelledby="rf-item"

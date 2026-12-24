@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { SaleView, StockCheckLine } from "@/backend/modules/sales/schema";
+import { refuse, type SaleView, type StockCheckLine } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
@@ -12,6 +12,7 @@ import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stoc
 import { DocumentPayments } from "@/frontend/features/payments/DocumentPayments";
 import { SaleButtons } from "./SaleButtons";
 import { shortOf } from "./shortage";
+import { OverdueBadge } from "./OverdueBadge";
 import { StatusChip } from "./StatusChip";
 import { ProfileMissing, TotalsRows } from "./Totals";
 
@@ -61,11 +62,24 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
       <RecordName name={sale.number ?? "Draft"} />
       <PageHeader
         title={sale.number ?? (discarded ? "Discarded draft" : "Draft invoice")}
-        badge={<StatusChip status={sale.status} />}
+        badge={
+          <>
+            <StatusChip status={sale.status} />
+            {sale.overdue && <OverdueBadge />}
+          </>
+        }
         caption={caption}
         action={<SaleButtons sale={sale} shortages={shortages} />}
       />
       <CancelledNote sale={sale} />
+      {sale.status === "ISSUED" && (!sale.can.amend || sale.payments.length > 0) && (
+        <Alert>
+          <AlertDescription>
+            {!sale.can.amend && <p>{refuse.fullyPaid().message}</p>}
+            {sale.payments.length > 0 && <p>{refuse.hasPayments(sale.payments.map((p) => p.number), "Take them off the invoice before cancelling it.").message}</p>}
+          </AlertDescription>
+        </Alert>
+      )}
       {draft && shortages.length > 0 && (
         <Alert role="alert">
           <AlertDescription>{shortOf(shortages)}</AlertDescription>
@@ -110,6 +124,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
                   { label: "Customer GSTIN", value: sale.buyer.gstin && <span className="font-mono">{sale.buyer.gstin}</span> },
                   { label: "Buyer's state", value: sale.buyer.stateName },
                   { label: "Invoice date", value: formatDay(sale.invoiceDate) },
+                  { label: "Due date", value: formatDay(sale.dueDay) },
                   { label: "Supply type", value: SUPPLY[sale.supplyType] },
                   { label: "Note", value: sale.note, wide: true },
                 ]}

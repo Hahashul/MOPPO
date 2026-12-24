@@ -15,6 +15,8 @@ export type DraftLine = {
 export type Draft = {
   customer: CustomerOption | null;
   invoiceDate: string;
+  /** Empty: none, so it falls due 30 days after the invoice date. */
+  dueDate: string;
   /** The buyer's state, 2 digits; the customer's GSTIN overrides it. */
   buyerStateCode: string;
   note: string;
@@ -26,11 +28,12 @@ export type Draft = {
 export const emptyLine = (key: string): DraftLine => ({ key, item: null, quantity: "", unitPrice: "", taxRate: "" });
 
 export function toDraft(sale: SaleView | null, today: string): Draft {
-  if (!sale) return { customer: null, invoiceDate: today, buyerStateCode: "", note: "", reason: "", lines: [emptyLine("l0")] };
+  if (!sale) return { customer: null, invoiceDate: today, dueDate: "", buyerStateCode: "", note: "", reason: "", lines: [emptyLine("l0")] };
   const b = sale.buyer;
   return {
     customer: { id: b.contactId, name: b.name, gstin: b.gstin, stateCode: b.stateCode, stateName: b.stateName },
     invoiceDate: sale.invoiceDate,
+    dueDate: sale.dueDate ?? "",
     buyerStateCode: b.stateCode ?? "",
     note: sale.note ?? "",
     reason: "",

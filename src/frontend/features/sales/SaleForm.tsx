@@ -49,13 +49,14 @@ const financialYearStart = (today: string) => {
 
 const CONTROL = "h-11 sm:h-9";
 // Where focus goes for a refused field, in page order.
-const FIELD_IDS = ["contactId", "invoiceDate", "buyerStateCode", "note", "reason"];
+const FIELD_IDS = ["contactId", "invoiceDate", "dueDate", "buyerStateCode", "note", "reason"];
 
 type PreviewInput = {
   id?: string;
   version?: number;
   contactId: string;
   invoiceDate: string;
+  dueDate: string;
   buyerStateCode?: string;
   note: string;
   lines: ReturnType<typeof lineInput>[];
@@ -64,13 +65,13 @@ type PreviewInput = {
 type Shown = Pick<SalePreview, "supplyType" | "supplyTypeKnown" | "lines" | "totals"> & { amend: AmendPreview | null };
 
 async function askDraft(i: PreviewInput) {
-  const res = await saveSaleDraftAction({ contactId: i.contactId, invoiceDate: i.invoiceDate, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines, dryRun: true });
+  const res = await saveSaleDraftAction({ contactId: i.contactId, invoiceDate: i.invoiceDate, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines, dryRun: true });
   if (!res.ok) return res;
   return { ok: true as const, data: { ...res.data.preview!, amend: null } satisfies Shown };
 }
 
 async function askAmend(i: PreviewInput) {
-  const res = await previewAmendAction({ id: i.id!, version: i.version!, contactId: i.contactId, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines });
+  const res = await previewAmendAction({ id: i.id!, version: i.version!, contactId: i.contactId, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines });
   if (!res.ok) return res;
   const d = res.data;
   return { ok: true as const, data: { supplyType: d.supplyTypeAfter, supplyTypeKnown: true, lines: d.lines, totals: d.totalsAfter, amend: d } satisfies Shown };
@@ -147,6 +148,7 @@ export function SaleForm({ sale, today, company }: Props) {
           ...(saved ? { id: saved.id, version: saved.version } : {}),
           contactId: customer.id,
           invoiceDate: draft.invoiceDate,
+          dueDate: draft.dueDate,
           buyerStateCode: draft.buyerStateCode || undefined,
           note: draft.note,
           lines: priced.map(lineInput),
@@ -197,6 +199,7 @@ export function SaleForm({ sale, today, company }: Props) {
       try {
         const common = {
           contactId: draft.customer?.id ?? "",
+          dueDate: draft.dueDate,
           buyerStateCode: draft.buyerStateCode || undefined,
           note: draft.note,
           lines: lines.map(lineInput),
@@ -317,6 +320,17 @@ export function SaleForm({ sale, today, company }: Props) {
                 max={company.canEdit ? undefined : today}
                 onChange={(e) => edit({ invoiceDate: e.target.value }, "invoiceDate")}
                 aria-invalid={Boolean(shown.invoiceDate) || undefined}
+                className={CONTROL}
+              />
+            </FormField>
+            <FormField label="Due date" optional id="dueDate" error={shown.dueDate} hint="Blank: due 30 days after the invoice date.">
+              <Input
+                id="dueDate"
+                type="date"
+                value={draft.dueDate}
+                min={draft.invoiceDate}
+                onChange={(e) => edit({ dueDate: e.target.value }, "dueDate")}
+                aria-invalid={Boolean(shown.dueDate) || undefined}
                 className={CONTROL}
               />
             </FormField>

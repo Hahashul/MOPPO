@@ -284,8 +284,8 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
         }
         invoices={
           <FormSection title="Invoices">
-            <FormField label="Invoice prefix" optional id="invoicePrefix" hint="1 to 8 letters or digits. Numbers read PREFIX/2026-27/0001. Blank uses INV. Applies to invoices issued afterwards." error={errors.invoicePrefix}>
-              <Input id="invoicePrefix" value={values.invoicePrefix} onChange={(e) => set("invoicePrefix", e.target.value.toUpperCase().replace(/\s/g, ""))} maxLength={8} autoComplete="off" placeholder="INV" className={`${CONTROL} font-mono sm:max-w-40`} {...invalid("invoicePrefix")} />
+            <FormField label="Invoice prefix" optional id="invoicePrefix" hint="1 to 3 letters or digits. Numbers read PREFIX/2026-27/0001. Blank uses INV. Applies to invoices issued afterwards." error={errors.invoicePrefix}>
+              <Input id="invoicePrefix" value={values.invoicePrefix} onChange={(e) => set("invoicePrefix", e.target.value.toUpperCase().replace(/\s/g, ""))} maxLength={3} autoComplete="off" placeholder="INV" className={`${CONTROL} font-mono sm:max-w-40`} {...invalid("invoicePrefix")} />
             </FormField>
             <FormField label="Invoice footer" optional id="invoiceFooter" hint="Printed at the bottom of every invoice, up to 300 characters." error={errors.invoiceFooter} wide>
               <Textarea id="invoiceFooter" rows={3} maxLength={300} value={values.invoiceFooter} onChange={(e) => set("invoiceFooter", e.target.value)} {...invalid("invoiceFooter")} />

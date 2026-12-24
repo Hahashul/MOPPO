@@ -10,6 +10,7 @@ import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
 import { DocumentPayments } from "@/frontend/features/payments/DocumentPayments";
+import { OverdueBadge } from "@/frontend/features/sales/OverdueBadge";
 import { BillButtons } from "./BillButtons";
 import { StatusChip } from "./StatusChip";
 import { TotalsRows } from "./Totals";
@@ -53,7 +54,12 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
       <RecordName name={bill.number ?? "Draft"} />
       <PageHeader
         title={bill.number ?? "Discarded draft"}
-        badge={<StatusChip status={bill.status} />}
+        badge={
+          <>
+            <StatusChip status={bill.status} />
+            {bill.overdue && <OverdueBadge />}
+          </>
+        }
         caption={`${bill.supplier.name} · Bill ${bill.billNo}`}
         action={<BillButtons bill={bill} />}
       />
@@ -79,7 +85,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                   { label: "Supplier GSTIN", value: bill.supplier.gstin && <span className="font-mono">{bill.supplier.gstin}</span> },
                   { label: "Bill no.", value: bill.billNo },
                   { label: "Bill date", value: formatDay(bill.billDate) },
-                  { label: "Due date", value: bill.dueDate && formatDay(bill.dueDate) },
+                  { label: "Due date", value: formatDay(bill.dueDay) },
                   { label: "Supply type", value: SUPPLY[bill.supplyType] },
                   { label: "Note", value: bill.note, wide: true },
                 ]}
