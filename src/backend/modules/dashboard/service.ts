@@ -35,13 +35,14 @@ const totalIn = (days: Days, { from, to }: Dates) => {
   return { total: sumOf(hit.map((v) => v.total)), count: hit.reduce((a, v) => a + v.count, 0) };
 };
 /** The points of a chart: the range's own days only, but the 14-day window in full. */
+/** The dates a trend line shows, and the invoice or payment days each one adds up. */
+const bucketsOf = (c: ReturnType<typeof chartDates>, range: Dates) => {
+  const from = c.last14 ? c.dates[0] : range.from;
+  return c.dates.map((date) => ({ date, span: c.monthly ? { from: max(from, `${date}-01`), to: min(range.to, `${date}-31`) } : { from: date, to: date } }));
+};
 const pointsOf = (days: Days, range: Dates) => {
   const c = chartDates(range);
-  const from = c.last14 ? c.dates[0] : range.from;
-  const points = c.dates.map((date) => {
-    const span = c.monthly ? { from: max(from, `${date}-01`), to: min(range.to, `${date}-31`) } : { from: date, to: date };
-    return { date, value: m2(totalIn(days, span).total) };
-  });
+  const points = bucketsOf(c, range).map(({ date, span }) => ({ date, value: m2(totalIn(days, span).total) }));
   return { points, last14: c.last14 };
 };
 const max = (a: string, b: string) => (a > b ? a : b);
@@ -95,16 +96,18 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
     const anyInvoices = () => once("any", async () => (await client.sale.count({ take: 1 })) > 0);
     const myDrafts = () => client.sale.count({ where: { status: "DRAFT", createdById: me } });
 
-    /** Profit of the issued invoices in `span`. An invoice with a stock line that has no saved cost is left out whole. */
-    const profit = async ({ from, to }: Dates) => {
-      const rows = await client.$queryRaw<{ subtotal: Decimal; cost: Decimal; missing: boolean }[]>`
-        SELECT s.subtotal, COALESCE(SUM(-m.quantity * m."unitCost"), 0) AS cost, COALESCE(bool_or(m.id IS NOT NULL AND m."unitCost" IS NULL), false) AS missing
+    /** Every issued invoice the gross profit card needs, with the cost saved on its stock lines. */
+    const invoiceCosts = () => client.$queryRaw<{ date: Date; subtotal: Decimal; cost: Decimal; missing: boolean }[]>`
+        SELECT s."invoiceDate" AS date, s.subtotal, COALESCE(SUM(-m.quantity * m."unitCost"), 0) AS cost, COALESCE(bool_or(m.id IS NOT NULL AND m."unitCost" IS NULL), false) AS missing
         FROM "Sale" s
         LEFT JOIN "StockMovement" m ON m."companyId" = ${co} AND m."refId" = s.id AND (
           (s."amendCount" = 0 AND m."refType" = ${REF.SALE})
           OR (s."amendCount" > 0 AND m."refType" = ${REF.AMEND} AND starts_with(m."idempotencyKey", ${`${REF.AMEND}:`} || s.id || ':' || s."amendCount" || ':')))
-        WHERE s."companyId" = ${co} AND s.status = 'ISSUED' AND s."invoiceDate" BETWEEN ${from}::date AND ${to}::date
+        WHERE s."companyId" = ${co} AND s.status = 'ISSUED' AND s."invoiceDate" BETWEEN ${readFrom}::date AND ${range.to}::date
         GROUP BY s.id`;
+    /** Profit of the invoices in `span`. An invoice with a stock line that has no saved cost is left out whole. */
+    const profit = (all: Awaited<ReturnType<typeof invoiceCosts>>, { from, to }: Dates) => {
+      const rows = all.filter((r) => day(r.date) >= from && day(r.date) <= to);
       const known = rows.filter((r) => !r.missing);
       const sales = sumOf(known.map((r) => new Decimal(r.subtotal)));
       const amount = sales.minus(sumOf(known.map((r) => new Decimal(r.cost))));
@@ -132,12 +135,18 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
         return { sales: s.total, collected: c.total, last14: s.last14, points: s.points.map((p, i) => ({ date: p.date, sales: p.value, collected: c.points[i].value })) };
       }],
       "gross-profit": ["report.full", async () => {
-        const [now, before] = await Promise.all([profit(range), profit(previous)]);
+        const rows = await invoiceCosts();
+        const [now, before] = [profit(rows, range), profit(rows, previous)];
         return {
           amount: now.covered ? m2(now.amount) : null,
           marginPercent: now.sales.isZero() ? 0 : Math.round(now.amount.div(now.sales).times(100).toNumber()),
           covered: now.covered, invoices: now.invoices,
           change: now.covered && before.covered ? changeOf(now.amount, before.amount, true) : { kind: "none" },
+          points: bucketsOf(shown, range).map(({ date, span }) => {
+            const p = profit(rows, span);
+            return { date, value: p.covered ? m2(p.amount) : null };
+          }),
+          last14: shown.last14,
         };
       }],
       "bills-to-pay": ["purchase.read", async () => {

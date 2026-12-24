@@ -25,8 +25,8 @@ export type CardData = {
   overdue: { amount: string; count: number; oldestDays: number };
   sales: { total: string; change: Change } & Trend;
   collected: { total: string; change: Change } & Trend;
-  /** amount null: no invoice in the range has a cost yet. */
-  "gross-profit": { amount: string | null; marginPercent: number; covered: number; invoices: number; change: Change };
+  /** amount null: no invoice in the range has a cost yet. points: the Sales trend's buckets, value null (not zero) for one with no invoice that has a cost. */
+  "gross-profit": { amount: string | null; marginPercent: number; covered: number; invoices: number; change: Change; points: { date: string; value: string | null }[]; last14: boolean };
   "bills-to-pay": { amount: string; count: number; late: number };
   "draft-invoices": { count: number; anyInvoices: boolean };
   "my-invoices": { count: number; total: string; change: Change } & Trend;

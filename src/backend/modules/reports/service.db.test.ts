@@ -548,12 +548,16 @@ describe("charts", () => {
     expect(none.chart).toEqual({ series: null });
     const r = ok(await stockMovement(T7.owner, { ...range, itemId: t.i1.id }));
     // April: +7 in, 30 out; May: 62 out. 105 + 7 - 92 = 20.
-    expect(r.chart.series).toEqual({ unit: "Piece", points: [{ month: "2026-04", in: "7.000", out: "30.000" }, { month: "2026-05", in: "0.000", out: "62.000" }] });
+    expect(r.chart.series).toEqual({ unit: "Piece", points: [{ month: "2026-04", in: "7.000", out: "30.000", closing: expect.any(String) }, { month: "2026-05", in: "0.000", out: "62.000", closing: expect.any(String) }] });
+    // In hand at each month end: April is the opening plus April's movement, May is the row's closing.
+    const [april, may] = r.chart.series!.points;
+    expect(april.closing).toBe(new Prisma.Decimal(r.rows[0].opening).plus("7").minus("30").toFixed(3));
+    expect(may.closing).toBe(r.rows[0].closing);
     const row = r.rows[0];
     const net = new Prisma.Decimal(row.opening).plus(dsum(r.chart.series!.points.map((p) => p.in))).minus(dsum(r.chart.series!.points.map((p) => p.out)));
     expect(net.toFixed(3)).toBe(row.closing);
     const staff = ok(await stockMovement(T7.staff, { ...range, itemId: t.i1.id }));
-    expect(Object.keys(staff.chart.series!.points[0])).toEqual(["month", "in", "out"]);
+    expect(Object.keys(staff.chart.series!.points[0])).toEqual(["month", "in", "out", "closing"]);
     expect(ok(await stockMovement(G.owner, { ...range, itemId: t.i1.id })).chart).toEqual({ series: null }); // another company's item
   });
   it("R10: orders per month add up to the total; quantity only for one item", async () => {

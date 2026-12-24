@@ -138,7 +138,7 @@ export type AgeingChart = {
   topContacts: { contactId: string; contactName: string; open: DecimalText; statementHref: string }[];
 };
 export type ValuationChart = { byKind: { kindId: string | null; kindName: string; count: number; value: DecimalText }[]; noCostCount: number };
-export type MovementChart = { series: null | { unit: string; points: { month: string; in: DecimalText; out: DecimalText }[] } };
+export type MovementChart = { series: null | { unit: string; points: { month: string; in: DecimalText; out: DecimalText; closing: DecimalText }[] } };
 export type ProductionChart = { byMonth: { month: string; orders: number; quantity: DecimalText | null }[] };
 
 export type SalesTotals = { count: number; taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
