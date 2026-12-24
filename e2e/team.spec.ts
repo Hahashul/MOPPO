@@ -40,6 +40,8 @@ test("add a person, set a password, change the role, turn access off", async ({ 
   await page.locator("#member-name").fill(name);
   await page.locator("#member-email").fill(email);
   await dialog(page).getByRole("button", { name: "Add and get link", exact: true }).click();
+  // Wait for the link: until then the first "Close" belongs to the Add dialog.
+  await expect(page.getByRole("textbox", { name: "Sign-in link" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Close", exact: true }).first().click();
   // Never joined: they can be removed, which frees the email.
   await rowMenu(page, name, /^Remove$/);
@@ -120,6 +122,8 @@ test("staff see no cost anywhere", async ({ page }) => {
   const out = `QA Cost Out ${t}`;
   await signIn(page, "OWNER");
   await createItem(page, { name: part, sku: `QA-CP-${t}`, type: "Raw material", unit: "Piece", gst: "18" });
+  // createItem's URL check also matches /items/new, so wait for the saved item's page.
+  await expect(page).toHaveURL(/\/items\/(?!new$)[a-z0-9]+$/);
   const partUrl = page.url();
   await createItem(page, { name: out, sku: `QA-CO-${t}`, type: "Sub-assembly", unit: "Piece", gst: "18" });
   await openingStock(page, [{ name: part, qty: "5", cost: "777.77" }]);

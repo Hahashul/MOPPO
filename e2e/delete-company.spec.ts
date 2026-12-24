@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createItem, tag } from "./helpers";
 
 // T12: delete company and undo. The company is signed up here, never a seeded one.
-test.setTimeout(300_000);
+test.setTimeout(100_000);
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const dialog = (page: Page) => page.locator('[role="dialog"], [role="alertdialog"]');
@@ -31,6 +31,7 @@ test("an owner deletes the company and restores it", async ({ page, browser }) =
 
   const item = `QA Kept Item ${t}`;
   await createItem(page, { name: item, sku: `QA-K-${t}`, type: "Raw material", unit: "Piece", gst: "18" });
+  await expect(page).toHaveURL(/\/items\/(?!new$)[a-z0-9]+$/);
   const itemUrl = page.url();
 
   const contact = `QA Kept Contact ${t}`;
