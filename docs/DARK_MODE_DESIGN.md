@@ -4,7 +4,7 @@ Designer, 19 Dec 2026. Design only; Frontend builds it after this is approved. T
 
 ## 1. Dark palette
 
-The existing `.dark` block in `src/app/globals.css` is kept, with three changes: the input border, the chart steps and the warning on muted. Everything else already passes.
+The existing `.dark` block in `src/app/globals.css` is kept, with three changes: the input border, the chart colours and the warning on muted. Everything else already passes.
 
 | Token | Dark value | On what | Contrast |
 |---|---|---|---|
@@ -20,11 +20,11 @@ The existing `.dark` block in `src/app/globals.css` is kept, with three changes:
 | `--destructive` | `oklch(0.68 0.20 25)` | red text, "Out of stock", refusals | 5.9 on card, 6.1 on page |
 | `--success` | `oklch(0.72 0.13 155)` | text and icons only | 7.9 on card |
 | `--warning` | `oklch(0.78 0.13 75)` | "Low stock" text, shortage amber | 9.1 on card |
-| `--chart-1` … `--chart-5` | **`0.92`, `0.80`, `0.68`, `0.58`, `0.52`** (changed) | chart series, lightness only | each at least 3.35 on card |
+| `--chart-1`, `--chart-2` | `oklch(0.68 0.14 258)`, `oklch(0.77 0.14 65)` | chart series: blue, orange. Rules in `T11_SCREENS.md` section 12 | 6.4 and 8.7 on card |
 
 Why the changes:
 - **Input border.** The current `oklch(1 0 0 / 0.14)` is 1.5:1 on the card, below the 3:1 a control edge needs. A solid `0.52` is 3.35:1. Hairlines stay translucent because cards are not controls.
-- **Chart steps.** The current dark block copies the light greys, and `chart-5` is 1.2:1 on the card, so it disappears. The new steps are light to mid grey; each is at least 3:1.
+- **Chart colours.** Blue and orange replaced the grey steps on 24 Dec 2026: two greys side by side were hard to tell apart.
 - **Warning on muted** is 8.3:1, so the amber low-stock line stays readable on a selected row.
 
 Rules that stay as they are: no gradients, no glow, no coloured page backgrounds. Accent is used only where O1 allows it.
@@ -51,7 +51,7 @@ Rules that stay as they are: no gradients, no glow, no coloured page backgrounds
 | Dialogs and menus | Shadows are barely visible on dark. Add `ring-1 ring-border` to `shadow-elevation-2` and `-3` in dark, so the edge still shows. |
 | Toasts | Keep O1: colour in the icon and text only, panel `bg-popover`. The spec's `bg-success text-success-foreground` fills would be bright green blocks in dark and break the text-only rule. Change the toast spec to this, in both themes. |
 | Recipe and order screens | Shortage numbers `text-destructive`; "Short by" red only when above 0. "Make" amounts and cost use `tabular-nums` as usual. The Summary and "Parts needed" cards use the normal card. |
-| Charts | Series use the `--chart-*` steps in section 1; legend text `text-muted-foreground`. |
+| Charts | Series use `--chart-1` and `--chart-2` from section 1; legend text `text-muted-foreground`. |
 | Print and PDFs | **Always light.** A `@media print` block forces the light tokens, and the bill print page sets `color-scheme: light`. A PDF is light regardless of the screen. |
 | Images, logos | None in V1. If added later, show them on a light tile. |
 

@@ -234,7 +234,7 @@ Sum of issued invoices dated 1 Apr 2026 to 31 Dec 2026. Cancelled invoices are l
 
 ## 12. Charts
 
-One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`, `ChartConfig`, Recharts). Series colour `--chart-1` (and `--chart-2` for a second series) from `DARK_MODE_DESIGN.md`; grid lines `--border`, horizontal only; legend `text-muted-foreground`. No gradients, no glow, no entrance animation (bars appear at once, and reduced motion is the same). Charts sit above the summary strip and the table; the table stays as the proof. Charts are on screen only: print and CSV carry the tables.
+One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`, `ChartConfig`, Recharts). Series colour `--chart-1` (and `--chart-2` for a second series), see Colours below; grid lines `--border`, horizontal only; legend `text-muted-foreground`. No gradients, no glow, no entrance animation (bars appear at once, and reduced motion is the same). Charts sit above the summary strip and the table; the table stays as the proof. Charts are on screen only: print and CSV carry the tables.
 
 **Shared rules**
 
@@ -247,6 +247,20 @@ One chart per report in the owner's list. Shadcn/ui chart kit (`ChartContainer`,
 - **Skeleton.** A 240px block with four bar stubs at fixed heights. Not pulsing under reduced motion.
 - **Errors.** Charts share the page's result, so they fail with it (section 1). No separate chart error.
 - **Units.** No chart adds quantities across items. Where a quantity is charted, it is one item at a time, with its unit on the axis.
+
+**Colours**
+
+Approved on 24 Dec 2026 from the light and dark screenshots of all eight reports. Contrast is against the card; 3:1 is the minimum for a bar.
+
+| Series | Token | Light | Dark | Why |
+|---|---|---|---|---|
+| The only series in a chart; **In**; **Output tax** | `--chart-1` | `oklch(0.55 0.17 258)`, `#276ed2`, 4.9:1 | `oklch(0.68 0.14 258)`, `#5f99ed`, 6.4:1 | Blue, close to the app's accent |
+| **Out**; **Input tax, claimable** | `--chart-2` | `oklch(0.66 0.15 55)`, `#d67523`, 3.3:1 | `oklch(0.77 0.14 65)`, `#f1a048`, 8.7:1 | Orange stays clearly apart from blue in simulated red, green and blue colour blindness |
+
+- **No green or red bars.** Stock going out is usually a sale, and an open amount is not always late. Green and red stay for status text. Orange here means "second series", not a warning, so the legend always shows.
+- **One colour per single-series chart.** Ageing buckets, customers and item types are told apart by their labels.
+- **Two series at most.** `--chart-3` to `--chart-5` are not approved for use: with red or green colour blindness, 4 looks like 1. A chart that needs a third series needs a new check first.
+- **Focus on a bar.** The focus ring is the same blue as the bar, so it hardly shows. In `DrillBar` (`Charts.tsx`) use `stroke-foreground` in place of `stroke-ring`.
 
 **Per report**
 
