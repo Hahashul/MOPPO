@@ -11,6 +11,7 @@ import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
 import { paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { dueDayOf, isOverdue } from "./due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
 import { writePayment } from "@/backend/modules/payments/service";
 import { getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
@@ -308,7 +309,7 @@ function needsOf(lines: LineIn[], items: Map<string, ItemRow>): Map<string, Need
 
 type Header = {
   contactId: string; buyerName: string; buyerGstin: string | null; buyerStateCode: string | null;
-  invoiceDate: Date; supplyType: SupplyKind; subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal; note: string | null;
+  invoiceDate: Date; dueDate: Date | null; supplyType: SupplyKind; subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal; note: string | null;
 };
 type LineRow = {
   lineNo: number; itemId: string; itemName: string; hsn: string | null; unitName: string; quantity: Decimal; unitPrice: Decimal;
@@ -317,7 +318,7 @@ type LineRow = {
 
 const snapshotOf = (h: Header, lines: LineRow[]) => ({
   contactId: h.contactId, buyerName: h.buyerName, buyerGstin: h.buyerGstin, buyerStateCode: h.buyerStateCode,
-  invoiceDate: day(h.invoiceDate), supplyType: h.supplyType,
+  invoiceDate: day(h.invoiceDate), dueDate: h.dueDate ? day(h.dueDate) : null, supplyType: h.supplyType,
   subtotal: text(h.subtotal), cgst: text(h.cgst), sgst: text(h.sgst), igst: text(h.igst), total: text(h.total), note: h.note,
   lines: lines.map((l) => ({
     lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName, quantity: text(l.quantity),
@@ -328,7 +329,7 @@ const snapshotOf = (h: Header, lines: LineRow[]) => ({
 
 const headerOf = (s: SaleRow): Header => ({
   contactId: s.contactId, buyerName: s.buyerName, buyerGstin: s.buyerGstin, buyerStateCode: s.buyerStateCode,
-  invoiceDate: s.invoiceDate, supplyType: s.supplyType, subtotal: s.subtotal, cgst: s.cgst, sgst: s.sgst, igst: s.igst, total: s.total, note: s.note,
+  invoiceDate: s.invoiceDate, dueDate: s.dueDate, supplyType: s.supplyType, subtotal: s.subtotal, cgst: s.cgst, sgst: s.sgst, igst: s.igst, total: s.total, note: s.note,
 });
 
 const lineRows = (p: Prepared): LineRow[] =>
@@ -346,7 +347,7 @@ const writeLines = (tx: StockTx, co: string, saleId: string, rows: LineRow[]) =>
 /** What counts as a change to an issued invoice: the buyer, the note and each line's item, quantity, price and tax rate. */
 const essence = (s: ReturnType<typeof snapshotOf>) =>
   JSON.stringify({
-    contactId: s.contactId, buyerStateCode: s.buyerStateCode, note: s.note,
+    contactId: s.contactId, buyerStateCode: s.buyerStateCode, note: s.note, dueDate: s.dueDate,
     lines: s.lines.map((l) => [l.itemId, l.quantity, l.unitPrice, l.taxRate]),
   });
 
@@ -375,6 +376,9 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     draft ? getDefaultWarehouse(client) : null,
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
+  const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
+  const paidInFull = new Decimal(pay.paid).gt(0) && new Decimal(pay.due).lte(0);
+  const dueDay = dueDayOf(day(s.invoiceDate), s.dueDate ? day(s.dueDate) : null);
   const balances = wh
     ? await client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } })
     : [];
@@ -416,7 +420,10 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       footer: setting(company.settings, "invoiceFooter"),
     },
     totals: totalsOf(s),
-    ...(await paymentSummary(client, s.companyId, "SALE", s.id, s.total)),
+    ...pay,
+    dueDate: s.dueDate ? day(s.dueDate) : null,
+    dueDay,
+    overdue: isOverdue({ dueDay, open: s.status === "ISSUED" && new Decimal(pay.due).gt(0), today: todayIst() }),
     lines: s.lines.map((l) => {
       const have = onHand.get(l.itemId) ?? ZERO;
       const total = need.get(l.itemId);
@@ -455,8 +462,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       edit: draft,
       issue: draft && complete,
       discard: draft,
-      amend: s.status === "ISSUED",
-      cancel: s.status === "ISSUED" && isManager(role),
+      amend: s.status === "ISSUED" && !paidInFull, // a fully paid invoice is locked
+      cancel: s.status === "ISSUED" && isManager(role) && pay.payments.length === 0, // any payment blocks it
       print: !draft,
       pay: s.status === "ISSUED",
     },
@@ -519,9 +526,10 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
       const buyer = c.prep.buyer as Buyer;
       const priced = c.prep.priced;
       const header: Header = {
-        contactId: contact.id, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode, invoiceDate: dayDate(v.invoiceDate),
+        contactId: contact.id, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode, invoiceDate: dayDate(v.invoiceDate), dueDate: dueOrKeep(v.dueDate, current),
         supplyType: c.prep.supply, subtotal: priced.subtotal, cgst: priced.cgst, sgst: priced.sgst, igst: priced.igst, total: priced.total, note: v.note || null,
       };
+      if (header.dueDate && header.dueDate < header.invoiceDate) throw new SaleRefusal(refuse.dueBeforeInvoice());
       const rows = lineRows(c.prep);
       const after = snapshotOf(header, rows);
       if (v.buyerStateCode && !contactState(contact)) await fillContactState(tx, co, contact, v.buyerStateCode, ctx.userId);
@@ -676,6 +684,9 @@ type AmendIn = ReturnType<typeof amendInput.parse>;
 
 /** Everything an edit needs, worked out once: the new invoice, the stock it holds now and the net change. */
 async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, lock: boolean, role: Role) {
+  // A fully paid invoice is locked; a partly paid one stays editable under the rules below.
+  const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
+  if (paid?.gte(cur.total)) throw new SaleRefusal(refuse.fullyPaid());
   const contact = await loadContact(tx, co, v.contactId, lock);
   const same = contact.id === cur.contactId;
   if (!same && !contact.isActive) throw new SaleRefusal(refuse.contactArchived());
@@ -702,7 +713,6 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   }
 
   // Paid money stays with this customer and can't exceed the new total.
-  const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
   if (paid) {
     if (!same) throw new SaleRefusal(refuse.hasPayments((await paymentsOn(tx, co, "SALE", cur.id)).map((p) => p.number), "Take them off before changing the customer."));
     if (prep.priced.total.lt(paid)) throw new SaleRefusal(refuse.belowPaid(paid, prep.priced.total));
@@ -711,8 +721,9 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   const header: Header = {
     ...headerOf(cur), contactId: buyer.contactId, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode,
     supplyType: prep.supply, subtotal: prep.priced.subtotal, cgst: prep.priced.cgst, sgst: prep.priced.sgst, igst: prep.priced.igst,
-    total: prep.priced.total, note: v.note || null,
+    total: prep.priced.total, note: v.note || null, dueDate: dueOrKeep(v.dueDate, cur),
   };
+  if (header.dueDate && header.dueDate < header.invoiceDate) throw new SaleRefusal(refuse.dueBeforeInvoice());
   const rows = lineRows(prep);
   const before = snapshotOf(headerOf(cur), cur.lines);
   const after = snapshotOf(header, rows);
@@ -977,13 +988,17 @@ export function searchCustomers(ctx: Ctx, input: unknown): Promise<SaleResult<Cu
   });
 }
 
+/** A due date from the form: undefined keeps the saved one (none when new), "" clears it. */
+const dueOrKeep = (v: string | undefined, saved: { dueDate: Date | null } | null): Date | null =>
+  v === undefined ? (saved?.dueDate ?? null) : v ? dayDate(v) : null;
+
 /** Staff date an invoice today or earlier within the current financial year; an owner or admin may use any date. */
 const dateAllowed = (role: Role, date: string) =>
   date === "" || isManager(role) || (date <= todayIst() && financialYear(dayDate(date)) === financialYear(dayDate(todayIst())));
 
 /** What a new draft asked for, in a fixed form, kept in its audit row so a retry with other values is caught. */
-const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
-  JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]) });
+const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; dueDate?: string; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
+  JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]), ...(v.dueDate ? { dueDate: v.dueDate } : {}) });
 
 /** A customer with no state gets the one chosen on the invoice, so it is prefilled next time. Never overwrites a state. */
 async function fillContactState(tx: StockTx, co: string, c: ContactRow, code: string, userId: string) {

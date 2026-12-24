@@ -637,6 +637,7 @@ model Sale {
   companyStateCode       String?
   companyGstRegistration GstRegistration?
   invoiceDate            DateTime            @db.Date
+  dueDate                DateTime?           @db.Date
   supplyType             SaleSupplyType      @default(INTRA)
   subtotal               Decimal             @default(0) @db.Decimal(14, 2)
   cgst                   Decimal             @default(0) @db.Decimal(14, 2)

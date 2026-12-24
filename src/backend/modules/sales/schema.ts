@@ -19,6 +19,8 @@ type Decimal = Prisma.Decimal;
 
 export const SALE_ERROR_CODES = [
   "INVALID_INPUT",
+  "DUE_BEFORE_INVOICE",
+  "FULLY_PAID",
   "NOT_FOUND",
   "FORBIDDEN",
   "RETRY",
@@ -109,6 +111,8 @@ export const refuse = {
   dateNotAllowed: (): SaleError => ({
     code: "DATE_NOT_ALLOWED", message: "Invoices are dated today or earlier in the current financial year (April to March). An owner or admin can use other dates.", field: "invoiceDate",
   }),
+  dueBeforeInvoice: (): SaleError => ({ code: "DUE_BEFORE_INVOICE", message: "The due date can't be before the invoice date.", field: "dueDate" }),
+  fullyPaid: (): SaleError => ({ code: "FULLY_PAID", message: "This invoice is fully paid, so it can't be edited. Take a payment off it first." }),
   walkInArchived: (): SaleError => ({ code: "WALK_IN_ARCHIVED", message: "The walk-in customer is archived. Restore it in Contacts or choose another customer.", field: "contactId" }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),
   buyerState: (): SaleError => ({
@@ -183,6 +187,8 @@ export const isoDate = (v: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 
 const stateCode = z.string().trim().regex(/^\d{2}$/, "Choose the buyer's state.").optional();
+// Optional due date: "" clears it. Not before the invoice date: the service checks that (it sees both dates).
+const dueDate = z.string().trim().refine((v) => v === "" || isoDate(v), "Enter a valid due date.");
 
 // ---------- Write inputs ----------
 
@@ -207,6 +213,7 @@ export const saveDraftInput = z
     requestId: z.uuid({ message: "requestId must be a UUID made once per new invoice." }).optional(),
     contactId: z.string().trim().max(40, "Choose a customer.").default(""),
     invoiceDate: z.string().trim().default("").refine((v) => v === "" || isoDate(v), "Enter a valid invoice date."),
+    dueDate: dueDate.optional(), // left out: no due date when new, the saved one when editing
     // Used when the customer's GSTIN doesn't give the state; a valid GSTIN always wins.
     buyerStateCode: stateCode,
     note,
@@ -243,7 +250,7 @@ const reasonText = z.string().trim().max(200, "Keep the reason to 200 characters
 export const cancelInput = z.object({ id: id("Choose an invoice."), version, reason: reasonText, dryRun });
 export type CancelInput = z.input<typeof cancelInput>;
 
-// What an issued invoice may change: buyer, lines and note. Number and date stay. A preview needs no reason yet.
+// What an issued invoice may change: buyer, lines, note and due date. Number and invoice date stay. A preview needs no reason yet.
 export const amendInput = z.object({
   id: id("Choose an invoice."),
   version,
@@ -251,6 +258,7 @@ export const amendInput = z.object({
   contactId: z.string().trim().min(1, "Choose a customer.").max(40, "Choose a customer."),
   buyerStateCode: stateCode,
   note,
+  dueDate: dueDate.optional(), // left out: the saved due date stays
   lines: z.array(lineInput),
   dryRun,
 });
@@ -306,6 +314,9 @@ export type SaleView = {
   number: string | null; // null for a draft and a discarded draft
   version: number;
   invoiceDate: string; // YYYY-MM-DD
+  dueDate: string | null; // the due date the invoice was given, null: none
+  dueDay: string; // the day it falls due: the due date, else 30 days after the invoice date
+  overdue: boolean; // issued, money still owed, and past the due day (India date)
   supplyType: SupplyKind; // NONE: bill of supply
   supplyTypeKnown: boolean; // false: a draft for a Regular business with no buyer state yet (taxes are provisional)
   billOfSupply: boolean;

@@ -5,6 +5,7 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { deleteItem } from "@/backend/modules/items/service";
 import { checkBalances, postAdjustment } from "@/backend/modules/stock/service";
+import { recordPayment, removeAllocation } from "@/backend/modules/payments/service";
 import type { SaleView, SaveDraftInput } from "./schema";
 import {
   amendInvoice,
@@ -471,5 +472,102 @@ describe("delete guards", () => {
     expect(noItem.errors?.[0]).toContain("Archive it instead");
     const noContact = (await deleteContact(A.company.id, cu.id, A.owner.userId)) as { errors?: string[] };
     expect(noContact.errors?.[0]).toContain("sales invoices");
+  });
+});
+
+describe("due date", () => {
+  it("is optional and saved on a draft; blank clears it; a due date before the invoice date is refused", async () => {
+    const it1 = await A.item();
+    const cu = await A.customer();
+    const none = await draft(A.owner, cu.id, [l(it1.id, "1")]);
+    expect(none).toMatchObject({ dueDate: null, dueDay: "2026-12-31" });
+    const dated = await draft(A.owner, cu.id, [l(it1.id, "1")], { dueDate: "2026-12-20" });
+    expect(dated).toMatchObject({ dueDate: "2026-12-20", dueDay: "2026-12-20" });
+    expect(code(await saveSaleDraft(A.owner, input(cu.id, [l(it1.id, "1")], { dueDate: "2026-11-30" })))).toBe("DUE_BEFORE_INVOICE");
+    expect(code(await saveSaleDraft(A.owner, input(cu.id, [l(it1.id, "1")], { dueDate: "2026-12-1" })))).toBe("INVALID_INPUT");
+
+    // Moving the invoice date past the saved due date is refused too; nothing is saved.
+    const late = await saveSaleDraft(A.owner, { ...input(cu.id, [l(it1.id, "1")], { invoiceDate: "2026-12-25" }), id: dated.id, version: dated.version });
+    expect(code(late)).toBe("DUE_BEFORE_INVOICE");
+
+    // A save that does not send a due date keeps the saved one; "" clears it.
+    const kept = await saveSaleDraft(A.owner, { ...input(cu.id, [l(it1.id, "2")]), id: dated.id, version: dated.version });
+    expect(kept).toMatchObject({ ok: true, data: { sale: { dueDate: "2026-12-20", version: dated.version + 1 } } });
+    const cleared = await saveSaleDraft(A.owner, { ...input(cu.id, [l(it1.id, "2")], { dueDate: "" }), id: dated.id, version: dated.version + 1 });
+    expect(cleared).toMatchObject({ ok: true, data: { sale: { dueDate: null, dueDay: "2026-12-31" } } });
+  });
+
+  it("an issued invoice keeps its due date through an edit; an edit can set a new one; a due date before the invoice date is refused", async () => {
+    const it1 = await A.item();
+    await stockIn(A.owner, it1.id, "10");
+    const cu = await A.customer();
+    const s = await draft(A.owner, cu.id, [l(it1.id, "2")], { dueDate: "2026-12-20" });
+    const sale = (await issue(A.owner, s)).sale;
+    expect(sale).toMatchObject({ dueDate: "2026-12-20", dueDay: "2026-12-20" }); // overdue depends on today: unit tests cover it
+
+    const kept = await amendInvoice(A.owner, { id: sale.id, version: sale.version, reason: "qa qty", contactId: sale.buyer.contactId, note: "", lines: [l(it1.id, "3")] } as never);
+    expect(kept).toMatchObject({ ok: true, data: { sale: { dueDate: "2026-12-20", version: sale.version + 1 } } });
+    const v2 = kept.ok ? kept.data.sale : sale;
+
+    const moved = await amendInvoice(A.owner, { id: sale.id, version: v2.version, reason: "qa due", contactId: v2.buyer.contactId, note: "", lines: [l(it1.id, "3")], dueDate: "2027-01-15" } as never);
+    expect(moved).toMatchObject({ ok: true, data: { sale: { dueDate: "2027-01-15", dueDay: "2027-01-15" } } });
+    const v3 = moved.ok ? moved.data.sale : v2;
+
+    const early = await amendInvoice(A.owner, { id: sale.id, version: v3.version, reason: "qa early", contactId: v3.buyer.contactId, note: "", lines: [l(it1.id, "3")], dueDate: "2026-11-30" } as never);
+    expect(code(early)).toBe("DUE_BEFORE_INVOICE");
+  });
+});
+
+describe("paid invoice lock", () => {
+  const receive = (contactId: string, amount: string, documentId?: string) =>
+    recordPayment(A.owner, {
+      requestId: randomUUID(), direction: "RECEIVED", contactId, amount, mode: "UPI", reference: "", paidOn: "2026-12-10", note: "",
+      allocations: documentId ? [{ documentId, amount }] : [], dryRun: false,
+    });
+
+  it("partly paid: edit stays open, cancel refused; fully paid: edit and cancel refused; removing the payments lifts the lock", async () => {
+    const { it: item, sale } = await issued(A, "4", "10"); // total 472
+    const id = sale.id;
+    const now = async () => {
+      const r = await getSale(A.owner, id);
+      if (!r.ok) throw new Error(r.error.code);
+      return r.data;
+    };
+    const edit = (v: SaleView, qty: string) =>
+      amendInvoice(A.owner, { id: v.id, version: v.version, reason: "qa lock", contactId: v.buyer.contactId, note: "", lines: [l(item.id, qty)] } as never);
+
+    // Unpaid: everything open.
+    expect(sale.can).toMatchObject({ amend: true, cancel: true });
+
+    // Partly paid (100 of 472): edit allowed, cancel refused.
+    expect((await receive(sale.buyer.contactId, "100", id)).ok).toBe(true);
+    let v = await now();
+    expect(v).toMatchObject({ paid: "100", due: "372", can: { amend: true, cancel: false } });
+    expect(code(await cancelInvoice(A.owner, { id, version: v.version, reason: "qa wrong" }))).toBe("HAS_PAYMENTS");
+    const partEdit = await edit(v, "3"); // total 354, still above the 100 paid
+    expect(partEdit.ok).toBe(true);
+
+    // Fully paid (354 of 354): edit and cancel refused, preview too.
+    expect((await receive(sale.buyer.contactId, "254", id)).ok).toBe(true);
+    v = await now();
+    expect(v).toMatchObject({ due: "0", can: { amend: false, cancel: false } });
+    expect(code(await edit(v, "2"))).toBe("FULLY_PAID");
+    expect(code(await previewAmend(A.owner, { id, version: v.version, reason: "", contactId: v.buyer.contactId, note: "", lines: [l(item.id, "2")] } as never))).toBe("FULLY_PAID");
+    expect(code(await cancelInvoice(A.owner, { id, version: v.version, reason: "qa wrong" }))).toBe("HAS_PAYMENTS");
+
+    // Payments taken off: the lock lifts and the invoice can be edited and cancelled again.
+    const allocations = await prisma.paymentAllocation.findMany({ where: { saleId: id, removedAt: null } });
+    expect(allocations).toHaveLength(2);
+    for (const a of allocations) {
+      const p = await prisma.payment.findUniqueOrThrow({ where: { id: a.paymentId } });
+      const r = await removeAllocation(A.owner, { id: a.paymentId, allocationId: a.id, version: p.version, reason: "qa wrong" });
+      expect(r.ok).toBe(true);
+    }
+    v = await now();
+    expect(v).toMatchObject({ paid: "0", can: { amend: true, cancel: true } });
+    const after = await edit(v, "2");
+    expect(after.ok).toBe(true);
+    const v4 = await now();
+    expect((await cancelInvoice(A.owner, { id, version: v4.version, reason: "qa cancel after removal" })).ok).toBe(true);
   });
 });
