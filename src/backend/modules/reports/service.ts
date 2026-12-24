@@ -651,14 +651,15 @@ export function exportReport(ctx: Ctx, input: unknown): Promise<ReportResult<Exp
     const totals = await d.totals(client, co, f);
     async function* lines() {
       yield d.headers as string[];
+      // The next batch is asked for while this one is being written out (its start is known once this one has arrived).
+      const next = (read: number, last?: unknown) => (read < n ? d.rows(client, co, f, d.keyset ? 0 : read, EXPORT_BATCH, last) : Promise.resolve([]));
       let read = 0;
-      let last: unknown;
-      while (read < n) {
-        const batch = await d.rows(client, co, f, d.keyset ? 0 : read, EXPORT_BATCH, last);
-        if (!batch.length) break;
-        for (const r of batch) yield d.cells(r);
+      let batch = await next(0);
+      while (batch.length) {
         read += batch.length;
-        last = batch.at(-1);
+        const ahead = next(read, batch.at(-1));
+        for (const r of batch) yield d.cells(r);
+        batch = await ahead;
       }
       yield d.totalCells(totals);
       if (d.tail) yield d.tail;
