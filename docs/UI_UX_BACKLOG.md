@@ -18,7 +18,7 @@ Both are in V1, right after the purchases module:
 |---|---|---|---|---|---|
 | 1 | Print-ready bills and PDF (sales invoice first) | A GST business cannot sell without handing over an invoice. | Medium | Sales | Yes: invoice PDF is listed as V2 in the project brief. A clean print page ("Save as PDF" from the browser) is enough for the pilot. |
 | 2 | Excel import for opening data (items, contacts, opening stock) | The pilot moves from Excel; retyping hundreds of rows is where it would stall. | Large | Items, contacts, stock | Yes: CSV import is outside V1 today. |
-| 3 | Phone-friendly layout for daily tasks | Stock checks and bill entry happen away from a desk. Rows become cards on the lists used daily, with 44px tap targets; other tables keep scrolling. | Medium | Items, stock, purchases, sales, contacts | Yes: phone polish is currently on hold. |
+| 3 | Phone-friendly layout for daily tasks | **Moved to after V1 (24 Dec).** Stock checks and bill entry happen away from a desk. Rows become cards on the lists used daily, with 44px tap targets; other tables keep scrolling. | Medium | Items, stock, purchases, sales, contacts | Yes: phone polish is currently on hold. |
 | 4 | Unsaved-changes warning on every form | Losing a half-typed 30-line bill once is enough to lose trust. | Small | All forms | No |
 | 5 | Clear errors with a next step, and a plain-wording pass | Each message says what is wrong and what to do; labels and descriptions lose anything vague or obvious. | Small | All | No |
 | 6 | Dropped-connection message that keeps what was typed | Connections drop on a shop floor. Say "No connection. Your entry is still here." and let Save be retried safely. Not offline working. | Small | All forms | No |
@@ -32,7 +32,7 @@ Both are in V1, right after the purchases module:
 | Rank | Idea | Why it waits | Size | Touches | Decision needed |
 |---|---|---|---|---|---|
 | 1 | Hindi and Marathi labels | Could matter a lot for floor staff, but wording should settle first and every string needs translating and checking. | Large | All | Yes: which languages, who checks the translations. Move it before the pilot if the people entering data do not read English comfortably. |
-| 2 | Global search | Useful once there are thousands of records; each list already has search. | Medium | Shell, all modules | No |
+| 2 | Global search | **Moved before launch (24 Dec).** See `SEARCH_SPEC.md`. | Medium | Shell, all modules | No |
 | 3 | Onboarding checklist and first-use hints (one idea) | The pilot gets set up with help in person; new self-serve businesses will need this. | Medium | Dashboard, settings | No |
 | 4 | Barcode scanning | Worth it only if stock is labelled. A USB scanner already types into a search box. | Medium | Items, stock, sales | Yes: does the business label its stock? |
 | 5 | Keyboard shortcuts | Speeds up heavy data entry; add the few that pilot users actually ask for. | Small | Bill entry, shell | No |
