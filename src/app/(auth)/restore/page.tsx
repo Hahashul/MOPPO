@@ -3,6 +3,8 @@ import { getDeletedCompany } from "@/backend/modules/company/actions";
 import { longDay } from "@/frontend/features/company/dates";
 import { RestoreCompany } from "@/frontend/features/company/RestoreCompany";
 
+export const metadata = { title: "Restore company" };
+
 export default async function RestorePage() {
   const company = await getDeletedCompany();
   if (!company) redirect("/login");

@@ -146,7 +146,7 @@ test("2 a receipt larger than the invoice keeps the rest on account, and a later
   await signIn(page, "OWNER");
   const first = await invoice(page, "QA Pay Cust 2", "1"); // 118.00
   await record(page, { contact: "QA Pay Cust 2", amount: "500.00", settle: { [first.number]: "118.00" } });
-  await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹382.00");
+  await expect(page.getByText("Not yet matched", { exact: true }).locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹382.00");
   const paymentUrl = page.url();
 
   const second = await invoice(page, "QA Pay Cust 2", "1");
@@ -156,7 +156,7 @@ test("2 a receipt larger than the invoice keeps the rest on account, and a later
   await expect(dialog(page).getByText("₹18.00 left")).toBeVisible({ timeout: 15_000 });
   await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹282.00");
+  await expect(page.getByText("Not yet matched", { exact: true }).locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹282.00");
 });
 
 test("3 a full payment to a supplier brings the bill's due to zero", async ({ page }) => {
@@ -194,7 +194,7 @@ test("5 removing an allocation gives the invoice its due back", async ({ page })
   await dialog(page).locator("#remove-reason").fill("Wrong invoice");
   await dialog(page).getByRole("button", { name: "Remove allocation", exact: true }).click();
   await expect(page.getByText(`Taken off ${sale.number}.`)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹118.00");
+  await expect(page.getByText("Not yet matched", { exact: true }).locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹118.00");
   await page.goto(sale.url);
   await expect(page.getByText("Due", { exact: true }).locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹118.00");
 });
@@ -225,7 +225,7 @@ test("7 staff can record a receipt, but cannot take an allocation off or cancel"
   const sale = await invoice(page, "QA Pay Cust 6", "1");
   await signIn(page, "STAFF");
   await record(page, { contact: "QA Pay Cust 6", amount: "200.00", settle: { [sale.number]: "118.00" } });
-  await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹82.00");
+  await expect(page.getByText("Not yet matched", { exact: true }).locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹82.00");
   await expect(page.getByRole("button", { name: "Cancel receipt", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Remove allocation to ${sale.number}`, exact: true })).toHaveCount(0);
 });

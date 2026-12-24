@@ -9,6 +9,8 @@ import { Button } from "@/frontend/components/ui/button";
 import { DashboardBody } from "@/frontend/features/dashboard/DashboardBody";
 import { DashboardSkeleton } from "@/frontend/features/dashboard/DashboardSkeleton";
 
+export const metadata = { title: "Dashboard" };
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<DashboardQuery> }) {
   const session = await getSession();
   if (!session) redirect("/login");

@@ -13,7 +13,7 @@ import { PaymentButtons } from "./PaymentButtons";
 import { RemoveAllocation } from "./RemoveAllocation";
 import { StatusChip } from "./StatusChip";
 
-const LINK = "text-primary underline-offset-4 hover:underline";
+const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 
 export function PaymentViewPage({ payment }: { payment: PaymentView }) {
   const d = DIRECTION[payment.direction];
@@ -119,7 +119,7 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
               <dl className="space-y-2 text-sm tabular-nums">
                 <Row label="Amount" value={formatMoney(payment.amount)} />
                 <Row label="Settles" value={formatMoney(payment.allocated)} />
-                <Row label="On account" value={formatMoney(payment.onAccount)} strong />
+                <Row label="Not yet matched" value={formatMoney(payment.onAccount)} strong />
               </dl>
             </CardContent>
           </Card>

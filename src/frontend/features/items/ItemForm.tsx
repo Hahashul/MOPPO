@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -35,6 +36,8 @@ type Props = {
   customFields: CustomFieldDef[];
   kinds: Option[];
   units: (Option & { wholeNumbers: boolean })[];
+  /** Owner or admin: may open Settings. */
+  canSetup: boolean;
 };
 
 function OptionSelect({
@@ -67,7 +70,7 @@ function OptionSelect({
   );
 }
 
-export function ItemForm({ mode, itemId, initial, initialCustom, customFields, kinds, units }: Props) {
+export function ItemForm({ mode, itemId, initial, initialCustom, customFields, kinds, units, canSetup }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<ItemFormValues>(initial);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
@@ -115,10 +118,12 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
     });
   }
 
-  const setupLink = (
+  const setupLink = canSetup ? (
     <Link href="/settings/item-setup" className="text-primary underline-offset-4 hover:underline">
       Set them up first.
     </Link>
+  ) : (
+    "Ask an owner or admin to set them up."
   );
 
   return (
@@ -224,7 +229,7 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
       )}
 
       <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(backHref)}>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(listUrl(backHref))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>

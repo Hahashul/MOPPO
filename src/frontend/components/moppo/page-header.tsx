@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 interface PageHeaderProps {
-  title: string
+  title: ReactNode
   caption?: string
   action?: ReactNode
   /** Beside the title, e.g. a status chip. */

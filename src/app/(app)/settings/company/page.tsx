@@ -4,6 +4,8 @@ import { getCompanyProfileAction } from "@/backend/modules/company/actions";
 import { CompanyDetails, CompanyForm } from "@/frontend/features/company/CompanyForm";
 import { DeleteCompany } from "@/frontend/features/company/DeleteCompany";
 
+export const metadata = { title: "Company" };
+
 export default async function CompanyPage() {
   const session = await getSession();
   if (!session) redirect("/login");

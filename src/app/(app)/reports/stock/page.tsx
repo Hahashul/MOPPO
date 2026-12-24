@@ -5,6 +5,8 @@ import { ReportPage } from "@/frontend/features/reports/ReportPage";
 import { StockTabs } from "@/frontend/features/reports/StockTabs";
 import { STOCK_TABS } from "@/frontend/features/reports/stock-tabs";
 
+export const metadata = { title: "Stock value and movement" };
+
 export default async function StockReportRoute({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = queryOf(await searchParams);
   const available = await listAvailableReportsAction();
@@ -17,7 +19,7 @@ export default async function StockReportRoute({ searchParams }: { searchParams:
       report={tab.report}
       path="/reports/stock"
       sp={{ ...sp, tab: tab.value }}
-      title="Stock"
+      title="Stock value and movement"
       caption="Stock on hand, what moved, and what is below its reorder level."
       tabs={<StockTabs value={tab.value} tabs={tabs} />}
     />

@@ -3,6 +3,8 @@ import { getCompanyProfileAction } from "@/backend/modules/company/actions";
 import { getSaleAction, previewIssueAction } from "@/backend/modules/sales/actions";
 import { SaleViewPage } from "@/frontend/features/sales/SaleViewPage";
 
+export const metadata = { title: "Invoice" };
+
 export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [sale, company] = await Promise.all([getSaleAction(id), getCompanyProfileAction()]);

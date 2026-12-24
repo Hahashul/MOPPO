@@ -189,7 +189,7 @@ export function ReportFilters({ presets, values, fields, count, error }: Props) 
         )}
         {fields.contact && (
           <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
-            <span id="rf-contact">Contact</span>
+            <span id="rf-contact">{fields.contact.kind === "customer" ? "Customer" : "Supplier"}</span>
             <SearchCombobox
               value={values.contact ? picked : null}
               onChange={(s) => {
@@ -198,7 +198,7 @@ export function ReportFilters({ presets, values, fields, count, error }: Props) 
               }}
               search={fields.contact.kind === "customer" ? searchCustomers : searchSuppliers}
               empty={() => (fields.contact?.kind === "customer" ? "No customers match." : "No suppliers match.")}
-              placeholder="All contacts"
+              placeholder={fields.contact.kind === "customer" ? "All customers" : "All suppliers"}
               aria-labelledby="rf-contact"
               showClear={Boolean(values.contact)}
               className="h-9 w-full"
@@ -256,7 +256,7 @@ export function ReportFilters({ presets, values, fields, count, error }: Props) 
           <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" /> {toError}
         </p>
       )}
-      {range && !toError && (
+      {range && !toError && from === range.from && (
         <p id="rf-range-note" className="text-xs text-muted-foreground">
           From starts {dateText(range.from)}, the Indian financial year.
         </p>

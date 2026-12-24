@@ -8,6 +8,7 @@ import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters
 import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { customCell } from "@/frontend/features/custom-fields/custom-cell";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
@@ -68,7 +69,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
       cell: (i) => (
         <>
           {i.kind.tracksStock && <StockMarker item={i} className="mr-2" />}
-          {i.onHand}
+          {i.kind.tracksStock ? <TextLink href={`/stock/${i.id}`}>{i.onHand}</TextLink> : i.onHand}
         </>
       ),
     },

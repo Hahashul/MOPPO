@@ -6,6 +6,8 @@ import { RecipesList } from "@/frontend/features/production/RecipesList";
 
 type SearchParams = Promise<{ q?: string; status?: string; page?: string }>;
 
+export const metadata = { title: "Recipes" };
+
 export default async function RecipesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

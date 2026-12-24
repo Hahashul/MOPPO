@@ -7,7 +7,7 @@ import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 import { DIRECTION, modeLabel } from "./labels";
 
-const LINK = "text-primary underline-offset-4 hover:underline";
+const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 
 type Props = {
   direction: "RECEIVED" | "PAID";

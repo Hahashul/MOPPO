@@ -7,6 +7,8 @@ import { PurchasesList } from "@/frontend/features/purchases/PurchasesList";
 
 type SearchParams = Promise<{ q?: string; status?: string; supplier?: string; from?: string; to?: string; sort?: string; page?: string; due?: string }>;
 
+export const metadata = { title: "Purchases" };
+
 export default async function PurchasesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

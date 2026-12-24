@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -109,7 +110,7 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
           </FormField>
           {isCustomer && (
             <>
-              <FormField label="Segment" optional id="segment" hint="For example dealer, retail or project.">
+              <FormField label="Customer group" optional id="segment" hint="For example dealer, retail or project.">
                 <Input id="segment" value={values.segment} onChange={(e) => set("segment", e.target.value)} className="h-9" />
               </FormField>
               <FormField label="Credit limit" id="creditLimit" hint="Amount in ₹, up to 2 decimals.">
@@ -160,7 +161,7 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
       )}
 
       <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(backHref)}>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(listUrl(backHref))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>

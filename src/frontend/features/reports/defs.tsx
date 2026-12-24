@@ -192,7 +192,7 @@ const salesRegister: Def = {
     href: (r) => r.href,
     columns: (rows) => [
       { key: "number", header: "Invoice", primary: true, cell: (r) => two(r.number, dateText(r.date), r.status === "CANCELLED") },
-      { key: "buyer", header: "Buyer", cell: (r) => muted(r.status === "CANCELLED", clip(r.buyerName)) },
+      { key: "buyer", header: "Customer", cell: (r) => muted(r.status === "CANCELLED", clip(r.buyerName)) },
       ...moneyColumns<SalesRow>(),
       totalColumn<SalesRow>(),
       ...cancelledChip(rows),
@@ -332,7 +332,7 @@ function ageing(id: "receivables" | "payables"): Def {
   const rec = id === "receivables";
   return {
     id, title: rec ? "Receivables" : "Payables", landscape: true,
-    caption: (c) => `As of ${dateText(c.today)}. Buckets count days from the ${rec ? "invoice" : "bill"} date.`,
+    caption: (c) => `As of ${dateText(c.today)}. Age counts days from the ${rec ? "invoice" : "bill"} date.`,
     fields: () => ({ contact: { kind: rec ? "customer" : "supplier", selected: null } }),
     empty: { icon: ReceiptTextIcon, title: rec ? "No open invoices." : "No open bills.", description: "Money received on account is listed here when there is some." },
     run: paged<AgeingRow, AgeingTotals, AgeingPage>({
@@ -370,18 +370,18 @@ function ageing(id: "receivables" | "payables"): Def {
       key: (r) => r.contactId,
       href: (r) => r.statementHref,
       columns: () => [
-        { key: "contact", header: "Contact", primary: true, cell: (r) => clip(r.contactName) },
+        { key: "contact", header: rec ? "Customer" : "Supplier", primary: true, cell: (r) => clip(r.contactName) },
         { key: "b0_30", header: "0 to 30 days (₹)", align: "right", cell: (r) => moneyOrDash(r.b0_30) },
         { key: "b31_60", header: "31 to 60 days", align: "right", cell: (r) => moneyOrDash(r.b31_60) },
         { key: "b61_90", header: "61 to 90 days", align: "right", cell: (r) => moneyOrDash(r.b61_90) },
         { key: "b90plus", header: "Over 90 days", align: "right", cell: (r) => moneyOrDash(r.b90plus) },
         { key: "open", header: "Open", align: "right", cell: (r) => <span className="font-medium">{money(r.open)}</span> },
-        { key: "onAccount", header: "On account", align: "right", cell: (r) => moneyOrDash(r.onAccount) },
-        { key: "net", header: "Net", align: "right", cell: (r) => <span className="font-medium">{money(r.net)}</span> },
+        { key: "onAccount", header: "Not yet matched", align: "right", cell: (r) => moneyOrDash(r.onAccount) },
+        { key: "net", header: "Net due", align: "right", cell: (r) => <span className="font-medium">{money(r.net)}</span> },
       ],
       strip: (t) => [
         { label: "0 to 30 days (₹)", value: money(t.b0_30) }, { label: "31 to 60 days", value: money(t.b31_60) }, { label: "61 to 90 days", value: money(t.b61_90) },
-        { label: "Over 90 days", value: money(t.b90plus) }, { label: "Open", value: money(t.open) }, { label: "On account", value: money(t.onAccount) }, { label: "Net", value: money(t.net) },
+        { label: "Over 90 days", value: money(t.b90plus) }, { label: "Open", value: money(t.open) }, { label: "Not yet matched", value: money(t.onAccount) }, { label: "Net due", value: money(t.net) },
       ],
       foot: (t) => ({ contact: "Total", b0_30: money(t.b0_30), b31_60: money(t.b31_60), b61_90: money(t.b61_90), b90plus: money(t.b90plus), open: money(t.open), onAccount: money(t.onAccount), net: money(t.net) }),
       after: () => <p className="mt-2 text-xs text-muted-foreground">Click a contact to see its statement.</p>,
@@ -390,7 +390,7 @@ function ageing(id: "receivables" | "payables"): Def {
 }
 
 const TYPE_WORD: Record<StatementRow["type"], string> = { OPENING: "", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment" };
-const balanceText = (t: string) => (t.startsWith("-") ? <>{money(t.slice(1))} <span className="font-normal text-muted-foreground">on account</span></> : money(t));
+const balanceText = (t: string) => (t.startsWith("-") ? <>{money(t.slice(1))} <span className="font-normal text-muted-foreground">not yet matched</span></> : money(t));
 
 const statement: Def = {
   id: "statement", title: "Statement", landscape: false,

@@ -7,6 +7,8 @@ type Props = {
   searchParams: Promise<{ cursor?: string; dir?: string }>;
 };
 
+export const metadata = { title: "Stock history" };
+
 export default async function StockLedgerPage({ params, searchParams }: Props) {
   const { itemId } = await params;
   const { cursor, dir } = await searchParams;

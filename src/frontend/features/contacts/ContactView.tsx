@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { RecordActivity } from "@/backend/database/audit";
 import { deleteContactAction, setContactActiveAction } from "@/backend/modules/contacts/actions";
 import type { PurchaseList, SupplierSummary } from "@/backend/modules/purchases/schema";
+import type { PaymentList } from "@/backend/modules/payments/schema";
+import type { SaleList } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -14,6 +16,7 @@ import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/cust
 import type { ContactBalance as Balance } from "@/backend/modules/payments/schema";
 import { ContactBalance } from "@/frontend/features/payments/ContactBalance";
 import { SupplierBills } from "@/frontend/features/purchases/SupplierBills";
+import { ContactInvoices, ContactPayments } from "./ContactRecords";
 import { ContactSummary } from "./ContactSummary";
 import { CONTACT_TYPE_LABELS } from "./labels";
 
@@ -39,6 +42,8 @@ type Props = {
   /** null: the person may not see purchases. */
   purchases: { bills: PurchaseList; summary: SupplierSummary } | null;
   balance: Balance;
+  sales: SaleList;
+  payments: { direction: "RECEIVED" | "PAID"; list: PaymentList }[];
   canManage: boolean;
 };
 
@@ -46,7 +51,7 @@ function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, purchases, balance, canManage }: Props) {
+export function ContactView({ contact, fields, activity, purchases, balance, sales, payments, canManage }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
@@ -64,6 +69,11 @@ export function ContactView({ contact, fields, activity, purchases, balance, can
             <Button nativeButton={false} render={<Link href={`/contacts/${contact.id}/edit`} />}>
               Edit
             </Button>
+            {canManage && (
+              <Button variant="outline" nativeButton={false} render={<Link href={`/reports/statement/${contact.id}?side=${contact.type === "SUPPLIER" ? "PAYABLE" : "RECEIVABLE"}`} />}>
+                Statement
+              </Button>
+            )}
             {canManage && (
               <RecordButtons
                 id={contact.id}
@@ -87,7 +97,7 @@ export function ContactView({ contact, fields, activity, purchases, balance, can
 
       {/* Source order is the phone order: Balance, Summary, the details, then activity. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr]">
-        {(contact.type !== "SUPPLIER" || balance.payable) && <ContactBalance className="lg:col-start-2 lg:row-start-1" balance={balance} contactId={contact.id} />}
+        {(contact.type !== "SUPPLIER" || balance.payable) && <ContactBalance className="lg:col-start-2 lg:row-start-1" balance={balance} contactId={contact.id} canOpenStatement={canManage} />}
         <ContactSummary
           className="lg:col-start-2 lg:row-start-2"
           contactId={contact.id}
@@ -108,7 +118,7 @@ export function ContactView({ contact, fields, activity, purchases, balance, can
                   { label: "Phone", value: contact.phone },
                   { label: "Email", value: contact.email },
                   { label: "GSTIN / Tax ID", value: contact.taxId },
-                  { label: "Segment", value: contact.segment },
+                  { label: "Customer group", value: contact.segment },
                 ]}
               />
             </CardContent>
@@ -141,6 +151,8 @@ export function ContactView({ contact, fields, activity, purchases, balance, can
             </Card>
           )}
           {hasBillsSection && <SupplierBills supplierId={contact.id} bills={purchases.bills} />}
+          {(contact.type !== "SUPPLIER" || sales.total > 0) && <ContactInvoices contactId={contact.id} sales={sales} />}
+          <ContactPayments contactId={contact.id} lists={payments} />
         </div>
 
         <div className="lg:col-start-2 lg:row-start-3 lg:self-start">
@@ -155,7 +167,7 @@ export function ContactView({ contact, fields, activity, purchases, balance, can
                 phone: "Phone",
                 email: "Email",
                 taxId: "GSTIN / Tax ID",
-                segment: "Segment",
+                segment: "Customer group",
                 creditLimit: "Credit limit",
                 "address.line1": "Street address",
                 "address.city": "City",

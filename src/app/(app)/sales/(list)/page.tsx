@@ -7,6 +7,8 @@ import { SalesList } from "@/frontend/features/sales/SalesList";
 
 type SearchParams = Promise<{ q?: string; status?: string; customer?: string; from?: string; to?: string; sort?: string; page?: string; due?: string; mine?: string }>;
 
+export const metadata = { title: "Sales" };
+
 export default async function SalesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

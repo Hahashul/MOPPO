@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
@@ -134,7 +135,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   const contactHint = side && (
     <>
       {Number(side.due) > 0 ? `${d.due} ${formatMoney(side.due)} on ${side.openCount} open ${side.openCount === 1 ? d.doc : d.docs}` : `Nothing due on ${d.docs}`}
-      {Number(side.onAccount) > 0 && ` · ${formatMoney(side.onAccount)} on account`}
+      {Number(side.onAccount) > 0 && ` · ${formatMoney(side.onAccount)} not yet matched`}
     </>
   );
 
@@ -238,7 +239,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
                 <dl className="space-y-2 text-sm tabular-nums">
                   <Row label="Amount" value={formatMoney(amount.trim())} />
                   <Row label="Settles" value={formatMoney(preview.allocated)} />
-                  <Row label="On account" value={formatMoney(preview.onAccount)} strong />
+                  <Row label="Not yet matched" value={formatMoney(preview.onAccount)} strong />
                 </dl>
               ) : (
                 <p className="text-sm text-muted-foreground">Fill in who and how much to see what it settles.</p>
@@ -254,7 +255,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
         </Alert>
       )}
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => router.push("/payments" + (direction === "PAID" ? "?direction=PAID" : ""))}>
+        <Button type="button" variant="ghost" onClick={() => router.push(listUrl("/payments" + (direction === "PAID" ? "?direction=PAID" : "")))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || !ready || checking || !result?.ok}>

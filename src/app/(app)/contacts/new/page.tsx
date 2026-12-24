@@ -5,6 +5,8 @@ import { ContactForm } from "@/frontend/features/contacts/ContactForm";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
+export const metadata = { title: "Add contact" };
+
 export default async function NewContactPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");

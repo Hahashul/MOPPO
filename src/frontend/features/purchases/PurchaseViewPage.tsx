@@ -16,7 +16,7 @@ import { StatusChip } from "./StatusChip";
 import { TotalsRows } from "./Totals";
 
 const SUPPLY = { INTRA: "Same state — CGST + SGST", INTER: "Other state — IGST" };
-const LINK = "text-primary underline-offset-4 hover:underline";
+const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 // On a phone the table scrolls sideways; the line number and item stay put.
 const PIN_NO = "sticky left-0 z-10 bg-card text-muted-foreground";
 const PIN_ITEM = "sticky left-10 z-10 min-w-32 bg-card whitespace-normal";
@@ -118,7 +118,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                     <TableRow key={l.lineNo} className="hover:bg-transparent">
                       <TableCell className={PIN_NO}>{l.lineNo}</TableCell>
                       <TableCell className={PIN_ITEM}>
-                        <span className="block">{l.itemName}</span>
+                        <Link href={`/items/${l.itemId}`} className={`block ${LINK}`}>{l.itemName}</Link>
                         {l.hsn && <span className="block text-xs text-muted-foreground">HSN {l.hsn}</span>}
                         {bill.claimsInputTax && l.gstNotClaimable && <span className="block text-xs text-muted-foreground">GST can&apos;t be claimed</span>}
                       </TableCell>

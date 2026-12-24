@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -335,7 +336,7 @@ export function SaleForm({ sale, today, company }: Props) {
               />
             </FormField>
             <FormField
-              label="Buyer's state"
+              label="Customer's state"
               required
               id="buyerStateCode"
               error={shown.buyerStateCode}
@@ -450,7 +451,7 @@ export function SaleForm({ sale, today, company }: Props) {
           <AlertTitle>{blocked === "stale" ? "This invoice changed" : amending ? "This invoice can't be edited any more." : "This invoice is no longer a draft."}</AlertTitle>
           <AlertDescription>
             {blocked === "stale" && "Someone else changed this invoice while you were editing. Reload to see the changes. Your edits here will be lost."}
-            <Button type="button" variant="outline" size="sm" className="mt-3" disabled={pending} onClick={blocked === "stale" ? reload : () => router.push(back)}>
+            <Button type="button" variant="outline" size="sm" className="mt-3" disabled={pending} onClick={blocked === "stale" ? reload : () => router.push(listUrl(back))}>
               {blocked === "stale" ? "Reload invoice" : "Open invoice"}
             </Button>
           </AlertDescription>
@@ -458,7 +459,7 @@ export function SaleForm({ sale, today, company }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(back))}>
+        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(back)))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || blocked !== null || (amending && (amend?.noChange === true || shortages > 0 || draft.reason.trim().length < 3))}>
@@ -473,7 +474,7 @@ export function SaleForm({ sale, today, company }: Props) {
         description="Your changes to this invoice will be lost."
         cancelLabel="Keep editing"
         confirmLabel="Leave"
-        onConfirm={() => router.push(back)}
+        onConfirm={() => router.push(listUrl(back))}
       />
     </form>
   );

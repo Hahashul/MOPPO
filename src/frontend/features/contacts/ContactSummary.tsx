@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { SupplierSummary } from "@/backend/modules/purchases/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { DetailList, type Detail } from "@/frontend/components/moppo/detail-list";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 
@@ -23,9 +24,10 @@ export function ContactSummary({ contactId, bills, canAddBill, creditLimit, clas
   const noFigures = bills !== null && !bills.billsReceived && !bills.draftCount;
   const rows: Detail[] = [];
   if (bills?.billsReceived) {
+    const received = `/purchases?${new URLSearchParams({ supplier: contactId, status: "RECEIVED" })}`;
     rows.push(
-      { label: "Bills received", value: bills.billsReceived },
-      { label: "Value received", value: <span className="tabular-nums">{formatMoney(bills.valueReceived)}</span> },
+      { label: "Bills received", value: <TextLink href={received}>{bills.billsReceived}</TextLink> },
+      { label: "Value received", value: <TextLink href={received} className="tabular-nums">{formatMoney(bills.valueReceived)}</TextLink> },
       { label: "Last bill", value: bills.lastBillDate && formatDay(bills.lastBillDate) }
     );
   }
@@ -54,7 +56,7 @@ export function ContactSummary({ contactId, bills, canAddBill, creditLimit, clas
             <p className="text-muted-foreground">{bills.any ? "No received bills." : "No bills yet."}</p>
             {canAddBill && (
               <Link href="/purchases/new" className={`inline-block ${LINK}`}>
-                Add bill
+                New bill
               </Link>
             )}
           </div>

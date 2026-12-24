@@ -6,6 +6,8 @@ import { ItemForm } from "@/frontend/features/items/ItemForm";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
+export const metadata = { title: "Add item" };
+
 export default async function NewItemPage() {
   const session = await getSession();
   if (!session) redirect("/login");
@@ -25,6 +27,7 @@ export default async function NewItemPage() {
     <div className="space-y-6">
       <PageHeader title="Add item" caption="A new item in your catalogue." />
       <ItemForm
+        canSetup={session.role !== "STAFF"}
         mode="create"
         initial={{
           name: "",

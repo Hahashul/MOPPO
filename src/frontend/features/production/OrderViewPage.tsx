@@ -76,7 +76,7 @@ export function OrderViewPage({ order, check, showCosts }: { order: OrderView; c
         <Alert>
           <AlertTitle>Recipe changed</AlertTitle>
           <AlertDescription>
-            The recipe changed since this order was made. Its parts were kept as they were.
+            The <Link href={`/production/recipes/${order.recipeId}/edit`} className={LINK}>recipe</Link> changed since this order was made. Its parts were kept as they were.
             {order.can.refresh && <RebuildButton id={order.id} version={order.version} />}
           </AlertDescription>
         </Alert>
@@ -105,7 +105,7 @@ export function OrderViewPage({ order, check, showCosts }: { order: OrderView; c
                   return (
                     <TableRow key={l.lineNo} className="hover:bg-transparent">
                       <TableCell className={PIN_ITEM}>
-                        <Link href={`/items/${l.itemId}`} className={LINK}>
+                        <Link href={order.status === "COMPLETED" ? `/stock/${l.itemId}` : `/items/${l.itemId}`} className={LINK}>
                           {l.itemName}
                         </Link>
                       </TableCell>
@@ -160,6 +160,7 @@ export function OrderViewPage({ order, check, showCosts }: { order: OrderView; c
                     ),
                   },
                   { label: "Quantity", value: `${qty(order.quantity)} ${order.outputUnitName}` },
+                  { label: "Recipe", value: <Link href={`/production/recipes/${order.recipeId}/edit`} className={LINK}>Open recipe</Link> },
                   ...(showCosts ? [{ label: `Cost per ${order.outputUnitName}`, value: made?.unitCost && !unknownCost ? formatMoney(made.unitCost) : null }] : []),
                 ]}
               />

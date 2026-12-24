@@ -5,6 +5,8 @@ import { getSession } from "@/backend/auth/session";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { settingsFor } from "@/frontend/components/moppo/nav";
 
+export const metadata = { title: "Settings" };
+
 export default async function SettingsPage() {
   const session = await getSession();
   if (!session) redirect("/login");

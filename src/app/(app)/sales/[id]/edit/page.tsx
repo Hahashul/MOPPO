@@ -4,6 +4,8 @@ import { getSaleAction } from "@/backend/modules/sales/actions";
 import { SaleForm } from "@/frontend/features/sales/SaleForm";
 import { indiaToday } from "@/frontend/features/stock/format";
 
+export const metadata = { title: "Edit invoice" };
+
 export default async function EditSalePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [sale, company] = await Promise.all([getSaleAction(id), getCompanyProfileAction()]);

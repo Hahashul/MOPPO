@@ -8,6 +8,8 @@ import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
 type SearchParams = Promise<{ q?: string; type?: string; status?: string; sort?: string; page?: string }>;
 
+export const metadata = { title: "Contacts" };
+
 export default async function ContactsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

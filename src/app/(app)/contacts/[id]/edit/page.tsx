@@ -7,6 +7,8 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { initialCustomValues, toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
+export const metadata = { title: "Edit contact" };
+
 export default async function EditContactPage({
   params,
 }: {

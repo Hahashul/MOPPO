@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Moppo",
+  title: { default: "Moppo", template: "%s · Moppo" },
   description: "Simple ERP for growing businesses",
 };
 

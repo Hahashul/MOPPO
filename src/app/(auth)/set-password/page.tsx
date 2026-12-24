@@ -1,5 +1,7 @@
 import { SetPasswordForm } from "@/frontend/features/team/SetPasswordForm";
 
+export const metadata = { title: "Set password" };
+
 export default function SetPasswordPage() {
   return (
     <>

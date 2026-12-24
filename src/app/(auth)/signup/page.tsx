@@ -1,5 +1,7 @@
 import { SignupForm } from "@/frontend/features/auth/SignupForm";
 
+export const metadata = { title: "Sign up" };
+
 export default function SignupPage() {
   return (
     <>

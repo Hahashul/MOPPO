@@ -6,6 +6,7 @@ import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 import { OverdueBadge } from "./OverdueBadge";
@@ -20,18 +21,16 @@ type Props = {
 };
 
 const columns: RecordColumn<SaleRow>[] = [
+  { key: "number", header: "Number", primary: true, cell: (r) => r.number ?? "Draft" },
   {
     key: "buyer",
     header: "Customer",
-    primary: true,
     cell: (r) => (
-      <>
-        <span className="block max-w-36 truncate sm:max-w-xs">{r.buyerName}</span>
-        <span className="block max-w-36 truncate text-xs font-normal text-muted-foreground sm:max-w-xs">{r.number ?? "Draft"}</span>
-      </>
+      <TextLink href={`/contacts/${r.contactId}`} className="max-w-36 truncate sm:max-w-xs">
+        {r.buyerName}
+      </TextLink>
     ),
   },
-  { key: "number", header: "Number", hideOnMobile: true, cell: (r) => r.number ?? "Draft" },
   { key: "invoiceDate", header: "Date", hideOnMobile: true, cell: (r) => formatDay(r.invoiceDate) },
   { key: "total", header: "Total", align: "right", cell: (r) => formatMoney(r.total) },
   {

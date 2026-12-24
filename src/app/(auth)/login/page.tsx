@@ -3,6 +3,8 @@ import { LoginForm } from "@/frontend/features/auth/LoginForm";
 
 type SearchParams = Promise<{ saved?: string; deleted?: string }>;
 
+export const metadata = { title: "Log in" };
+
 export default async function LoginPage({ searchParams }: { searchParams: SearchParams }) {
   const { saved, deleted } = await searchParams;
   // The address only carries a date, never a company name.

@@ -3,6 +3,8 @@ import { getPurchaseAction } from "@/backend/modules/purchases/actions";
 import { PurchaseViewPage } from "@/frontend/features/purchases/PurchaseViewPage";
 import { managerOnly } from "../manager-only";
 
+export const metadata = { title: "Bill" };
+
 export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
   await managerOnly();
   const { id } = await params;

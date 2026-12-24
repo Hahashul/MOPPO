@@ -7,6 +7,8 @@ import { managerOnly } from "../../manager-only";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ receive?: string }> };
 
+export const metadata = { title: "Edit bill" };
+
 export default async function EditPurchasePage({ params, searchParams }: Props) {
   await managerOnly();
   const { id } = await params;

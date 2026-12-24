@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getPaymentAction } from "@/backend/modules/payments/actions";
 import { PaymentViewPage } from "@/frontend/features/payments/PaymentViewPage";
 
+export const metadata = { title: "Payment" };
+
 export default async function PaymentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const payment = await getPaymentAction(id);

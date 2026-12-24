@@ -3,6 +3,8 @@ import { getSession } from "@/backend/auth/session";
 import { listTeamAction } from "@/backend/modules/team/actions";
 import { TeamPage } from "@/frontend/features/team/TeamPage";
 
+export const metadata = { title: "Team & roles" };
+
 export default async function Page() {
   const session = await getSession();
   if (!session) redirect("/login");

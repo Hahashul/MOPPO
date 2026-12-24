@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -184,7 +185,7 @@ export function AddOrderForm() {
       </div>
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => router.push("/production/orders")}>
+        <Button type="button" variant="ghost" onClick={() => router.push(listUrl("/production/orders"))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>

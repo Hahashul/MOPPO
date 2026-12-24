@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { refuse, type SaleView, type StockCheckLine } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
@@ -11,14 +12,13 @@ import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
 import { DocumentPayments } from "@/frontend/features/payments/DocumentPayments";
 import { SaleButtons } from "./SaleButtons";
-import { shortOf } from "./shortage";
 import { OverdueBadge } from "./OverdueBadge";
 import { StatusChip } from "./StatusChip";
 import { ProfileMissing, TotalsRows } from "./Totals";
 
 const SUPPLY = { INTRA: "Same state — CGST + SGST", INTER: "Other state — IGST", NONE: "Bill of supply — no GST" };
 const KIND = { SOLD: "Sold", AMENDED_BACK: "Put back by an edit", AMENDED_OUT: "Taken out by an edit", CANCELLED: "Put back by the cancel" };
-const LINK = "text-primary underline-offset-4 hover:underline";
+const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 // On a phone the table scrolls sideways; the line number and item stay put.
 const PIN_NO = "sticky left-0 z-10 bg-card text-muted-foreground";
 const PIN_ITEM = "sticky left-10 z-10 min-w-32 bg-card whitespace-normal";
@@ -82,7 +82,18 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
       )}
       {draft && shortages.length > 0 && (
         <Alert role="alert">
-          <AlertDescription>{shortOf(shortages)}</AlertDescription>
+          <AlertDescription>
+            Short of:{" "}
+            {shortages.map((s, i) => (
+              <Fragment key={s.itemId}>
+                {i > 0 && ", "}
+                <Link href={`/stock/${s.itemId}`} className={LINK}>
+                  {s.itemName}
+                </Link>{" "}
+                {s.shortBy} {s.unit}
+              </Fragment>
+            ))}
+          </AlertDescription>
         </Alert>
       )}
       {draft && !sale.companyComplete && (
@@ -122,7 +133,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
                     ),
                   },
                   { label: "Customer GSTIN", value: sale.buyer.gstin && <span className="font-mono">{sale.buyer.gstin}</span> },
-                  { label: "Buyer's state", value: sale.buyer.stateName },
+                  { label: "Customer's state", value: sale.buyer.stateName },
                   { label: "Invoice date", value: formatDay(sale.invoiceDate) },
                   { label: "Due date", value: formatDay(sale.dueDay) },
                   { label: "Supply type", value: SUPPLY[sale.supplyType] },
@@ -179,14 +190,14 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
                     <TableRow key={l.lineNo} className="hover:bg-transparent">
                       <TableCell className={PIN_NO}>{l.lineNo}</TableCell>
                       <TableCell className={PIN_ITEM}>
-                        <span className="block">{l.itemName}</span>
+                        <Link href={`/items/${l.itemId}`} className={`block ${LINK}`}>{l.itemName}</Link>
                         {l.hsn && <span className="block text-xs text-muted-foreground">HSN {l.hsn}</span>}
                         {!l.tracksStock && <span className="block text-xs text-muted-foreground">Service — no stock change</span>}
                       </TableCell>
                       <TableCell className="text-right">
                         {l.quantity} {l.unitName}
                       </TableCell>
-                      {draft && <TableCell className="text-right">{l.onHand ?? "—"}</TableCell>}
+                      {draft && <TableCell className="text-right">{l.onHand ? <Link href={`/stock/${l.itemId}`} className={LINK}>{l.onHand}</Link> : "—"}</TableCell>}
                       {draft && <TableCell className={`text-right ${l.shortBy ? "text-destructive" : ""}`}>{l.shortBy ?? "—"}</TableCell>}
                       <TableCell className="text-right">{formatMoney(l.unitPrice)}</TableCell>
                       <TableCell className="text-right">{formatMoney(l.taxableAmount)}</TableCell>

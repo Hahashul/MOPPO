@@ -24,7 +24,7 @@ const SECTIONS: { title: string; cards: Card[] }[] = [
   { title: "GST", cards: [{ href: "/reports/gst-summary", title: "GST summary", text: "Tax by month, for your accountant.", icon: BarChart3Icon, any: ["gst-summary"] }] },
   {
     title: "Stock",
-    cards: [{ href: "/reports/stock", title: "Stock", text: "Valuation, movement and items below reorder level.", icon: WarehouseIcon, any: ["stock-valuation", "stock-movement", "low-stock"] }],
+    cards: [{ href: "/reports/stock", title: "Stock value and movement", text: "Valuation, movement and items below reorder level.", icon: WarehouseIcon, any: ["stock-valuation", "stock-movement", "low-stock"] }],
   },
   { title: "Production", cards: [{ href: "/reports/production", title: "Production output", text: "What was made, by recipe.", icon: FactoryIcon, any: ["production"] }] },
 ];

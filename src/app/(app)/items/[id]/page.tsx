@@ -8,6 +8,8 @@ import { getItem } from "@/backend/modules/items/service";
 import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 import { ItemView } from "@/frontend/features/items/ItemView";
 
+export const metadata = { title: "Item" };
+
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await getSession();

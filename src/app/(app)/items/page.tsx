@@ -10,6 +10,8 @@ import { ItemsList } from "@/frontend/features/items/ItemsList";
 
 type SearchParams = Promise<{ q?: string; kind?: string; status?: string; sort?: string; page?: string }>;
 
+export const metadata = { title: "Items" };
+
 export default async function ItemsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

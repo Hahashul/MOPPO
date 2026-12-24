@@ -6,6 +6,8 @@ import {
   type FieldRow,
 } from "@/frontend/features/custom-fields/CustomFieldsManager";
 
+export const metadata = { title: "Custom fields" };
+
 export default async function CustomFieldsPage() {
   const session = await getSession();
   if (!session) redirect("/login");

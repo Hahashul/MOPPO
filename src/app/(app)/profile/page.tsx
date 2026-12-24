@@ -4,6 +4,8 @@ import { getProfile } from "@/backend/modules/auth/service";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { ProfileForms } from "@/frontend/features/auth/ProfileForms";
 
+export const metadata = { title: "Profile" };
+
 export default async function ProfilePage() {
   const session = await getSession();
   if (!session) redirect("/login");

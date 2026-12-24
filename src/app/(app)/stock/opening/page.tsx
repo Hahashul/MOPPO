@@ -10,6 +10,8 @@ import { OpeningStock } from "@/frontend/features/stock/OpeningStock";
 
 type SearchParams = Promise<{ q?: string; sort?: string; page?: string }>;
 
+export const metadata = { title: "Opening stock" };
+
 export default async function OpeningStockPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const q = sp.q ?? "";

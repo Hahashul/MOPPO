@@ -9,6 +9,8 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { initialCustomValues, toFieldDefs } from "@/frontend/features/custom-fields/defs";
 
+export const metadata = { title: "Edit item" };
+
 export default async function EditItemPage({
   params,
 }: {
@@ -43,6 +45,7 @@ export default async function EditItemPage({
       <RecordName name={item.name} />
       <PageHeader title={`Edit ${item.name}`} />
       <ItemForm
+        canSetup={session.role !== "STAFF"}
         mode="edit"
         itemId={item.id}
         initial={{

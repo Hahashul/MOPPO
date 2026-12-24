@@ -6,6 +6,8 @@ import { indiaToday } from "@/frontend/features/stock/format";
 
 type SearchParams = Promise<{ direction?: string; contact?: string; document?: string }>;
 
+export const metadata = { title: "Record payment" };
+
 export default async function NewPaymentPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const session = await getSession();

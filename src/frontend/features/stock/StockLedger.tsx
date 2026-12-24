@@ -147,7 +147,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
                 : undefined
             }
             empty={
-              <EmptyState icon={History} title="No movements yet." description="Set opening stock or adjust stock to start." />
+              <EmptyState icon={History} title="No movements yet." description={can.opening ? "Set opening stock or adjust stock to start." : "Adjust stock to start."} />
             }
           />
           {(newerCursor || olderCursor) && (

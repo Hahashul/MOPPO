@@ -6,6 +6,7 @@ import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 import { BillRowMenu } from "./BillRowMenu";
@@ -22,17 +23,25 @@ type Props = {
 
 const columns: RecordColumn<Row>[] = [
   {
-    key: "supplier",
-    header: "Supplier",
+    key: "number",
+    header: "Number",
     primary: true,
     cell: (r) => (
       <>
-        <span className="block max-w-36 truncate sm:max-w-xs">{r.supplierName}</span>
+        <span className="block">{r.number ?? "Draft"}</span>
         <span className="block max-w-36 truncate text-xs font-normal text-muted-foreground sm:max-w-xs">Bill {r.billNo}</span>
       </>
     ),
   },
-  { key: "number", header: "Number", hideOnMobile: true, cell: (r) => r.number },
+  {
+    key: "supplier",
+    header: "Supplier",
+    cell: (r) => (
+      <TextLink href={`/contacts/${r.supplierId}`} className="max-w-36 truncate sm:max-w-xs">
+        {r.supplierName}
+      </TextLink>
+    ),
+  },
   { key: "billDate", header: "Bill date", hideOnMobile: true, cell: (r) => formatDay(r.billDate) },
   { key: "dueDate", header: "Due date", hideOnMobile: true, cell: (r) => r.dueDate && formatDay(r.dueDate) },
   { key: "total", header: "Total", align: "right", cell: (r) => formatMoney(r.total) },
@@ -44,7 +53,7 @@ export const billHref = (r: Pick<Row, "id" | "status">) => (r.status === "DRAFT"
 
 const addBill = (
   <Button nativeButton={false} render={<Link href="/purchases/new" />}>
-    <Plus className="size-4" /> Add bill
+    <Plus className="size-4" /> New bill
   </Button>
 );
 

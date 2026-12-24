@@ -45,7 +45,8 @@ async function bill(page: Page, item: string, qty: string) {
 }
 
 const stripValue = (page: Page, label: string) => page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
-const pickContact = (page: Page, name: string) => pickSearch(page, page.getByLabel("Contact", { exact: true }), name, name);
+// The filter is named after who the report is about: Customer or Supplier.
+const pickContact = (page: Page, name: string) => pickSearch(page, page.getByRole("combobox", { name: /^(Customer|Supplier)$/ }), name, name);
 const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const hub = (page: Page, name: string) => page.locator(`main a[href^="/reports/"]`).filter({ hasText: new RegExp(`^${name}`) });
 
@@ -66,7 +67,7 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   // 1. The sales register of one customer: the invoice, its total, and a row that opens it.
   await page.goto("/reports/sales-register");
   await pickContact(page, CUSTOMER);
-  await expect(page.getByText("Total of all 1 row")).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Total$/ })).toBeVisible();
   const row = page.locator('[data-slot="table-row"]').filter({ hasText: inv.number });
   await expect(row).toContainText("236.00");
   await expect(stripValue(page, "Total")).toHaveText("236.00");
@@ -98,7 +99,7 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   // The purchase register and both ageing reports show their contact.
   await page.goto("/reports/purchase-register");
   await pickContact(page, SUPPLIER);
-  await expect(page.getByText("Total of all 1 row")).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Total$/ })).toBeVisible();
   await expect(page.locator('[data-slot="table-row"]').filter({ hasText: /RPT-/ })).toContainText("354.00");
   await page.goto("/reports/payables");
   await pickContact(page, SUPPLIER);

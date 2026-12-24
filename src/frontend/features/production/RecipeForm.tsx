@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -47,9 +48,11 @@ type Props = {
   /** The recipe being edited; null for a new one. */
   recipe: RecipeView | null;
   canArchive: boolean;
+  /** Owner or admin: may open Settings. */
+  canSetup: boolean;
 };
 
-export function RecipeForm({ recipe, canArchive }: Props) {
+export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
   const router = useRouter();
   const [saved, setSaved] = useState(recipe);
   const [baseline, setBaseline] = useState(() => toDraft(recipe));
@@ -113,7 +116,7 @@ export function RecipeForm({ recipe, canArchive }: Props) {
           return void toast.error(failMessage(res.error));
         }
         toast.success(saved ? "Recipe saved." : "Recipe added.");
-        router.push(LIST);
+        router.push(listUrl(LIST));
       } catch {
         toast.error(NOT_SAVED);
       } finally {
@@ -222,11 +225,18 @@ export function RecipeForm({ recipe, canArchive }: Props) {
                         "No items match."
                       ) : (
                         <span>
-                          No item types can be made yet. Mark one in{" "}
-                          <Link href="/settings/item-setup" target="_blank" className={LINK}>
-                            Item types and units
-                          </Link>
-                          .
+                          No item types can be made yet.{" "}
+                          {canSetup ? (
+                            <>
+                              Mark one in{" "}
+                              <Link href="/settings/item-setup" target="_blank" className={LINK}>
+                                Item types and units
+                              </Link>
+                              .
+                            </>
+                          ) : (
+                            "Ask an owner or admin to set them up."
+                          )}
                         </span>
                       )
                     }
@@ -379,7 +389,7 @@ export function RecipeForm({ recipe, canArchive }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(LIST))}>
+        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(LIST)))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || stale}>
@@ -394,10 +404,10 @@ export function RecipeForm({ recipe, canArchive }: Props) {
         description="Your changes to this recipe will be lost."
         cancelLabel="Keep editing"
         confirmLabel="Leave"
-        onConfirm={() => router.push(LIST)}
+        onConfirm={() => router.push(listUrl(LIST))}
       />
       {saved && (
-        <ArchiveRecipeDialog id={saved.id} name={saved.outputItem.name} open={archiving} onOpenChange={setArchiving} onDone={() => router.push(LIST)} />
+        <ArchiveRecipeDialog id={saved.id} name={saved.outputItem.name} open={archiving} onOpenChange={setArchiving} onDone={() => router.push(listUrl(LIST))} />
       )}
     </form>
   );

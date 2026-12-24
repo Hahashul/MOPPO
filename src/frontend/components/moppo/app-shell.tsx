@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { Role } from "@prisma/client";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Sidebar,
@@ -42,6 +42,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/frontend/components/ui/breadcrumb";
+import { listUrl, rememberList } from "@/frontend/components/moppo/last-list";
 import {
   Avatar,
   AvatarFallback,
@@ -289,7 +290,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   payables: "Payables",
 };
 
-const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "Add bill", sales: "New invoice", payments: "Record payment" };
+const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "New bill", sales: "New invoice", payments: "Record payment" };
 const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
 // The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
@@ -333,7 +334,10 @@ interface TopBarProps {
 export function TopBar({ user, role }: TopBarProps) {
   const pathname = usePathname();
   const logoutForm = useRef<HTMLFormElement>(null);
-  const crumbs = computeBreadcrumbs(pathname, useRecordName(), useSearchParams().get("side"));
+  const searchParams = useSearchParams();
+  const crumbs = computeBreadcrumbs(pathname, useRecordName(), searchParams.get("side"));
+  const router = useRouter();
+  useEffect(() => rememberList(pathname, searchParams.toString()), [pathname, searchParams]);
   const home = pathname !== "/dashboard";
   // When space runs out the earlier crumbs shorten first; the last (or the record name before "Edit") keeps its text longest.
   const shrinks = crumbs.length - (crumbs.at(-1)?.label === "Edit" ? 2 : 1);
@@ -362,7 +366,15 @@ export function TopBar({ user, role }: TopBarProps) {
                 {i === crumbs.length - 1 ? (
                   <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
                 ) : crumb.href ? (
-                  <BreadcrumbLink render={<Link href={crumb.href} />} className="truncate">
+                  <BreadcrumbLink
+                    render={<Link href={crumb.href} />}
+                    className="truncate"
+                    onClick={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                      e.preventDefault();
+                      router.push(listUrl(crumb.href!));
+                    }}
+                  >
                     {crumb.label}
                   </BreadcrumbLink>
                 ) : (

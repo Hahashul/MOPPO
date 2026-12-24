@@ -1,5 +1,6 @@
 "use client";
 
+import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -196,7 +197,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
     >
       {saved && <RecordName name="Draft" />}
       <PageHeader
-        title={bill ? "Edit draft" : "Add bill"}
+        title={bill ? "Edit draft" : "New bill"}
         caption={bill ? `${saved!.supplier.name} · Bill ${saved!.billNo}` : undefined}
         action={
           bill ? (
@@ -340,7 +341,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push("/purchases"))}>
+        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl("/purchases")))}>
           Cancel
         </Button>
         <Button type="submit" variant="outline" disabled={pending || blocked !== null}>
@@ -358,9 +359,9 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
         description="Your changes to this bill will be lost."
         cancelLabel="Keep editing"
         confirmLabel="Leave"
-        onConfirm={() => router.push("/purchases")}
+        onConfirm={() => router.push(listUrl("/purchases"))}
       />
-      {saved && <DiscardDialog id={saved.id} version={saved.version} open={discarding} onOpenChange={setDiscarding} onDiscarded={() => router.push("/purchases")} />}
+      {saved && <DiscardDialog id={saved.id} version={saved.version} open={discarding} onOpenChange={setDiscarding} onDiscarded={() => router.push(listUrl("/purchases"))} />}
       {receiving && saved && (
         <ReceiveDialog
           id={saved.id}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SearchXIcon } from "lucide-react";
@@ -128,7 +129,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
   return (
     <div className="space-y-6">
       <PageHeader
-        title={heading?.title ?? title ?? def.title}
+        title={heading ? <TextLink href={`/contacts/${contactId}`}>{heading.title}</TextLink> : (title ?? def.title)}
         caption={
           heading ? [heading.caption, statementContact?.code].filter(Boolean).join(" · ") : (caption ?? def.caption(ctx)) || undefined
         }

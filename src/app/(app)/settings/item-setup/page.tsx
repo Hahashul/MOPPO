@@ -3,6 +3,8 @@ import { getSession } from "@/backend/auth/session";
 import { listKinds, listUnits } from "@/backend/modules/item-setup/service";
 import { ItemSetup } from "@/frontend/features/item-setup/ItemSetup";
 
+export const metadata = { title: "Item types and units" };
+
 export default async function ItemSetupPage() {
   const session = await getSession();
   if (!session) redirect("/login");

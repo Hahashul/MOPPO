@@ -15,7 +15,7 @@ export type Detail = { label: string; value: ReactNode };
 export function SummaryStrip({ rows, items, note }: { rows: number; items: Detail[]; note?: string }) {
   return (
     <Card size="sm" className="mb-4 px-4">
-      <p className="text-xs text-muted-foreground">Total of all {rows.toLocaleString("en-IN")} {rows === 1 ? "row" : "rows"}</p>
+      <p className="text-xs text-muted-foreground">{rows === 1 ? "Total" : `Total of all ${rows.toLocaleString("en-IN")} rows`}</p>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
         {items.map((d) => (
           <div key={d.label}>
