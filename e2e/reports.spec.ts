@@ -179,7 +179,8 @@ test("staff see the sales register and stock only", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sales register" })).toBeVisible();
 });
 
-test("every report fits a phone: only the table scrolls", async ({ page }) => {
+// mobile after V1 (owner rule)
+test.skip("every report fits a phone: only the table scrolls", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, "OWNER");
   const paths = [
