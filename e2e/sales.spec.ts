@@ -61,7 +61,8 @@ test("1 same-state invoice: issue takes a number, splits GST into CGST and SGST,
   await page.goBack().catch(() => undefined);
   await page.goto("/sales");
   await expect(page.getByText("No number yet").or(page.getByText("Draft")).first()).toBeVisible();
-  await page.getByText("QA Customer").first().click();
+  // The customer name links to the contact; the Number cell opens the invoice.
+  await page.getByRole("row").filter({ hasText: "QA Customer" }).getByRole("link", { name: "Draft", exact: true }).first().click();
   await issue(page);
   await expect(page.getByText(NUMBER).first()).toBeVisible();
   expect(await stockOf(page, item)).toBe("8");

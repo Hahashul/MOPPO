@@ -55,5 +55,7 @@ test("staff see only what they may open", async ({ page }) => {
   await signIn(page, "STAFF");
   await open(page, "QA");
   await expect(page.getByRole("option").first()).toBeVisible();
-  for (const label of ["Bills", "Payments"]) await expect(page.getByRole("dialog").getByText(label, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByText("Bills", { exact: true })).toHaveCount(0);
+  // Staff see customer money (docs/T12_PLAN.md), never a payment to a supplier (PMT/...).
+  await expect(page.getByRole("dialog").getByRole("option", { name: /PMT\// })).toHaveCount(0);
 });

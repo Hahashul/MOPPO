@@ -40,7 +40,8 @@ export async function createItem(page: Page, o: { name: string; sku: string; typ
   if (o.price) await page.locator("#salePrice:visible").fill(o.price);
   if (o.reorder) await page.locator("#reorderLevel:visible").fill(o.reorder);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await expect(page).toHaveURL(/\/items\/[a-z0-9]+$/);
+  // The item page, not /new (a bare [a-z0-9]+ would also match "new" and return before the save).
+  await expect(page).toHaveURL(/\/items\/(?!new$)[a-z0-9]+$/);
 }
 
 // Opening stock for several items in one save.

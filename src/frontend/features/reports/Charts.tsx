@@ -166,29 +166,32 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
               </Chart>
             </ChartContainer>
           </div>
-          <table className="sr-only">
-            <caption>{label}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{horizontal ? "Name" : "Period"}</th>
-                {series.map((name) => (
-                  <th key={name} scope="col">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={`${r.label}-${i}`}>
-                  <th scope="row">{r.label}</th>
-                  {r.values.map((v, j) => (
-                    <td key={j}>{v === null ? "Not known" : full(v)}</td>
+          {/* Hidden by a wrapper: a table ignores sr-only's 1px width and widens the page. */}
+          <div className="sr-only">
+            <table>
+              <caption>{label}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{horizontal ? "Name" : "Period"}</th>
+                  {series.map((name) => (
+                    <th key={name} scope="col">
+                      {name}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={`${r.label}-${i}`}>
+                    <th scope="row">{r.label}</th>
+                    {r.values.map((v, j) => (
+                      <td key={j}>{v === null ? "Not known" : full(v)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {note && <p className={cn("text-xs text-muted-foreground")}>{note}</p>}
         </div>
       )}
