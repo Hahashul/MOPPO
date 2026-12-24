@@ -4,15 +4,23 @@ Architect, 24 Dec 2026. Docs only, no code. Written against commit `1615408`. Ba
 
 Binding: `PROJECT_BRIEF.md` (T12, D13, the open item on archiving), `T11_CONTRACT.md` section 2 (reports are finished and don't change here), `ARCHITECTURE.md` sections 3, 5 and 6, `UI_HANDOFF.md` for looks.
 
-## 0. Questions for the owner (3)
+## 0. Owner decisions
 
-Each has a default. The plan below is written with the defaults, so building can start once the owner says "defaults are fine".
+**Open (1):**
 
 | # | Question | Default | If the owner says otherwise |
 |---|---|---|---|
-| 1 | **Should staff open purchase bills at all?** You decided staff must not see what you pay suppliers. But today staff type in and receive bills, and nobody can type a bill without seeing its prices. | **No.** Purchases, supplier balances and payments to suppliers are for owner and admin. Staff keep contacts, items, stock, production, sales and customer payments. | "Staff should record deliveries": a separate receive screen with quantities and no prices. That is extra work with its own plan; the rest of T12 doesn't wait for it. |
-| 2 | **May staff archive or restore a contact or item?** The buttons are already hidden from staff, but the server doesn't refuse it yet. | **No.** Owner and admin only, the same as delete. | Two rules change from "manager" to "any member", and the buttons are shown. |
-| 3 | **Who may add people and change roles?** | **Only an owner.** An admin runs the business settings but can't give anyone access. | "Admins too": admins could add and change staff only, never an owner or another admin. |
+| 4 | **Delete company: hide it at once, let an owner undo it for 30 days, then erase it for good. OK?** During those 30 days the same email can't start a new company. | **Yes** (section 13). | "Erase at once": no undo, no daily job, and the email is free straight away. One wrong click then loses every invoice for ever, so we advise against it. |
+
+**Decided, 24 Dec 2026** (the owner took all three defaults):
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Should staff open purchase bills? | **No.** Purchases, supplier balances and payments to suppliers are for owner and admin. Staff keep contacts, items, stock, production, sales and customer payments. |
+| 2 | May staff archive or restore a contact or item? | **No.** Owner and admin only, the same as delete. |
+| 3 | Who may add people and change roles? | **Only an owner.** An admin runs the business settings but can't give anyone access. |
+
+Roles are fixed in V1; editable roles are V2.
 
 ## 1. The one-line rule
 
@@ -32,9 +40,9 @@ The server decides what a person may see and do. A cost that staff may not see i
 3. `setItemActiveAction` and `setContactActiveAction` accept any member.
 4. The sidebar shows every entry to everyone, and `/settings` opens for staff.
 
-**No migration.** `User`, `Membership` and `AuditLog` already hold everything needed.
+**No migration for roles.** `User`, `Membership` and `AuditLog` already hold everything needed. Only "Delete company" (section 13) needs one.
 
-**Not in T12:** editable roles or per-module checklists (V2), a person in more than one company, sending email, deleting a person, archiving a company (the owner has not decided), login rate limits (already planned before the pilot), mobile layouts.
+**Not in T12:** editable roles or per-module checklists (V2), a person in more than one company, sending email, deleting a person, archiving a company (deleting one is section 13), login rate limits (already planned before the pilot), mobile layouts.
 
 ## 3. Who can do what
 
@@ -42,14 +50,14 @@ The server decides what a person may see and do. A cost that staff may not see i
 
 | Module | Any member | Manager only | Owner only |
 |---|---|---|---|
-| T01 Company | read the company details | edit company details, invoice prefix and footer | |
+| T01 Company | read the company details | edit company details, invoice prefix and footer | **delete and restore the company (section 13)** |
 | T01 People | own name and password (Profile) | | **see the team, add people, change roles, turn access off and on, new sign-in link** |
 | T02 Custom fields | fill them in on forms | manage them in Settings | |
-| T03 Contacts | view, add, edit | delete; **archive and restore (question 2)**; **the supplier balance and bills on the contact page** | |
+| T03 Contacts | view, add, edit | delete; **archive and restore**; **the supplier balance and bills on the contact page** | |
 | T04 Item types and units | pick them on forms | manage them in Settings | |
-| T05 Items | view, add, edit | delete; **archive and restore (question 2)**; **see and set the cost price** | |
+| T05 Items | view, add, edit | delete; **archive and restore**; **see and set the cost price** | |
 | T06 Stock | view, adjust | opening stock, reversals; **see unit cost in the history** | |
-| T07 Purchases | **nothing (question 1)** | **view, save, receive, discard, copy**; cancel | |
+| T07 Purchases | **nothing** | **view, save, receive, discard, copy**; cancel | |
 | T08 Production | view, save recipes, add, complete and discard orders | archive recipes, cancel a completed order; **see costs** | |
 | T09 Sales | view, draft, issue, edit within the T09 limits, print | cancel; zero price; price, rate or customer on an issued invoice; other dates | |
 | T10 Payments | receipts from customers: view, record, settle | cancel; take a payment off; **everything about payments to suppliers** | |
@@ -269,16 +277,19 @@ Payments, sales, reports and role-limits tests must still pass. Three runs in a 
 
 ## 10. Work split
 
-One commit per task. Nothing is pushed until the owner approves.
+One commit per task, and T12 commits never carry T11 changes. T11 is pushed first: push it by its last commit, not the tip of `main`, because T12 docs already sit on top. Nothing is pushed until the owner approves.
 
 | Task | Who | Needs |
 |---|---|---|
-| S0 Owner answers the 3 questions | Owner | |
+| S0 Questions 1 to 3 | Owner | done |
+| S1 Question 4, and yes to the migration in 13.3 | Owner | |
 | B1 `team/schema.ts`: types, codes, sentences; nullable cost fields in the item, stock, order and payment types | Backend | S0 |
 | B2 Role rules, `canSeeCosts`, the section 4 list, archive guard; tests 1 to 4 | Backend | B1 |
 | B3 Team service, actions, link, last-owner rule, audit; tests 5 to 10 | Backend | B1 |
 | F1 Sidebar and page gates; staff versions of the existing screens | Frontend | B1 |
 | F2 Team page, dialogs, `/set-password`, skeleton | Frontend | B1 |
+| B4 Delete, restore, wipe, migration, daily job; database tests in 13.8 | Backend | S1, B3 (`OWNER_ONLY`) |
+| F3 Delete card and dialog, `/restore` | Frontend | S1, the types in 13.4 |
 | T1 Seed admin, `team.spec.ts`, three runs | Tester | all of B and F |
 | A1 Security review from section 9 | Security | T1 |
 
@@ -290,10 +301,148 @@ One commit per task. Nothing is pushed until the owner approves.
 ## 11. Risks
 
 1. **A missed cost field.** Test 2 searches for the number itself, not for known field names.
-2. **Staff lose a job they do today.** With default 1, someone who enters bills must become an admin, who also sees every report. The owner should know this before saying yes.
+2. **Staff lose a job they do today.** Someone who enters bills must now become an admin, who also sees every report.
 3. **Items added by staff have no cost**, so stock valuation shows them as "No cost set" until a bill is received or a manager types one.
 4. **Locked out.** An only owner who forgets the password has no way back in the app. A second owner is the protection; the team page says so when there is only one: "Add a second owner, so you are never locked out."
 
 ## 12. Done means
 
-The owner has answered section 0. Every test in section 8 passes, the end-to-end tests three times in a row on the test branch. The security review finds no cost in any staff response. Then the Architect updates `PROJECT_BRIEF.md` (T12 state, D13 with the full rule, the archive open item) and `ARCHITECTURE.md` sections 3 and 6.
+The owner has answered section 0. Every test in sections 8 and 13.8 passes, the end-to-end tests three times in a row on the test branch. The security review finds no cost in any staff response. Then the Architect updates `PROJECT_BRIEF.md` (T12 state, D13 with the full rule, the archive open item) and `ARCHITECTURE.md` sections 3 and 6.
+
+## 13. Delete company
+
+### 13.1 Recommendation
+
+**(b): hide at once, 30 days to undo, then erase.**
+
+| | Undo a mistake | Protects against a rogue co-owner or a stolen session | Data really goes | Extra work |
+|---|---|---|---|---|
+| (a) Erase at once | — | — | ✓ | — |
+| (b) Hide, 30 days, erase | ✓ | ✓ | ✓ | ✓ |
+
+The extra work in (b) is a date column, a restore page and a daily job. The erase code is the same in both.
+
+### 13.2 What people see
+
+- **Where:** a "Delete company" card at the bottom of `/settings/company`, for owners only.
+- **Everyone is signed out** at their next click, and nobody can sign in to work.
+- **An owner who signs in** within 30 days lands on `/restore`. Any owner of the company may restore it, not only the one who deleted it.
+- **An admin or staff member who signs in** with the right password reads: "This company was deleted. Ask its owner if this is a mistake." With a wrong password they get the usual message, so nothing leaks.
+- **After a restore** everything is back as it was, with the same people and roles.
+- **After the erase** the sign-ins are gone too. The emails can be used to sign up again.
+
+### 13.3 The database
+
+Deleting a `Company` row today fails for any company with records, for two reasons:
+1. Stock, purchases, sales, payments, recipes and orders point at `Company` with `ON DELETE RESTRICT`. **These stay.** They protect against an accidental delete; the erase removes the rows in the right order instead.
+2. A trigger refuses every delete on `StockMovement`. It needs one narrow exception, written in the database itself: lines may go only when their company was deleted more than 30 days ago.
+
+One migration. It only adds, so the running app isn't affected. **It needs the owner's yes, like every schema change.**
+
+```sql
+ALTER TABLE "Company" ADD COLUMN "deletedAt" TIMESTAMP(3), ADD COLUMN "deletedById" TEXT;
+
+-- Proof that an erase happened. No names, no link to other tables.
+CREATE TABLE "CompanyWipe" (
+  "companyId"   TEXT PRIMARY KEY,
+  "deletedAt"   TIMESTAMP(3) NOT NULL,
+  "deletedById" TEXT,
+  "wipedAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE OR REPLACE FUNCTION "stock_movement_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN   -- nested: OLD has no row on TRUNCATE
+    IF EXISTS (SELECT 1 FROM "Company" WHERE id = OLD."companyId"
+               AND "deletedAt" < (now() AT TIME ZONE 'UTC') - interval '30 days') THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'StockMovement is append-only: % is not allowed. Post a new line instead.', TG_OP;
+END;
+$$;
+```
+
+### 13.4 Contract
+
+```ts
+// CompanyProfile.can gains: delete: boolean   (owner)
+deleteCompanyAction({ confirmName }):  { restoreUntil: string }   // ISO; also clears the cookie
+getDeletedCompany():                   { name: string; deletedAt: string; restoreUntil: string } | null
+restoreCompanyAction():                { done: true }
+```
+
+No call takes a company id; it always comes from the session.
+
+| Code | When | Text |
+|---|---|---|
+| `FORBIDDEN` | not an owner, or the Moppo agent | Only an owner can delete the company. |
+| `NAME_MISMATCH` | the typed name differs (outer spaces ignored, capitals count) | This doesn't match your company's name. |
+| `NOT_FOUND` | restore after the erase | This company has been erased and can't be restored. |
+
+### 13.5 How it works
+
+- **Delete:** `authorize(ctx, "company.delete")`, in the `OWNER_ONLY` set. In one transaction: lock the company row, read the role again, compare the name, set `deletedAt` and `deletedById`, write the audit row.
+- **Hidden means blocked in one place:** `getSession` returns nothing for a company with `deletedAt`, so every page and action refuses. `membershipOf` in `authorize.ts` gets the same condition, for calls that don't come through a session.
+- **Restore:** `/restore` sits in the `(auth)` layout. `getDeletedCompany` reads the same cookie and answers only for an active OWNER of a deleted company. Login sets that cookie for an owner and goes to `/restore`; for others it sets none. `authorize` can't be used here, since it now refuses deleted companies, so restore makes this check itself. It clears both columns and writes an audit row.
+- **Erase:** `wipeCompany(id)`, one transaction per company:
+  1. Lock the `Company` row `FOR UPDATE`, only if `deletedAt` is over 30 days old. A restore at the same moment waits, or wins.
+  2. Write the `CompanyWipe` row.
+  3. Delete by `companyId`, in this order: PaymentAllocation, Payment, SaleLine, Sale, PurchaseLine, Purchase, ProductionOrderLine, ProductionOrder, RecipeLine, Recipe, StockBalance, StockMovement, Item.
+  4. Delete the `User` rows whose only membership is in this company.
+  5. Delete the `Company` row. The rest (contacts, item types, units, warehouses, custom fields, numbers, audit log, memberships) goes with it. A table someone forgot makes this step fail and undoes everything, so a half-erased company can't exist.
+- **The daily job:** a Vercel cron entry in `vercel.json` calls `/api/cron/wipe` once a day. The route compares the `CRON_SECRET` header, refuses when the variable is missing, and takes no input: it finds the due companies itself. One failure is logged by company id and the next company still runs. It is the app's first API route. `CRON_SECRET` must be set in Vercel before release. Backend checks Vercel's current cron documentation for the plan's limits.
+
+### 13.6 Audit and files
+
+- **Audit log:** `DELETE` and `RESTORE` (new action name) on entity `Company`, with who did it. After a restore both stay in the log. The erase removes the log with the company; the `CompanyWipe` row is what remains.
+- **Files:** Moppo stores none today. Report exports and printed invoices are made on request and live on the user's computer. When uploads arrive, their storage must join the erase.
+- **Backups:** the database host keeps its own history for a while, so erased rows can still exist there until that runs out. The screen doesn't claim otherwise.
+
+### 13.7 Screens
+
+Desktop, light and dark, existing components.
+
+1. **Card:** title "Delete company", text "Hides the company at once and erases it after 30 days.", red outline button "Delete company".
+2. **Dialog:**
+
+   > **Delete QA Lights?**
+   > Everyone in your company is signed out now and can't use Moppo.
+   > You have 30 days to undo this: sign in as an owner. After that, everything is erased for good: contacts, items, stock, purchases, production, invoices, payments, reports and all sign-ins.
+   > Tax rules may require you to keep invoices and bills for years. Print or export what you need first. (link: Reports)
+   >
+   > Type **QA Lights** to confirm: [ ]
+   > [Cancel] [Delete company]
+
+   The red button works only when the name matches. The server checks it again.
+3. **After deleting:** `/login` with "Company deleted. To undo, sign in as an owner by 23 January 2027." The address carries no company name.
+4. **`/restore`:** "QA Lights was deleted on 24 December 2026. It will be erased after 23 January 2027.", with "Restore company" and "Sign out". Restoring opens the dashboard.
+
+### 13.8 Tests
+
+**Never on live.** Every test makes its own "QA" company on the test branch and deletes only that one. `test/db-env.ts` already refuses to start on the live database. No test, seed or script may contain a live company's id or name, or call the live site or its cron address. The live demo company is never a test subject; the live check after release is only that an owner sees the card, without pressing it.
+
+Database:
+1. Staff, admin and the agent are refused; a wrong name is refused; the owner succeeds.
+2. After a delete, `getSession` returns nothing and a service call for each role is `FORBIDDEN`.
+3. Restore: any owner can, an admin can't; every table's row count is the same as before.
+4. Erase of a full company (a row in **every** table with a `companyId`, the list read from the Prisma schema so a new table can't be missed): no rows left, users gone, one `CompanyWipe` row. A second full company has the same counts as before.
+5. Not erased at 29 days; erased at 31 (the test moves `deletedAt` back on its own company).
+6. The trigger still refuses to delete stock lines of a live company and of one deleted 29 days ago, and still refuses update and truncate.
+7. A user with a membership elsewhere survives. A freed email can sign up again.
+8. Restore and erase at the same moment: one wins, and nothing is half done.
+9. The cron route without the secret, or with a wrong one: 401 and nothing changes.
+
+End to end, `e2e/delete-company.spec.ts`, with a company signed up inside the test, never the seeded one that other tests use:
+1. The button stays off until the name matches; Cancel changes nothing.
+2. Delete: the owner lands on `/login` with the message; a second person's open tab is signed out at the next click and can't sign in.
+3. The owner signs in, sees `/restore`, restores, and finds the same item and contact.
+4. An admin sees no card.
+
+### 13.9 For the audit, and time
+
+- The erase is the only code that removes issued invoices and stock lines. Check its `WHERE` clauses, the 30-day condition in both the code and the trigger, and that no request can name a company.
+- Typing the name guards against accidents, not thieves. A stolen owner session can hide a company, but a real owner can undo it for 30 days.
+- The foreign keys lead with `companyId`, so deleting contacts and items may scan other companies' rows. Fine at V1 size; test 4 reports its time.
+- **Left out:** "erase now", emails, a full data export, an admin screen for deleted companies.
+- **Agent time on top of the roles work:** Backend about 1 hour, Frontend about 30 minutes. The full check and the security review are extra.
