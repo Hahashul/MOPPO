@@ -220,14 +220,14 @@ test("6 the owner cancels a receipt with a reason; staff are not offered it", as
   await expect(page.getByRole("heading", { name: number })).toBeVisible();
 });
 
-test("7 staff can record a receipt and take an allocation off, but not cancel", async ({ page }) => {
+test("7 staff can record a receipt, but cannot take an allocation off or cancel", async ({ page }) => {
   await signIn(page, "OWNER");
   const sale = await invoice(page, "QA Pay Cust 6", "1");
   await signIn(page, "STAFF");
   await record(page, { contact: "QA Pay Cust 6", amount: "200.00", settle: { [sale.number]: "118.00" } });
   await expect(page.getByText("On account").locator("xpath=following-sibling::dd").locator("visible=true").first()).toHaveText("₹82.00");
   await expect(page.getByRole("button", { name: "Cancel receipt", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `Remove allocation to ${sale.number}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Remove allocation to ${sale.number}`, exact: true })).toHaveCount(0);
 });
 
 test("8 settling more than an invoice's due is refused and the message names the due", async ({ page }) => {

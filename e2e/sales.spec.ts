@@ -301,7 +301,7 @@ test("13 invoice prefix and footer are set in Settings > Company and used on the
 
   await page.locator("#invoicePrefix:visible").fill("AB-1");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByText("Use 1 to 8 letters or digits.")).toBeVisible();
+  await expect(page.getByText("Use 1 to 3 letters or digits.")).toBeVisible();
 
   const item = await sellable(page, "5");
   await draft(page, "QA Comp Customer", [{ item, qty: "1" }]);

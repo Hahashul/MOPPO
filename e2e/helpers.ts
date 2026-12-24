@@ -63,7 +63,8 @@ export async function openingStock(page: Page, rows: { name: string; qty: string
 
 // The stock row text for one item on the stock page, e.g. "200 Metre".
 export async function onHandRow(page: Page, name: string): Promise<string> {
-  await page.goto("/stock");
+  // Search by name: the list shows 25 a page.
+  await page.goto(`/stock?q=${encodeURIComponent(name)}`);
   const row = page.locator('tr, [role="row"]').filter({ hasText: name }).first();
   await expect(row).toBeVisible();
   return (await row.innerText()).replace(/\s+/g, " ");

@@ -52,6 +52,9 @@ export async function seedE2e() {
     // The reports tests: one customer and one supplier of their own, so their figures start at zero.
     await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Report Cust", address: { state: "Maharashtra" } } });
     await tx.contact.create({ data: { companyId: c.id, type: "SUPPLIER", name: "QA Report Sup" } });
+    // The chart spec has its own two, so the registers spec finds only its own documents.
+    await tx.contact.create({ data: { companyId: c.id, type: "CUSTOMER", name: "QA Chart Cust", address: { state: "Maharashtra" } } });
+    await tx.contact.create({ data: { companyId: c.id, type: "SUPPLIER", name: "QA Chart Sup" } });
 
     // A second company on the composition scheme: its invoices are bills of supply.
     const comp = await tx.company.create({

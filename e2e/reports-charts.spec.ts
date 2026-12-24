@@ -5,8 +5,8 @@ import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 test.setTimeout(300_000);
 
 const dialog = (page: Page) => page.locator('[role="dialog"], [role="alertdialog"]');
-const CUSTOMER = "QA Report Cust";
-const SUPPLIER = "QA Report Sup";
+const CUSTOMER = "QA Chart Cust";
+const SUPPLIER = "QA Chart Sup";
 const chart = (page: Page, label: RegExp) => page.getByRole("img", { name: label });
 // The page must not scroll sideways once the charts have measured (checked after layout settles).
 const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -15,7 +15,7 @@ async function invoice(page: Page, item: string) {
   await page.goto("/sales/new");
   await pickSearch(page, page.locator("#contactId:visible"), CUSTOMER, CUSTOMER);
   await pickSearch(page, page.getByLabel("Line 1 item", { exact: true }), item, item);
-  await page.getByLabel("Line 1 quantity", { exact: true }).fill("2");
+  await page.getByLabel("Line 1 quantity", { exact: true }).fill("300"); // big enough to stay in the top 5 customers
   await expect(page.getByText("Total", { exact: false }).first()).toBeVisible();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page).toHaveURL(/\/sales\/[a-z0-9]+$/, { timeout: 20_000 });
