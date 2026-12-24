@@ -59,7 +59,7 @@ const NAV_ACTIVE =
   "data-active:bg-muted data-active:text-foreground data-active:[&_svg]:text-primary " +
   "data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-primary";
 const NAV_LABEL = "group-data-[collapsible=icon]:hidden";
-// Sub rows end where top rows end, so "Customer groups & pricing" fits on one line at 256px.
+// Sub rows end where top rows end, so long labels fit on one line at 256px.
 const NAV_SUB = "relative h-8 text-left";
 // Unbuilt pages: focusable (aria-disabled, not disabled) so the tooltip also works by keyboard.
 const NAV_SOON =

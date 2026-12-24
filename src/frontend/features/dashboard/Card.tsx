@@ -6,8 +6,9 @@ import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CardDef, Dashboard, DashboardCard } from "@/backend/modules/dashboard/schema";
 import { Button } from "@/frontend/components/ui/button";
+import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { dateText, qty } from "@/frontend/features/reports/format";
-import { BarRows, Figure, Hint, TrendLine } from "./bits";
+import { BarRows, Donut, Figure, Hint, TrendLine } from "./bits";
 import { cardHref, changeText, HINTS, MEANING, plural, rupees, wholeRupees } from "./format";
 import { MainChart } from "./MainChart";
 
@@ -45,7 +46,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
         <>
           <Figure money={d.total} />
           {none ? note("Nothing in this period") : change(d.change)}
-          <TrendLine points={d.points} colour={card.id === "sales" ? "var(--chart-1)" : "var(--chart-2)"} active={active} draw={draw} />
+          <TrendLine points={d.points} colour={chartColor(card.id)} active={active} draw={draw} />
           {d.last14 && note("Last 14 days")}
         </>
       ));
@@ -57,7 +58,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
           <Figure count={d.count} />
           <p className="tabular-nums">{d.count === 1 ? "invoice" : "invoices"}, {wholeRupees(d.total)}</p>
           {d.count === 0 ? note("Nothing in this period") : change(d.change)}
-          <TrendLine points={d.points} colour="var(--chart-1)" active={null} draw={draw} />
+          <TrendLine points={d.points} colour={chartColor("sales")} active={null} draw={draw} />
         </>
       ));
     }
@@ -179,11 +180,15 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       return {
         node: (
           <div className="space-y-2">
-            <Figure money={d.total} />
             <p className="sr-only">{rupees(d.total)}</p>
-            {d.types.length === 0
-              ? empty("Add opening stock to see its value.", ["/stock/opening", "Opening stock"])
-              : <BarRows draw={draw} rows={d.types.map((t) => ({ key: t.kindId, name: t.name, amount: t.amount, href }))} />}
+            {d.types.length === 0 ? (
+              <>
+                <Figure money={d.total} />
+                {empty("Add opening stock to see its value.", ["/stock/opening", "Opening stock"])}
+              </>
+            ) : (
+              <Donut draw={draw} total={d.total} rows={d.types.map((t) => ({ key: t.kindId, name: t.name, amount: t.amount, href }))} />
+            )}
             {d.noCostCount > 0 && note(`${plural(d.noCostCount, "item has", "items have")} no cost set`)}
           </div>
         ),

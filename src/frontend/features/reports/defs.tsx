@@ -171,6 +171,7 @@ function registerCharts(
         label={`${w.top}, ${period}`}
         rows={c.top.map((t) => ({ label: t.name, values: [Number(t.total)], href: linkTo(page, t.contactId, r) }))}
         series={[w.amount]}
+        meaning="customers"
         horizontal
         format="money"
         note={c.count > c.top.length ? `Top ${c.top.length} of ${c.count} ${w.noun}.` : undefined}
@@ -359,6 +360,7 @@ function ageing(id: "receivables" | "payables"): Def {
               label={`${debtors}`}
               rows={top.map((t) => ({ label: t.contactName, values: [Number(t.open)], href: t.statementHref }))}
               series={["Open (₹)"]}
+              meaning="customers"
               horizontal
               format="money"
             />
@@ -439,6 +441,7 @@ const stockValuation: Def = {
           label={`Stock value by type, ${c.byKind.length} types, total ${fullMoney(Number(d.totals.value))}`}
           rows={c.byKind.map((k) => ({ label: k.kindName, values: [Number(k.value)], href: k.kindId ? `/reports/stock?tab=valuation&kind=${k.kindId}` : undefined }))}
           series={["Value (₹)"]}
+          meaning="stock"
           horizontal
           format="money"
           note={c.noCostCount > 0 ? `Items with no cost set count as ₹0 (${counted(c.noCostCount, "item")}).` : undefined}
@@ -475,6 +478,7 @@ const stockMovement: Def = {
           label={series ? `Stock in and out by month, in ${series.unit}` : "Stock in and out by month"}
           rows={series ? series.points.map((p) => ({ label: monthText(p.month), values: [Number(p.in), Number(p.out)] })) : []}
           series={["In", "Out"]}
+          meaning="stock"
           format="qty"
           unit={series?.unit}
           empty="Pick one item to see its movement over time. Totals are not added across units."
@@ -534,6 +538,7 @@ const production: Def = {
           label={byQty ? `Quantity made by month, in ${d.rows[0]?.unit ?? "units"}` : "Orders by month"}
           rows={months.map((m) => ({ label: monthText(m.month), values: [byQty ? Number(m.quantity ?? 0) : m.orders] }))}
           series={[byQty ? "Quantity made" : "Orders"]}
+          meaning="stock"
           format={byQty ? "qty" : "count"}
           unit={d.rows[0]?.unit}
         />

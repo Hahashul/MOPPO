@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { CardData, Dates } from "@/backend/modules/dashboard/schema";
+import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { cardHref, pointLabel, rupees, wholeRupees } from "./format";
 
 // Loaded apart from the page: staff never have this card, so never load the chart code.
@@ -15,8 +16,8 @@ type Props = { data: CardData["sales-collections"]; range: Dates; draw: boolean;
 
 export function MainChart({ data, range, draw, active, onActive }: Props) {
   const totals = [
-    { name: "Sales", total: data.sales, href: cardHref("sales", range), colour: "var(--chart-1)" },
-    { name: "Collected", total: data.collected, href: cardHref("collected", range), colour: "var(--chart-2)" },
+    { name: "Sales", total: data.sales, href: cardHref("sales", range), colour: chartColor("sales") },
+    { name: "Collected", total: data.collected, href: cardHref("collected", range), colour: chartColor("collected") },
   ];
   return (
     <div className="space-y-3">

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartContainer, type ChartConfig } from "@/frontend/components/ui/chart";
 import { cn } from "cn";
+import { chartColor, type ChartMeaning } from "./chart-colors";
 import { axisMoney, fullCount, fullMoney, fullQty } from "./chart-format";
 
 export type ChartRow = { label: string; values: number[]; href?: string };
@@ -21,6 +22,8 @@ type Props = {
   /** Muted text in the chart's place when there is nothing to draw. */
   empty?: string;
   note?: string;
+  /** What the first series is, for its colour. */
+  meaning?: ChartMeaning;
   /** Chart only: no frame, title or legend. The caller draws its own heading (dashboard). */
   bare?: boolean;
   tall?: boolean;
@@ -50,10 +53,10 @@ function DrillBar({ x = 0, y = 0, width = 0, height = 0, fill, payload, onOpen }
 }
 
 /** A report chart: the bars, a headline for screen readers, and the same numbers as a hidden table. */
-export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note, bare, tall, drawIn, active, onActive }: Props) {
+export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note, bare, tall, drawIn, active, onActive, meaning = "sales" }: Props) {
   const router = useRouter();
   const keys = series.map((_, i) => `s${i}`);
-  const config: ChartConfig = Object.fromEntries(series.map((name, i) => [keys[i], { label: name, color: `var(--chart-${i + 1})` }]));
+  const config: ChartConfig = Object.fromEntries(series.map((name, i) => [keys[i], { label: name, color: chartColor(meaning, i) }]));
   const data = rows.map((r) => ({ label: r.label, href: r.href, ...Object.fromEntries(keys.map((k, i) => [k, r.values[i]])) }));
   const full = (n: number) => (format === "money" ? fullMoney(n) : format === "qty" ? fullQty(n, unit) : fullCount(n));
   const axis = (n: number) => (format === "money" ? axisMoney(n) : format === "qty" ? fullQty(n) : fullCount(n));

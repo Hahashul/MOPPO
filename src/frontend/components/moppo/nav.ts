@@ -53,8 +53,6 @@ export const NAV: (NavLink | NavGroup)[] = [
     children: [
       { href: "/sales", label: "Sales", icon: FileOutputIcon },
       { href: "/payments", label: "Payments", icon: BanknoteIcon },
-      // shortcut: placeholder href, the real one is decided when the page is built (O12).
-      { href: "/customer-groups", label: "Customer groups & pricing", icon: UsersIcon, disabled: true },
     ],
   },
   { href: "/reports", label: "Reports", icon: BarChartIcon },

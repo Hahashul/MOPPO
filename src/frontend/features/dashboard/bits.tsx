@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Popover } from "@base-ui/react/popover";
 import { Info } from "lucide-react";
 import type { Point } from "@/backend/modules/dashboard/schema";
+import { chartColor } from "@/frontend/features/reports/chart-colors";
 import { figureParts, rupees, wholeRupees } from "./format";
 
 /** The big figure. Digits roll when it changes; readers get the card's sentence instead. */
@@ -72,8 +73,8 @@ export function BarRows({ rows, draw }: { rows: { key: string; name: string; amo
             <span className="truncate">{r.name}</span>
             <span aria-hidden="true">
               <span
-                className={`block h-2 origin-left rounded-sm bg-[var(--chart-1)] ${draw ? "motion-safe:animate-[grow_400ms_cubic-bezier(0.16,1,0.3,1)_backwards]" : ""}`}
-                style={{ width: `${(Number(r.amount) / max) * 100}%` }}
+                className={`block h-2 origin-left rounded-sm ${draw ? "motion-safe:animate-[grow_400ms_cubic-bezier(0.16,1,0.3,1)_backwards]" : ""}`}
+                style={{ width: `${(Number(r.amount) / max) * 100}%`, background: chartColor("customers") }}
               />
             </span>
             <span className="text-right tabular-nums" title={rupees(r.amount)}>{wholeRupees(r.amount)}</span>
@@ -81,5 +82,38 @@ export function BarRows({ rows, draw }: { rows: { key: string; name: string; amo
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Parts of a whole with the total in the middle; each legend row opens its page. */
+export function Donut({ total, rows, draw }: { total: string; rows: { key: string; name: string; amount: string; href: string }[]; draw: boolean }) {
+  // Stock amber first, then blue, then round again.
+  const colour = (i: number) => chartColor((["stock", "customers", "sales", "collected"] as const)[i % 4]);
+  const sum = rows.reduce((a, r) => a + Math.max(Number(r.amount), 0), 0) || 1;
+  const shares = rows.map((r) => (Math.max(Number(r.amount), 0) / sum) * 100);
+  return (
+    <div className="flex items-center gap-8">
+      <div className="relative size-36 shrink-0">
+        <svg viewBox="0 0 100 100" aria-hidden="true" className={`size-full -rotate-90 ${draw ? "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500" : ""}`}>
+          {rows.map((r, i) => (
+            <circle key={r.key} cx="50" cy="50" r="43" fill="none" stroke={colour(i)} strokeWidth="12" pathLength="100"
+              strokeDasharray={`${Math.max(shares[i] - (rows.length > 1 ? 0.8 : 0), 0)} 100`}
+              strokeDashoffset={-shares.slice(0, i).reduce((a, b) => a + b, 0)} />
+          ))}
+        </svg>
+        <p className="absolute inset-0 flex items-center justify-center text-base font-semibold tabular-nums" title={rupees(total)}>{wholeRupees(total)}</p>
+      </div>
+      <ul className="min-w-0 flex-1 space-y-1">
+        {rows.map((r, i) => (
+          <li key={r.key}>
+            <Link href={r.href} className="flex items-center gap-2 rounded-md px-1 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ background: colour(i) }} />
+              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <span className="tabular-nums" title={rupees(r.amount)}>{wholeRupees(r.amount)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
