@@ -67,7 +67,7 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   await page.goto("/reports/sales-register");
   await pickContact(page, CUSTOMER);
   await expect(page.getByText("Total of all 1 row")).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: inv.number });
+  const row = page.locator('[data-slot="table-row"]').filter({ hasText: inv.number });
   await expect(row).toContainText("236.00");
   await expect(stripValue(page, "Total")).toHaveText("236.00");
 
@@ -87,7 +87,7 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
 
   // The GST summary's December row ties to the registers for December.
   await page.goto("/reports/gst-summary");
-  const month = page.getByRole("row").filter({ hasText: "Dec 2026" });
+  const month = page.locator('[data-slot="table-row"]').filter({ hasText: "Dec 2026" }); // not the chart's hidden table
   await expect(month).toBeVisible();
   const salesValue = (await month.getByRole("cell").nth(1).innerText()).trim();
   await expect(page.getByText("For your accountant to file. Moppo does not file GST.")).toBeVisible();
@@ -99,21 +99,21 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   await page.goto("/reports/purchase-register");
   await pickContact(page, SUPPLIER);
   await expect(page.getByText("Total of all 1 row")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: /RPT-/ })).toContainText("354.00");
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: /RPT-/ })).toContainText("354.00");
   await page.goto("/reports/payables");
   await pickContact(page, SUPPLIER);
-  await expect(page.getByRole("row").filter({ hasText: SUPPLIER })).toContainText("354.00");
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: SUPPLIER })).toContainText("354.00");
 
   // 4. Ageing opens the statement, which ends at the contact's balance.
   await page.goto("/reports/receivables");
   await pickContact(page, CUSTOMER);
-  await expect(page.getByRole("row").filter({ hasText: CUSTOMER })).toContainText("236.00");
-  await page.getByRole("row").filter({ hasText: CUSTOMER }).getByRole("link").first().click();
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: CUSTOMER })).toContainText("236.00");
+  await page.locator('[data-slot="table-row"]').filter({ hasText: CUSTOMER }).getByRole("link").first().click();
   await expect(page).toHaveURL(/\/reports\/statement\/[a-z0-9]+/);
   await expect(page.getByRole("heading", { name: CUSTOMER })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: inv.number })).toContainText("236.00");
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: inv.number })).toContainText("236.00");
   await expect(stripValue(page, "Closing balance")).toHaveText("236.00");
-  await expect(page.getByRole("row").filter({ hasText: "Opening balance" })).toBeVisible();
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: "Opening balance" })).toBeVisible();
 
   // 6. The print view: company header, no navigation, no customer in the title.
   const popup = context.waitForEvent("page");
@@ -131,12 +131,12 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   // 5. Stock: valuation lists the item; low stock lists it too (500 on hand, reorder level 600).
   await page.goto("/reports/stock");
   await expect(page.getByRole("tab", { name: "Valuation" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: item })).not.toContainText("No cost set");
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: item })).not.toContainText("No cost set");
   await expect(stripValue(page, "Value (₹) at current cost")).toBeVisible();
   await page.getByRole("tab", { name: "Low stock" }).click();
-  await expect(page.getByRole("row").filter({ hasText: item })).toBeVisible();
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: item })).toBeVisible();
   await page.getByRole("tab", { name: "Movement" }).click();
-  await expect(page.getByRole("row").filter({ hasText: item })).toBeVisible();
+  await expect(page.locator('[data-slot="table-row"]').filter({ hasText: item })).toBeVisible();
 });
 
 test("a wrong range, an empty range and an unknown contact say so", async ({ page }) => {

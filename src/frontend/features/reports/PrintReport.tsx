@@ -9,6 +9,9 @@ import { filterQuery, toInput, type Query } from "./params";
 import { loadContact } from "./ReportPage";
 import { PrintNow } from "./PrintNow";
 
+// Printing reads every page (50 rows each), so it stops far below the CSV limit.
+const MAX_PRINT_ROWS = 2_000;
+
 const TABS: Partial<Record<ReportId, string>> = { "stock-valuation": "valuation", "stock-movement": "movement", "low-stock": "low" };
 const DATED: ReportId[] = ["sales-register", "purchase-register", "gst-summary", "statement", "stock-movement", "production"];
 
@@ -37,7 +40,7 @@ export async function PrintReport({ report, sp, companyId }: { report: ReportId;
 
   // Look at the first page before reading every page: a huge report is refused here, as in the CSV.
   const first = await def.run(input, false, ctx);
-  const tooMany = first.ok && first.data.total > MAX_EXPORT_ROWS;
+  const tooMany = first.ok && first.data.total > MAX_PRINT_ROWS;
   const res = first.ok && !tooMany ? await def.run(input, true, ctx) : first;
   const company = await getCompanyProfileAction();
   const c = company.ok ? company.data : null;
@@ -59,7 +62,7 @@ export async function PrintReport({ report, sp, companyId }: { report: ReportId;
         <Button variant="ghost" nativeButton={false} render={<Link href={backHref(report, sp)} />}>
           Back to report
         </Button>
-        {res.ok && <PrintNow />}
+        {res.ok && !tooMany && <PrintNow />}
       </div>
       <article aria-label={printTitle(report, sp)} className="overflow-x-auto bg-white text-sm text-neutral-900 [&_*]:!text-neutral-900 [&_*]:!border-neutral-300 [&_a]:no-underline">
         <header className="mb-3 flex flex-wrap items-start justify-between gap-4 border-b border-neutral-300 pb-3">
@@ -86,7 +89,9 @@ export async function PrintReport({ report, sp, companyId }: { report: ReportId;
           </p>
         ) : tooMany ? (
           <p className="py-8 text-center">
-            This report has {res.data.total.toLocaleString("en-US")} rows. Choose a shorter range; the limit is {MAX_EXPORT_ROWS.toLocaleString("en-US")}.
+            {res.data.total > MAX_EXPORT_ROWS
+              ? `This report has ${res.data.total.toLocaleString("en-US")} rows. Choose a shorter range; the limit is ${MAX_EXPORT_ROWS.toLocaleString("en-US")}.`
+              : "Too many rows to print, use Export CSV"}
           </p>
         ) : (
           <>

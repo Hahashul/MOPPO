@@ -33,7 +33,7 @@ function DrillBar({ x = 0, y = 0, width = 0, height = 0, fill, payload, onOpen }
       role="link"
       tabIndex={0}
       aria-label={payload?.label}
-      className="cursor-pointer outline-none focus-visible:[&>rect]:stroke-ring focus-visible:[&>rect]:stroke-2"
+      className="cursor-pointer outline-none focus-visible:[&>rect]:stroke-foreground focus-visible:[&>rect]:stroke-2"
       onClick={() => onOpen(href)}
       onKeyDown={(e) => e.key === "Enter" && onOpen(href)}
     >
