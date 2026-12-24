@@ -7,15 +7,22 @@ import { span } from "./layout";
 
 const HEIGHT: Record<CardPlace, string> = { figure: "h-52", main: "h-[440px]", side: "h-[440px]", lower: "h-64" };
 
-export function DashboardSkeleton({ role, view }: { role: Role; view: DashboardView }) {
+/** The cards' shape, one block each. */
+export function CardsSkeleton({ role, view }: { role: Role; view: DashboardView }) {
   const defs = cardsFor(role, view);
   return (
+    <div className="grid grid-cols-12 gap-4">
+      {defs.map((d) => (
+        <Skeleton key={d.id} className={`${span(d, defs)} ${HEIGHT[d.place]} rounded-lg`} />
+      ))}
+    </div>
+  );
+}
+
+export function DashboardSkeleton({ role, view }: { role: Role; view: DashboardView }) {
+  return (
     <LoadingRegion label="dashboard">
-      <div className="grid grid-cols-12 gap-4">
-        {defs.map((d) => (
-          <Skeleton key={d.id} className={`${span(d, defs)} ${HEIGHT[d.place]} rounded-lg`} />
-        ))}
-      </div>
+      <CardsSkeleton role={role} view={view} />
     </LoadingRegion>
   );
 }

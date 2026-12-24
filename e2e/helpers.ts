@@ -102,3 +102,15 @@ export async function createAndCompleteOrder(page: Page, output: string, qty: st
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   return url;
 }
+
+/** Holds every page-data request until the returned function is called, so a reload can be looked at. */
+export async function holdPageData(page: Page) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/*", async (route) => {
+    const headers = route.request().headers();
+    if (headers.rsc && !headers["next-router-prefetch"]) await gate;
+    await route.fallback();
+  });
+  return release;
+}

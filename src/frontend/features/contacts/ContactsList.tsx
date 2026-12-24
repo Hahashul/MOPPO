@@ -8,7 +8,8 @@ import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters
 import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/moppo/list-sort";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { customCell } from "@/frontend/features/custom-fields/custom-cell";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
 import { CONTACT_TYPE_LABELS } from "./labels";
@@ -68,7 +69,7 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canMana
   return (
     <div className="space-y-6">
       <PageHeader title="Contacts" action={total > 0 || filtered ? addButton : undefined} />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
           searchLabel="Search name, phone, email or code"
@@ -86,46 +87,48 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canMana
           sort={sort}
           count={`${total} ${total === 1 ? "contact" : "contacts"}`}
         />
-        <RecordTable
-          columns={columns}
-          rows={contacts}
-          getKey={(c) => c.id}
-          rowHref={(c) => `/contacts/${c.id}`}
-          menu={(c) => (
-            <RecordRowMenu
-              id={c.id}
-              name={c.name}
-              noun="contact"
-              isActive={c.isActive}
-              action={setContactActiveAction}
-              deleteAction={deleteContactAction}
-              editHref={`/contacts/${c.id}/edit`}
-              canManage={canManage}
-            />
-          )}
-          empty={
-            q ? (
-              <NoMatches search={q} href={listHref("/contacts", { ...params, q: "" })} />
-            ) : filtered ? (
-              <EmptyState
-                icon={Users}
-                title="No contacts match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/contacts" />}>
-                    Clear filters
-                  </Button>
-                }
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={contacts}
+            getKey={(c) => c.id}
+            rowHref={(c) => `/contacts/${c.id}`}
+            menu={(c) => (
+              <RecordRowMenu
+                id={c.id}
+                name={c.name}
+                noun="contact"
+                isActive={c.isActive}
+                action={setContactActiveAction}
+                deleteAction={deleteContactAction}
+                editHref={`/contacts/${c.id}/edit`}
+                canManage={canManage}
               />
-            ) : (
-              <EmptyState
-                icon={Users}
-                title="No contacts yet"
-                description="Add your first customer or supplier."
-                action={addButton}
-              />
-            )
-          }
-        />
+            )}
+            empty={
+              q ? (
+                <NoMatches search={q} href={listHref("/contacts", { ...params, q: "" })} />
+              ) : filtered ? (
+                <EmptyState
+                  icon={Users}
+                  title="No contacts match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/contacts" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Users}
+                  title="No contacts yet"
+                  description="Add your first customer or supplier."
+                  action={addButton}
+                />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager
         basePath="/contacts"

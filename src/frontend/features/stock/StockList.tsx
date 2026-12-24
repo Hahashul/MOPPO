@@ -7,7 +7,8 @@ import { ListFilters, NoMatches } from "@/frontend/components/moppo/list-filters
 import { DEFAULT_SORT, listHref, STOCK_SORTS, type StockSortKey } from "@/frontend/components/moppo/list-sort";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { StockMarker } from "@/frontend/features/items/StockMarker";
 import { AdjustStockButton } from "./AdjustStock";
 import { formatDay } from "./format";
@@ -84,7 +85,7 @@ export function StockList({ list, kinds, filters }: Props) {
           ) : undefined
         }
       />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
           searchLabel="Search name or SKU"
@@ -101,38 +102,40 @@ export function StockList({ list, kinds, filters }: Props) {
           sorts={STOCK_SORTS}
           count={`${total} ${total === 1 ? "item" : "items"} tracked`}
         />
-        <RecordTable
-          columns={columns}
-          rows={rows}
-          getKey={(r) => r.id}
-          rowHref={(r) => `/stock/${r.id}`}
-          empty={
-            q ? (
-              <NoMatches search={q} href={listHref("/stock", { ...params, q: "" })} />
-            ) : filtered ? (
-              <EmptyState
-                icon={Warehouse}
-                title="No items match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/stock" />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={Warehouse}
-                title="No stock items yet."
-                description="Items whose type tracks stock appear here."
-                action={
-                  <Button nativeButton={false} render={<Link href="/items/new" />}>
-                    <Plus className="size-4" /> Add item
-                  </Button>
-                }
-              />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={rows}
+            getKey={(r) => r.id}
+            rowHref={(r) => `/stock/${r.id}`}
+            empty={
+              q ? (
+                <NoMatches search={q} href={listHref("/stock", { ...params, q: "" })} />
+              ) : filtered ? (
+                <EmptyState
+                  icon={Warehouse}
+                  title="No items match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/stock" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Warehouse}
+                  title="No stock items yet."
+                  description="Items whose type tracks stock appear here."
+                  action={
+                    <Button nativeButton={false} render={<Link href="/items/new" />}>
+                      <Plus className="size-4" /> Add item
+                    </Button>
+                  }
+                />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/stock" params={params} page={page} pageCount={pageCount} />
     </div>

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import type { Dashboard, DashboardQuery, RangeKey } from "@/backend/modules/dashboard/schema";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
+import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { dateText } from "@/frontend/features/reports/format";
 
@@ -54,7 +56,9 @@ export function Controls({ board, chosen, go }: { board: Dashboard; chosen: { vi
           </form>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{span(range)}, compared with {span(previous)}</p>
+      <ReloadArea skeleton={<Skeleton className="h-4 w-80" />}>
+        <p className="text-xs text-muted-foreground">{span(range)}, compared with {span(previous)}</p>
+      </ReloadArea>
     </div>
   );
 }

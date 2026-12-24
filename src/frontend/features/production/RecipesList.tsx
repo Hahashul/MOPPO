@@ -6,7 +6,8 @@ import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListFilters } from "@/frontend/components/moppo/list-filters";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { formatDay } from "@/frontend/features/stock/format";
 import { ProductionTabs } from "./common";
 import { qty } from "./format";
@@ -44,30 +45,32 @@ export function RecipesList({ list, q, status, canArchive }: { list: RecipeList;
     <div className="space-y-6">
       <PageHeader title="Production" caption="Recipes list the parts that go into each item you make." action={total > 0 || filtered ? addRecipe : undefined} />
       <ProductionTabs />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters q={q} searchLabel="Search item made" status={status} sort="" sorts={[]} defaultSort="" count={`${total} ${total === 1 ? "recipe" : "recipes"}`} />
-        <RecordTable
-          columns={columns}
-          rows={items}
-          getKey={(r) => r.id}
-          rowHref={(r) => `/production/recipes/${r.id}/edit`}
-          menu={(r) => <RecipeRowMenu row={r} canArchive={canArchive} />}
-          empty={
-            filtered ? (
-              <EmptyState
-                icon={BookOpenText}
-                title="No recipes match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/production/recipes" />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState icon={BookOpenText} title="No recipes yet" description="A recipe lists the parts that go into one item you make." action={addRecipe} />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={items}
+            getKey={(r) => r.id}
+            rowHref={(r) => `/production/recipes/${r.id}/edit`}
+            menu={(r) => <RecipeRowMenu row={r} canArchive={canArchive} />}
+            empty={
+              filtered ? (
+                <EmptyState
+                  icon={BookOpenText}
+                  title="No recipes match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/production/recipes" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={BookOpenText} title="No recipes yet" description="A recipe lists the parts that go into one item you make." action={addRecipe} />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/production/recipes" params={{ q, status: status === "active" ? "" : status }} page={page} pageCount={Math.max(1, Math.ceil(total / pageSize))} />
     </div>

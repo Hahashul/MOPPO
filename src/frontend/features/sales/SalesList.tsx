@@ -5,7 +5,8 @@ import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
@@ -63,30 +64,32 @@ export function SalesList({ list, filters, customer }: Props) {
   return (
     <div className="space-y-6">
       <PageHeader title="Sales" caption="Invoices to your customers." action={total > 0 || filtered ? addInvoice : undefined} />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <SaleFilters filters={filters} customer={customer} count={`${total} ${total === 1 ? "invoice" : "invoices"}`} />
-        <RecordTable
-          columns={columns}
-          rows={rows}
-          getKey={(r) => r.id}
-          rowHref={(r) => `/sales/${r.id}`}
-          menu={(r) => <SaleRowMenu row={r} />}
-          empty={
-            filtered ? (
-              <EmptyState
-                icon={FileOutput}
-                title="No invoices match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/sales" />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState icon={FileOutput} title="No invoices yet" description="Make an invoice for a customer to take its stock out and charge GST." action={addInvoice} />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={rows}
+            getKey={(r) => r.id}
+            rowHref={(r) => `/sales/${r.id}`}
+            menu={(r) => <SaleRowMenu row={r} />}
+            empty={
+              filtered ? (
+                <EmptyState
+                  icon={FileOutput}
+                  title="No invoices match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/sales" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={FileOutput} title="No invoices yet" description="Make an invoice for a customer to take its stock out and charge GST." action={addInvoice} />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/sales" params={params} page={page} pageCount={pageCount} />
     </div>

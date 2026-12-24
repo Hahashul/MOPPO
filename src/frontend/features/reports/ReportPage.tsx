@@ -12,12 +12,14 @@ import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { Slide } from "@/frontend/components/moppo/slide";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { indiaToday } from "@/frontend/features/stock/format";
 import { DEFS, type Ctx } from "./defs";
 import { filterQuery, toInput, type Query } from "./params";
 import { ReportActions } from "./ReportActions";
 import { ReportFilters } from "./ReportFilters";
+import { ReportDataSkeleton } from "./Skeletons";
 import { ReportNotice, SummaryStrip } from "./view";
 
 /** What the page needs of a contact: the name for the picker, the type and code for a statement. */
@@ -127,7 +129,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
       : { href: "/reports", label: "Back to Reports" };
 
   return (
-    <div className="space-y-6">
+    <div className="group/data space-y-6">
       <PageHeader
         title={heading ? <TextLink href={`/contacts/${contactId}`}>{heading.title}</TextLink> : (title ?? def.title)}
         caption={
@@ -141,25 +143,27 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
       ) : (
         <div className="has-data-pending:[&_[data-dim]]:opacity-50 has-data-pending:[&_tbody]:opacity-50">
           <ReportFilters presets={presets} values={values} fields={fields} count={count} error={dateError} />
-          {view ? (
-            <Slide from={sp.from ?? fields.range?.from ?? ""} to={sp.to ?? fields.range?.to ?? ""}>
-              <div data-dim className="transition-opacity duration-120">
-                {view.chart && <div className="mb-4">{view.chart}</div>}
-                <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
-              </div>
-              {view.table("screen", empty)}
-              {view.after}
-              <p className="mt-3 text-xs text-muted-foreground">{view.basis}</p>
-              {view.note && <p className="mt-2 text-sm text-muted-foreground">{view.note}</p>}
-              <div className="mt-4">
-                <ListPager basePath={path} params={values as Record<string, string>} page={view.page} pageCount={view.pageCount} />
-              </div>
-            </Slide>
-          ) : dateError ? (
-            <p className="text-sm text-muted-foreground">Fix the dates to see this report.</p>
-          ) : (
-            res.ok || <ReportNotice code={res.error.code} backHref={back.href} backLabel={back.label} />
-          )}
+          <ReloadArea skeleton={<ReportDataSkeleton chart={Boolean(view?.chart)} />}>
+            {view ? (
+              <Slide from={sp.from ?? fields.range?.from ?? ""} to={sp.to ?? fields.range?.to ?? ""}>
+                <div data-dim className="transition-opacity duration-120">
+                  {view.chart && <div className="mb-4">{view.chart}</div>}
+                  <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
+                </div>
+                {view.table("screen", empty)}
+                {view.after}
+                <p className="mt-3 text-xs text-muted-foreground">{view.basis}</p>
+                {view.note && <p className="mt-2 text-sm text-muted-foreground">{view.note}</p>}
+                <div className="mt-4">
+                  <ListPager basePath={path} params={values as Record<string, string>} page={view.page} pageCount={view.pageCount} />
+                </div>
+              </Slide>
+            ) : dateError ? (
+              <p className="text-sm text-muted-foreground">Fix the dates to see this report.</p>
+            ) : (
+              res.ok || <ReportNotice code={res.error.code} backHref={back.href} backLabel={back.label} />
+            )}
+          </ReloadArea>
         </div>
       )}
     </div>

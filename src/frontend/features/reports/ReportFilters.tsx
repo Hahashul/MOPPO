@@ -140,12 +140,15 @@ export function ReportFilters({ presets, values, fields, count, error }: Props) 
 
   // The dates show on the click, ahead of the rows.
   const [dates, setDates] = useOptimistic({ from: values.from ?? null, to: values.to ?? null });
+  // False while only the search box is changing: typing keeps the rows on screen.
+  const [reload, setReload] = useOptimistic(false);
   function go(patch: Record<string, string>) {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...values, ...patch })) if (v && k !== "page") next.set(k, v);
     const qs = next.toString();
     start(() => {
       setDates({ from: next.get("from"), to: next.get("to") });
+      setReload(Object.keys(patch).join() !== "q");
       router.replace(qs ? `${pathname}?${qs}` : pathname);
     });
   }
@@ -180,7 +183,7 @@ export function ReportFilters({ presets, values, fields, count, error }: Props) 
         </Tabs>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        <span data-pending={pending ? "" : undefined} className="hidden" />
+        <span data-pending={pending ? "" : undefined} data-reload={pending && reload ? "" : undefined} className="hidden" />
         {range && (
           <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
             <DateField label="From" value={from} onChange={(from) => go({ from })} />

@@ -35,6 +35,8 @@ type ToolbarProps<S extends string> = {
   clear?: ReactNode;
   /** New rows are loading: spinner by the count; lists dim their rows via [data-pending]. */
   pending?: boolean;
+  /** Not typing in search: the ReloadArea below shows its skeleton. */
+  reload?: boolean;
 };
 
 /** The toolbar above every list: search, filters, sort, count. */
@@ -49,10 +51,11 @@ export function ListToolbar<S extends string = SortKey>({
   children,
   clear,
   pending,
+  reload,
 }: ToolbarProps<S>) {
   const sortLabels: Record<string, string> = Object.fromEntries(sorts.map((s) => [s.value, s.label]));
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3" data-pending={pending || undefined} aria-busy={pending || undefined}>
+    <div className="mb-4 flex flex-wrap items-center gap-3" data-pending={pending || undefined} aria-busy={pending || undefined} data-reload={reload || undefined}>
       <div className="relative w-full sm:w-72">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -167,7 +170,7 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
   const [pending, startTransition] = useTransition();
   const tabsDefault = tabs?.options[0]?.value ?? "";
   // Show the chosen filter, tab, status and sort at once, while the new rows load.
-  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", tab: tabs?.value ?? tabsDefault, status: status ?? "active", sort, extra: extra?.values ?? {} });
+  const [view, setView] = useOptimistic({ filter: filter?.value ?? "", tab: tabs?.value ?? tabsDefault, status: status ?? "active", sort, extra: extra?.values ?? {}, reload: false });
   const [text, setText] = useState(q);
   // The search text this box last sent to (or took from) the URL.
   const [pushed, setPushed] = useState(q);
@@ -198,7 +201,9 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
     const query = params.toString();
     setPushed(nq);
     startTransition(() => {
-      setView({ filter: nf, tab: nt, status: ns, sort: nsort, extra: ne });
+      // Only the search box sends `q` alone: typing keeps the rows on screen.
+      const typing = Object.keys(next).join() === "q";
+      setView({ filter: nf, tab: nt, status: ns, sort: nsort, extra: ne, reload: !typing });
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     });
   }
@@ -225,6 +230,7 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
       sorts={sorts ?? SORTS}
       count={count}
       pending={pending}
+      reload={pending && view.reload}
       clear={
         filtered && (
           <Button

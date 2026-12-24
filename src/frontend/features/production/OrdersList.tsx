@@ -6,7 +6,8 @@ import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListFilters } from "@/frontend/components/moppo/list-filters";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { formatDay } from "@/frontend/features/stock/format";
 import { ProductionTabs } from "./common";
 import { qty } from "./format";
@@ -42,7 +43,7 @@ export function OrdersList({ list, q, status }: { list: OrderList; q: string; st
     <div className="space-y-6">
       <PageHeader title="Production" caption="Orders make items from their recipe and take the parts out of stock." action={total > 0 || filtered ? addOrder : undefined} />
       <ProductionTabs />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
           searchLabel="Search item or number"
@@ -52,27 +53,29 @@ export function OrdersList({ list, q, status }: { list: OrderList; q: string; st
           defaultSort=""
           count={`${total} ${total === 1 ? "order" : "orders"}`}
         />
-        <RecordTable
-          columns={columns}
-          rows={items}
-          getKey={(r) => r.id}
-          rowHref={(r) => `/production/orders/${r.id}`}
-          empty={
-            filtered ? (
-              <EmptyState
-                icon={Factory}
-                title="No orders match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/production/orders" />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState icon={Factory} title="No orders yet" description="Start an order from a recipe. Nothing leaves stock until you complete it." action={addOrder} />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={items}
+            getKey={(r) => r.id}
+            rowHref={(r) => `/production/orders/${r.id}`}
+            empty={
+              filtered ? (
+                <EmptyState
+                  icon={Factory}
+                  title="No orders match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/production/orders" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={Factory} title="No orders yet" description="Start an order from a recipe. Nothing leaves stock until you complete it." action={addOrder} />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/production/orders" params={{ q, status: status === "all" ? "" : status }} page={page} pageCount={Math.max(1, Math.ceil(total / pageSize))} />
     </div>

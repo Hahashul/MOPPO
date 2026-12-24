@@ -6,7 +6,8 @@ import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
@@ -56,31 +57,33 @@ export function PaymentsList({ list, filters, contact, manager }: Props) {
   return (
     <div className="space-y-6">
       <PageHeader title="Payments" caption={manager ? "Money received from customers and paid to suppliers." : "Money received from customers."} action={record} />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <PaymentFilters filters={filters} contact={contact} manager={manager} count={`${total} ${total === 1 ? d.noun : `${d.noun}s`}`} />
-        <RecordTable
-          columns={columnsFor(d.who)}
-          rows={rows}
-          getKey={(r) => r.id}
-          rowHref={(r) => `/payments/${r.id}`}
-          empty={
-            filtered ? (
-              <EmptyState
-                icon={BanknoteIcon}
-                title={`No ${d.noun}s match these filters.`}
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href={`/payments${filters.direction === "PAID" ? "?direction=PAID" : ""}`} />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : filters.direction === "RECEIVED" ? (
-              <EmptyState icon={BanknoteIcon} title="No receipts yet" description="Record money when a customer pays you." action={record} />
-            ) : (
-              <EmptyState icon={BanknoteIcon} title="No payments yet" description="Record money when you pay a supplier." action={record} />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columnsFor(d.who).length} />}>
+          <RecordTable
+            columns={columnsFor(d.who)}
+            rows={rows}
+            getKey={(r) => r.id}
+            rowHref={(r) => `/payments/${r.id}`}
+            empty={
+              filtered ? (
+                <EmptyState
+                  icon={BanknoteIcon}
+                  title={`No ${d.noun}s match these filters.`}
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href={`/payments${filters.direction === "PAID" ? "?direction=PAID" : ""}`} />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : filters.direction === "RECEIVED" ? (
+                <EmptyState icon={BanknoteIcon} title="No receipts yet" description="Record money when a customer pays you." action={record} />
+              ) : (
+                <EmptyState icon={BanknoteIcon} title="No payments yet" description="Record money when you pay a supplier." action={record} />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/payments" params={params} page={page} pageCount={pageCount} />
     </div>

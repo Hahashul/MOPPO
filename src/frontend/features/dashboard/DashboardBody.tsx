@@ -5,9 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { cardsFor } from "@/backend/modules/dashboard/cards";
 import type { Dashboard, DashboardQuery } from "@/backend/modules/dashboard/schema";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { Slide } from "@/frontend/components/moppo/slide";
+import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { DashboardCardView, NOW } from "./Card";
 import { Controls } from "./Controls";
+import { CardsSkeleton } from "./DashboardSkeleton";
 import { span } from "./layout";
 import { StartHere } from "./StartHere";
 
@@ -47,7 +50,9 @@ export function DashboardBody({ board }: { board: Dashboard }) {
   let order = 0;
 
   return (
-    <div className="space-y-6">
+    <div className="group/data space-y-6">
+      {pending && <span data-reload hidden />}
+      <ReloadArea skeleton={<Skeleton className="h-7 w-2/3" />}>
       <Slide from="" to={board.headline.map((p) => p.text).join("")}>
       <p className="text-xl leading-7">
         {board.headline.map((part, i) =>
@@ -59,9 +64,11 @@ export function DashboardBody({ board }: { board: Dashboard }) {
         )}
       </p>
       </Slide>
+      </ReloadArea>
       <Controls board={board} chosen={chosen} go={go} />
       <div className="space-y-6" aria-busy={pending}>
-        {ROWS.map((places) => {
+        {/* Money/Work changes which cards there are: show the new view's shape. */}
+        {chosen.view !== board.view ? <CardsSkeleton role={board.role} view={chosen.view} /> : ROWS.map((places) => {
           const row = defs.filter((d) => places.includes(d.place) && !(board.isNew && d.place === "side"));
           if (!row.length) return null;
           return (
@@ -75,14 +82,16 @@ export function DashboardBody({ board }: { board: Dashboard }) {
                     className={`min-w-0 animate-in fade-in fill-mode-backwards motion-reduce:animate-none ${first ? "slide-in-from-bottom-4 duration-400" : "slide-in-from-bottom-2 duration-240"} ${startHere ? "col-span-12" : span(def, defs)}`}
                     style={{ animationDelay: first ? `${delay}ms` : undefined, animationTimingFunction: "cubic-bezier(0.16,1,0.3,1)" }}
                   >
-                    {/* Range cards dim while the new period loads; "As of today" cards stay still. */}
-                    <div className={`h-full transition-opacity duration-120 ${pending && !NOW.includes(def.id) ? "opacity-60" : ""}`}>
                     {startHere ? (
                       <StartHere staff={board.role === "STAFF"} />
-                    ) : (
+                    ) : NOW.includes(def.id) ? (
+                      // "As of today" cards don't depend on the dates: they stay still.
                       <DashboardCardView def={def} card={board.cards.find((c) => c.id === def.id)!} board={board} draw={first} active={active} onActive={setActive} />
+                    ) : (
+                      <ReloadArea className="h-full" skeleton={<Skeleton className="h-full rounded-lg" />}>
+                        <DashboardCardView def={def} card={board.cards.find((c) => c.id === def.id)!} board={board} draw={first} active={active} onActive={setActive} />
+                      </ReloadArea>
                     )}
-                    </div>
                   </div>
                 );
               })}

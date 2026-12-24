@@ -9,7 +9,8 @@ import { DEFAULT_SORT, listHref, type SortKey } from "@/frontend/components/mopp
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { TextLink } from "@/frontend/components/moppo/text-link";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { customCell } from "@/frontend/features/custom-fields/custom-cell";
 import type { CustomFieldDef } from "@/frontend/features/custom-fields/defs";
 import { formatMoney } from "./format";
@@ -81,7 +82,7 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
   return (
     <div className="space-y-6">
       <PageHeader title="Items" action={total > 0 || filtered ? addButton : undefined} />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}
           searchLabel="Search name, SKU or HSN"
@@ -96,41 +97,43 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
           sort={sort}
           count={`${total} ${total === 1 ? "item" : "items"}`}
         />
-        <RecordTable
-          columns={columns}
-          rows={items}
-          getKey={(i) => i.id}
-          rowHref={(i) => `/items/${i.id}`}
-          menu={(i) => (
-            <RecordRowMenu
-              id={i.id}
-              name={i.name}
-              noun="item"
-              isActive={i.isActive}
-              action={setItemActiveAction}
-              deleteAction={deleteItemAction}
-              editHref={`/items/${i.id}/edit`}
-              canManage={canManage}
-            />
-          )}
-          empty={
-            q ? (
-              <NoMatches search={q} href={listHref("/items", { ...params, q: "" })} />
-            ) : filtered ? (
-              <EmptyState
-                icon={Package}
-                title="No items match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/items" />}>
-                    Clear filters
-                  </Button>
-                }
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={items}
+            getKey={(i) => i.id}
+            rowHref={(i) => `/items/${i.id}`}
+            menu={(i) => (
+              <RecordRowMenu
+                id={i.id}
+                name={i.name}
+                noun="item"
+                isActive={i.isActive}
+                action={setItemActiveAction}
+                deleteAction={deleteItemAction}
+                editHref={`/items/${i.id}/edit`}
+                canManage={canManage}
               />
-            ) : (
-              <EmptyState icon={Package} title="No items yet" description="Add your first item." action={addButton} />
-            )
-          }
-        />
+            )}
+            empty={
+              q ? (
+                <NoMatches search={q} href={listHref("/items", { ...params, q: "" })} />
+              ) : filtered ? (
+                <EmptyState
+                  icon={Package}
+                  title="No items match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/items" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={Package} title="No items yet" description="Add your first item." action={addButton} />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager
         basePath="/items"

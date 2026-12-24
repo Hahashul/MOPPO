@@ -5,7 +5,8 @@ import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { RecordTable, RecordTableSkeleton, type RecordColumn } from "@/frontend/components/moppo/record-table";
+import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
@@ -69,35 +70,37 @@ export function PurchasesList({ list, filters, supplier }: Props) {
   return (
     <div className="space-y-6">
       <PageHeader title="Purchases" caption="Bills from your suppliers." action={total > 0 || filtered ? addBill : undefined} />
-      <div className="has-data-pending:[&_tbody]:opacity-50">
+      <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <PurchaseFilters filters={filters} supplier={supplier} count={`${total} ${total === 1 ? "bill" : "bills"}`} />
-        <RecordTable
-          columns={columns}
-          rows={rows}
-          getKey={(r) => r.id}
-          rowHref={billHref}
-          menu={(r) => <BillRowMenu row={r} canCancel={list.can.cancel} />}
-          empty={
-            filtered ? (
-              <EmptyState
-                icon={FileInput}
-                title="No bills match these filters."
-                action={
-                  <Button variant="outline" nativeButton={false} render={<Link href="/purchases" />}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={FileInput}
-                title="No bills yet"
-                description="Enter a supplier's bill to put its stock on hand and set item costs."
-                action={addBill}
-              />
-            )
-          }
-        />
+        <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
+          <RecordTable
+            columns={columns}
+            rows={rows}
+            getKey={(r) => r.id}
+            rowHref={billHref}
+            menu={(r) => <BillRowMenu row={r} canCancel={list.can.cancel} />}
+            empty={
+              filtered ? (
+                <EmptyState
+                  icon={FileInput}
+                  title="No bills match these filters."
+                  action={
+                    <Button variant="outline" nativeButton={false} render={<Link href="/purchases" />}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={FileInput}
+                  title="No bills yet"
+                  description="Enter a supplier's bill to put its stock on hand and set item costs."
+                  action={addBill}
+                />
+              )
+            }
+          />
+        </ReloadArea>
       </div>
       <ListPager basePath="/purchases" params={params} page={page} pageCount={pageCount} />
     </div>
