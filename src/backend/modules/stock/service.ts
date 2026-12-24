@@ -2,7 +2,7 @@ import { Prisma, type MovementType, type Role } from "@prisma/client";
 import { z } from "zod";
 import { writeAudit } from "@/backend/database/audit";
 import { db } from "@/backend/database/db";
-import { isManager, type Action } from "@/backend/lib/authorize";
+import { canSeeCosts, isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { escapeLike } from "@/backend/lib/filters";
 import { runService } from "@/backend/lib/service-run";
@@ -455,7 +455,7 @@ export async function listStock(ctx: Ctx, input: unknown): Promise<StockResult<S
         wholeNumbers: r.wholeNumbers,
         onHand: text(r.onHand),
         reorderLevel: text(r.reorderLevel),
-        costPrice: text(r.costPrice),
+        costPrice: canSeeCosts(role) ? text(r.costPrice) : null,
         lastMovementAt: r.lastMovementAt?.toISOString() ?? null,
         hasOpening: r.hasOpening,
         isActive: r.isActive,
@@ -556,7 +556,7 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         purchaseNumber: (l.refId && billNumber.get(l.refId)) || null,
         quantity: text(l.quantity),
         balance: text(balances[i]),
-        unitCost: l.unitCost ? text(l.unitCost) : null,
+        unitCost: l.unitCost && canSeeCosts(role) ? text(l.unitCost) : null,
         note: l.note,
         by: { userId: l.createdById, name: l.createdById ? (names.get(l.createdById) ?? null) : null },
         source: l.source,

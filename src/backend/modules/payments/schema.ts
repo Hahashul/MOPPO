@@ -64,6 +64,7 @@ export const docWord = (d: Direction) => DOC[d];
 
 export const refuse = {
   invalid: (message: string, field?: string): PaymentError => ({ code: "INVALID_INPUT", message, field }),
+  supplierClosed: (): PaymentError => ({ code: "FORBIDDEN", message: "Only an owner or admin can see payments to suppliers." }),
   notFound: (): PaymentError => ({ code: "PAYMENT_NOT_FOUND", message: "This payment doesn't exist. Reload the list and try again." }),
   contactNotFound: (): PaymentError => ({ code: "CONTACT_NOT_FOUND", message: "Choose a contact from the list.", field: "contactId" }),
   documentNotFound: (i: number, d: Direction): PaymentError => ({

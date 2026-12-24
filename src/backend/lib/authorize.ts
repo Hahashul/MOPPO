@@ -4,21 +4,21 @@ import { db } from "@/backend/database/db";
 import type { Ctx } from "./ctx";
 import { Refusal } from "./result";
 
-// Who may do what, until T12's roles matrix. null: any member. A text: owner or
-// admin only, and that text is the refusal. Checked in the service, not only in
+// Who may do what (docs/T12_PLAN.md section 3). null: any member. A text: owner or
+// admin only (owner only when also in OWNER_ONLY), and that text is the refusal. Checked in the service, not only in
 // actions, so the Moppo agent acting for a person gets exactly that person's rights (Q8).
-const RULES = {
+export const RULES = {
   "stock.read": null,
   "stock.adjust": null,
   "stock.opening": "Only an owner or admin can enter opening stock.",
   "stock.reverse": "Only an owner or admin can reverse stock lines.",
   "company.read": null,
   "company.update": "Only an owner or admin can change the company details.",
-  "purchase.read": null,
-  "purchase.save": null,
-  "purchase.receive": null,
-  "purchase.discard": null,
-  "purchase.copy": null,
+  "purchase.read": "Only an owner or admin can open purchases.",
+  "purchase.save": "Only an owner or admin can open purchases.",
+  "purchase.receive": "Only an owner or admin can open purchases.",
+  "purchase.discard": "Only an owner or admin can open purchases.",
+  "purchase.copy": "Only an owner or admin can open purchases.",
   "purchase.cancel": "Only an owner or admin can cancel a received bill.",
   "sale.read": null,
   "sale.save": null,
@@ -40,16 +40,24 @@ const RULES = {
   "order.complete": null,
   "order.discard": null,
   "order.cancel": "Only an owner or admin can cancel a completed order.",
+  "people.manage": "Only an owner can manage people.",
+  "company.delete": "Only an owner can delete the company.",
 } as const satisfies Record<string, string | null>;
 
 export type Action = keyof typeof RULES;
 
+// Never for an admin, and never for the Moppo agent, whoever it acts for.
+export const OWNER_ONLY: ReadonlySet<Action> = new Set<Action>(["people.manage", "company.delete"]);
+
 export const isManager = (role: Role) => role === "OWNER" || role === "ADMIN";
+
+/** Cost prices, unit costs and everything about suppliers. A cost that may not be seen is sent as null. */
+export const canSeeCosts = isManager;
 
 // Within one page request (layout, page and several actions) the membership is read once;
 // the role rule below still runs for every action. Outside a request nothing is remembered.
 const membershipOf = cache((companyId: string, userId: string) =>
-  db(companyId).membership.findFirst({ where: { userId, user: { isActive: true } }, select: { role: true } })
+  db(companyId).membership.findFirst({ where: { userId, user: { isActive: true }, company: { deletedAt: null } }, select: { role: true } })
 );
 
 /** Reads the person's membership in ctx.companyId and refuses (FORBIDDEN) what their role can't do. */
@@ -57,6 +65,7 @@ export async function authorize(ctx: Ctx, action: Action): Promise<Role> {
   const member = await membershipOf(ctx.companyId, ctx.userId);
   if (!member) throw new Refusal({ code: "FORBIDDEN", message: "You are not a member of this company." });
   const denied = RULES[action];
-  if (denied && !isManager(member.role)) throw new Refusal({ code: "FORBIDDEN", message: denied });
+  const allowed = OWNER_ONLY.has(action) ? member.role === "OWNER" && ctx.source !== "AGENT" : isManager(member.role);
+  if (denied && !allowed) throw new Refusal({ code: "FORBIDDEN", message: denied });
   return member.role;
 }

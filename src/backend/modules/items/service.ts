@@ -17,7 +17,8 @@ export type ItemFilters = {
   page?: number;
 };
 
-export async function listItems(companyId: string, f: ItemFilters) {
+/** `showCosts` is canSeeCosts(role). Left out, no cost leaves the server. */
+export async function listItems(companyId: string, f: ItemFilters, showCosts = false) {
   const where: Prisma.ItemWhereInput = isActiveWhere(f.status);
 
   const q = f.q?.trim();
@@ -55,14 +56,14 @@ export async function listItems(companyId: string, f: ItemFilters) {
   const onHand = new Map(sums.map((s) => [s.itemId, s._sum.quantity?.toString() ?? "0"]));
 
   return {
-    items: items.map((i) => ({ ...i, onHand: onHand.get(i.id) ?? "0" })),
+    items: items.map((i) => ({ ...i, costPrice: showCosts ? i.costPrice : null, onHand: onHand.get(i.id) ?? "0" })),
     total,
     page,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
   };
 }
 
-export async function getItem(companyId: string, id: string) {
+export async function getItem(companyId: string, id: string, showCosts = false) {
   const client = db(companyId);
   const [item, stock] = await Promise.all([
     client.item.findFirst({ where: { id }, include: { kind: { select: { id: true, name: true, tracksStock: true } } } }),
@@ -71,6 +72,7 @@ export async function getItem(companyId: string, id: string) {
   if (!item) return null;
   return {
     ...item,
+    costPrice: showCosts ? item.costPrice : null,
     customValues: item.customFields,
     onHand: stock._sum.quantity?.toString() ?? "0",
   };
@@ -195,9 +197,10 @@ export async function createItem(
   companyId: string,
   input: ItemFormValues,
   custom: Record<string, unknown>,
-  userId: string
+  userId: string,
+  showCosts = false // without it the cost sent is ignored: 0 on create, left alone on update
 ): Promise<ItemResult> {
-  const parsed = itemSchema.safeParse(input);
+  const parsed = itemSchema.safeParse(showCosts ? input : { ...input, costPrice: "0" });
   if (!parsed.success) {
     return { errors: parsed.error.issues.map((i) => i.message) };
   }
@@ -253,9 +256,10 @@ export async function updateItem(
   id: string,
   input: ItemFormValues,
   custom: Record<string, unknown>,
-  userId: string
+  userId: string,
+  showCosts = false // without it the cost sent is ignored: 0 on create, left alone on update
 ): Promise<ItemResult> {
-  const parsed = itemSchema.safeParse(input);
+  const parsed = itemSchema.safeParse(showCosts ? input : { ...input, costPrice: "0" });
   if (!parsed.success) {
     return { errors: parsed.error.issues.map((i) => i.message) };
   }
@@ -295,8 +299,11 @@ export async function updateItem(
   );
   if (!cv.ok) return { errors: cv.errors };
 
+  // Left out of the write, so a bill received meanwhile is not overwritten with an old cost.
+  const { costPrice, ...rest } = toData(p, refs.unit.name);
   const data = {
-    ...toData(p, refs.unit.name),
+    ...rest,
+    ...(showCosts ? { costPrice } : {}),
     customFields: cv.values as Prisma.InputJsonObject,
   };
 
@@ -310,7 +317,7 @@ export async function updateItem(
     existing.unit === data.unit &&
     existing.taxRate.equals(data.taxRate) &&
     existing.salePrice.equals(data.salePrice) &&
-    existing.costPrice.equals(data.costPrice) &&
+    (!showCosts || existing.costPrice.equals(costPrice)) &&
     existing.reorderLevel.equals(data.reorderLevel) &&
     sameJson(existing.customFields, cv.values);
   if (unchanged) return { ok: true, id };

@@ -329,9 +329,9 @@ describe("completing", () => {
     expect(await onHand(steel.id)).toBe("100");
     expect(await moves(d.id)).toHaveLength(0);
 
-    const r = await complete(A.staff, d);
+    const r = await complete(A.admin, d);
     expect(r.replayed).toBe(false);
-    expect(r.order).toMatchObject({ status: "COMPLETED", version: 2, componentCost: "70.5", costExcludes: [], can: { cancel: false, complete: false } });
+    expect(r.order).toMatchObject({ status: "COMPLETED", version: 2, componentCost: "70.5", costExcludes: [], can: { cancel: true, complete: false } });
     expect(r.order.number).toMatch(/^PRD\/\d{4}-\d{2}\/\d{4}$/);
     expect(r.order.lines.map((l) => [l.role, l.quantity, l.unitCost, l.lineCost])).toEqual([
       ["CONSUME", "6", "10", "60"],

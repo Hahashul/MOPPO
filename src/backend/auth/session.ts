@@ -35,7 +35,7 @@ export async function createSession(
 }
 
 // cache() makes this run once per request, even if layout, page and actions all call it.
-export const getSession = cache(async () => {
+const readSession = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   // Only a bad or expired token means "signed out". A database error must throw,
@@ -53,17 +53,29 @@ export const getSession = cache(async () => {
   };
   // One round trip: Prisma 5 sends `include` as two sequential queries. The
   // company's name rides along for the sidebar, so it costs no extra query.
-  const [row] = await prisma.$queryRaw<(User & { role: Role; companyName: string })[]>`
-    SELECT u.*, m.role, c.name AS "companyName"
+  const [row] = await prisma.$queryRaw<(User & { role: Role; companyName: string; deletedAt: Date | null })[]>`
+    SELECT u.*, m.role, c.name AS "companyName", c."deletedAt"
     FROM "Membership" m
     JOIN "User" u ON u.id = m."userId"
     JOIN "Company" c ON c.id = m."companyId"
     WHERE m."userId" = ${userId} AND m."companyId" = ${companyId}
   `;
   if (!row || !row.isActive || row.authVersion !== authVersion) return null;
-  const { role, companyName, ...user } = row;
-  return { userId, companyId, companyName, role, user };
+  const { role, companyName, deletedAt, ...user } = row;
+  return { userId, companyId, companyName, role, user, deletedAt };
 });
+
+/** null when signed out, and for everyone in a deleted company. */
+export async function getSession() {
+  const s = await readSession();
+  return s && !s.deletedAt ? s : null;
+}
+
+/** The one session a deleted company has: its owner's, for /restore. */
+export async function getDeletedSession() {
+  const s = await readSession();
+  return s?.deletedAt && s.role === "OWNER" ? s : null;
+}
 
 export async function destroySession() {
   (await cookies()).delete(COOKIE);

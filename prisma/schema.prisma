@@ -119,6 +119,8 @@ model Company {
   settings         Json                    @default("{}")
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @default(now()) @updatedAt
+  deletedAt        DateTime? // set: hidden at once, erased 30 days later
+  deletedById      String?
   members          Membership[]
   contacts         Contact[]
   items            Item[]
@@ -140,6 +142,14 @@ model Company {
   recipeLines      RecipeLine[]
   productionOrders ProductionOrder[]
   productionLines  ProductionOrderLine[]
+}
+
+// What is left of an erased company (docs/T12_PLAN.md section 13).
+model CompanyWipe {
+  companyId   String   @id
+  deletedAt   DateTime
+  deletedById String?
+  wipedAt     DateTime @default(now())
 }
 
 model User {

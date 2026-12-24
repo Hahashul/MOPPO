@@ -51,7 +51,7 @@ export async function setContactActiveAction(
   isActive: boolean
 ): Promise<ContactResult> {
   try {
-    const s = await requireSession();
+    const s = await requireRole(["OWNER", "ADMIN"]);
     await setContactActive(s.companyId, id, isActive, s.userId);
     revalidatePath("/contacts");
     return { ok: true, id };

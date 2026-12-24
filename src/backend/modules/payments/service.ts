@@ -1,7 +1,7 @@
 import { Prisma, type Role } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
-import { isManager, type Action } from "@/backend/lib/authorize";
+import { canSeeCosts, isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
@@ -155,12 +155,18 @@ const sliceChanges = (slices: Slice[]): PaymentPreview["changes"] =>
 
 // ---------- Reading a payment ----------
 
+/** Staff handle money from customers only. Checked before anything about a payment to a supplier is answered, replays too. */
+function seeSupplier(role: Role, direction: Direction) {
+  if (direction === "PAID" && !canSeeCosts(role)) throw new PaymentRefusal(refuse.supplierClosed());
+}
+
 async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> {
   const p = await client.payment.findFirst({
     where: { id },
     include: { allocations: { include: { sale: { select: { number: true, total: true } }, purchase: { select: { number: true, total: true } } } } },
   });
   if (!p) throw new PaymentRefusal(refuse.notFound());
+  seeSupplier(role, p.direction);
   const kind = kindOf(p.direction);
   const paid = await paidOn(client, p.companyId, kind, unique(p.allocations.map(docIdOf)));
   const userIds = unique([p.createdById, p.cancelledById, ...p.allocations.map((a) => a.removedById)].filter((u): u is string => !!u));
@@ -211,6 +217,7 @@ export async function recordPayment(ctx: Ctx, input: unknown): Promise<PaymentRe
 
   return run(ctx, "payment.record", async (ctx, client, role) => {
     const co = ctx.companyId;
+    seeSupplier(role, v.direction);
     if (v.dryRun) {
       const { slices } = await checkReceipt(client, co, v, amount, false);
       return { payment: null, preview: previewOf(amount, sum(slices.map((s) => s.amount)), sliceChanges(slices)), replayed: false };
@@ -304,6 +311,7 @@ export async function allocatePayment(ctx: Ctx, input: unknown): Promise<Payment
     const co = ctx.companyId;
     const work = async (tx: StockTx, lock: boolean) => {
       const first = await lockPayment(tx, co, v.id, false); // its contact and direction never change
+      seeSupplier(role, first.direction);
       if (lock) await loadContact(tx, co, first.contactId, true);
       const docs = await loadDocuments(tx, co, first.direction, unique(v.allocations.map((a) => a.documentId)), lock);
       const cur = await lockPayment(tx, co, v.id, lock);
@@ -430,7 +438,10 @@ export function listPayments(ctx: Ctx, input: unknown): Promise<PaymentResult<Pa
   const f = listPaymentsInput.parse(input ?? {});
   return run(ctx, "payment.read", async (_ctx, client, role) => {
     const where: Prisma.PaymentWhereInput = {};
-    if (f.direction !== "all") where.direction = f.direction;
+    if (f.direction !== "all") {
+      seeSupplier(role, f.direction);
+      where.direction = f.direction;
+    } else if (!canSeeCosts(role)) where.direction = "RECEIVED";
     if (f.status !== "all") where.status = f.status;
     if (f.contactId) where.contactId = f.contactId;
     if (f.from || f.to) where.paidOn = { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) };
@@ -465,7 +476,8 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
   const p = openDocsInput.safeParse(input);
   if (!p.success) return Promise.resolve({ ok: false, error: invalidFrom(p.error.issues) });
   const { direction, contactId } = p.data;
-  return run(ctx, "payment.read", async (ctx, client) => {
+  return run(ctx, "payment.read", async (ctx, client, role) => {
+    seeSupplier(role, direction);
     const contact = await loadContact(client, ctx.companyId, contactId, false);
     if (!fitsDirection(contact, direction)) throw new PaymentRefusal(refuse.direction(direction));
     const documents: OpenDocument[] = (await openDocuments(client, ctx.companyId, direction, contactId))
@@ -488,10 +500,10 @@ async function sideOf(tx: StockTx, co: string, d: Direction, contactId: string):
 export function contactBalance(ctx: Ctx, input: unknown): Promise<PaymentResult<ContactBalance>> {
   const p = balanceInput.safeParse(input);
   if (!p.success) return Promise.resolve({ ok: false, error: invalidFrom(p.error.issues) });
-  return run(ctx, "payment.read", async (ctx, client) => {
+  return run(ctx, "payment.read", async (ctx, client, role) => {
     const co = ctx.companyId;
     const contact = await loadContact(client, co, p.data.contactId, false);
-    const [receivable, payable] = await Promise.all([sideOf(client, co, "RECEIVED", contact.id), sideOf(client, co, "PAID", contact.id)]);
+    const [receivable, payable] = await Promise.all([sideOf(client, co, "RECEIVED", contact.id), canSeeCosts(role) ? sideOf(client, co, "PAID", contact.id) : null]);
     return { contactId: contact.id, contactName: contact.name, type: contact.type, receivable, payable };
   });
 }

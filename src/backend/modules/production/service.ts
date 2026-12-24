@@ -1,7 +1,7 @@
 import { Prisma, type Role } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
-import { isManager, type Action } from "@/backend/lib/authorize";
+import { canSeeCosts, isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
@@ -435,7 +435,7 @@ async function orderView(client: Db, role: Role, id: string): Promise<OrderView>
   const estimate = draft ? costLines(o.lines, await loadItems(client, o.companyId, unique(o.lines.map((l) => l.itemId)))) : null;
   const changed = draft && (!active || active.id !== o.recipeId || active.version !== o.recipeVersion);
   const done = o.status === "COMPLETED";
-  return {
+  const view: OrderView = {
     id: o.id, status: o.status, number: o.number, version: o.version,
     recipeId: o.recipeId, recipeVersion: o.recipeVersion, recipeOutputQuantity: text(o.recipeOutputQuantity), recipeChanged: changed,
     outputItemId: o.outputItemId, outputItemName: o.outputItemName, outputUnitName: o.outputUnitName,
@@ -459,6 +459,11 @@ async function orderView(client: Db, role: Role, id: string): Promise<OrderView>
     source: o.source, agentId: o.agentId,
     can: { editQuantity: draft, refresh: draft && !!active && changed, complete: draft, discard: draft, cancel: done && isManager(role) },
   };
+  if (canSeeCosts(role)) return view;
+  return {
+    ...view, componentCost: null, estimatedCost: null, costExcludes: [],
+    lines: view.lines.map((l) => ({ ...l, unitCost: null, lineCost: null })),
+  };
 }
 
 export function getOrder(ctx: Ctx, input: unknown): Promise<ProductionResult<OrderView>> {
@@ -469,7 +474,7 @@ export function getOrder(ctx: Ctx, input: unknown): Promise<ProductionResult<Ord
 
 export function listOrders(ctx: Ctx, input: unknown = {}): Promise<ProductionResult<OrderList>> {
   const f = listOrdersInput.parse(input ?? {});
-  return run(ctx, "production.read", async (_ctx, client) => {
+  return run(ctx, "production.read", async (_ctx, client, role) => {
     const where: Prisma.ProductionOrderWhereInput = {
       ...(f.status === "all" ? {} : { status: f.status }),
       ...(f.q ? { OR: [{ number: containsText(f.q) }, { outputItemName: containsText(f.q) }] } : {}),
@@ -482,7 +487,7 @@ export function listOrders(ctx: Ctx, input: unknown = {}): Promise<ProductionRes
       total, page: f.page, pageSize: PRODUCTION_PAGE_SIZE,
       items: rows.map((o) => ({
         id: o.id, status: o.status, number: o.number, outputItemName: o.outputItemName, recipeName: o.outputItemName, unit: o.outputUnitName, quantity: text(o.quantity),
-        componentCost: o.componentCost && text(o.componentCost), createdAt: o.createdAt.toISOString(), completedAt: o.completedAt?.toISOString() ?? null,
+        componentCost: canSeeCosts(role) ? o.componentCost && text(o.componentCost) : null, createdAt: o.createdAt.toISOString(), completedAt: o.completedAt?.toISOString() ?? null,
       })),
     };
   });
@@ -685,12 +690,12 @@ function ledgerRefusal(e: StockRefusal, lineNo: number): ProductionRefusal {
 export function previewCompletion(ctx: Ctx, input: unknown): Promise<ProductionResult<CompletionPreview>> {
   const p = idInput.safeParse(input);
   if (!p.success) return Promise.resolve({ ok: false, error: invalidFrom(p.error.issues) });
-  return run(ctx, "production.read", async (ctx, client) => {
+  return run(ctx, "production.read", async (ctx, client, role) => {
     const cur = await lockOrder(client, ctx.companyId, p.data.id, false);
     const onHand = await onHandOf(client, ctx.companyId, unique(cur.lines.map((l) => l.itemId)));
     const lines = stockLines(cur.lines, onHand);
     const items = await loadItems(client, ctx.companyId, unique(cur.lines.map((l) => l.itemId)));
-    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), costExcludes: costLines(cur.lines, items).excludes };
+    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), costExcludes: canSeeCosts(role) ? costLines(cur.lines, items).excludes : [] };
   });
 }
 
@@ -772,7 +777,7 @@ export async function completeOrder(ctx: Ctx, input: unknown): Promise<Productio
     };
 
     const done = dryRun ? await work(client) : await client.$transaction(work);
-    return { order: await orderView(client, role, id), lines: done.lines, costExcludes: done.costExcludes, replayed: done.replayed };
+    return { order: await orderView(client, role, id), lines: done.lines, costExcludes: canSeeCosts(role) ? done.costExcludes : [], replayed: done.replayed };
   });
 }
 

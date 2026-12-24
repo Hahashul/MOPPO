@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
 
-export type AuditAction = "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "DELETE" | "RECEIVE" | "CANCEL" | "DISCARD" | "DEACTIVATE" | "COMPLETE" | "ISSUE" | "AMEND" | "RECORD" | "ALLOCATE" | "UNALLOCATE";
+export type AuditAction = "CREATE" | "UPDATE" | "ACTIVATE" | "ARCHIVE" | "DELETE" | "RECEIVE" | "CANCEL" | "DISCARD" | "DEACTIVATE" | "COMPLETE" | "ISSUE" | "AMEND" | "RECORD" | "ALLOCATE" | "UNALLOCATE" | "LINK" | "JOIN" | "RESTORE";
 
 type Tx = {
   auditLog: {
@@ -60,7 +60,8 @@ export async function listRecordActivity(
   companyId: string,
   entity: "Contact" | "Item",
   entityId: string,
-  take = 10
+  take = 10,
+  showCosts = false // canSeeCosts(role): an item's cost, and the reason that names it, are removed without it
 ): Promise<RecordActivity[]> {
   const client = db(companyId);
   const rows = await client.auditLog.findMany({
@@ -86,8 +87,15 @@ export async function listRecordActivity(
     : [];
   const names = new Map(users.map((u) => [u.id, u.name]));
 
+  const hide = (v: unknown) => {
+    if (showCosts || entity !== "Item" || !v || typeof v !== "object") return v;
+    return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "costPrice" && k !== "reason"));
+  };
+
   return rows.map(({ userId, ...r }) => ({
     ...r,
+    oldValue: hide(r.oldValue),
+    newValue: hide(r.newValue),
     userName: userId ? (names.get(userId) ?? null) : null,
   }));
 }

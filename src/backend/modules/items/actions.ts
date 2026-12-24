@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole, requireSession } from "@/backend/auth/permissions";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { friendlyError } from "@/backend/lib/errors";
 import type { ItemFormValues, ItemResult } from "./schema";
 import { createItem, deleteItem, setItemActive, updateItem } from "./service";
@@ -25,7 +26,7 @@ export async function createItemAction(
 ): Promise<ItemResult> {
   try {
     const s = await requireSession();
-    const res = await createItem(s.companyId, values, custom, s.userId);
+    const res = await createItem(s.companyId, values, custom, s.userId, canSeeCosts(s.role));
     if ("ok" in res) revalidatePath(PATH);
     return res;
   } catch (e) {
@@ -40,7 +41,7 @@ export async function updateItemAction(
 ): Promise<ItemResult> {
   try {
     const s = await requireSession();
-    const res = await updateItem(s.companyId, id, values, custom, s.userId);
+    const res = await updateItem(s.companyId, id, values, custom, s.userId, canSeeCosts(s.role));
     if ("ok" in res) revalidatePath(PATH);
     return res;
   } catch (e) {
@@ -53,7 +54,7 @@ export async function setItemActiveAction(
   isActive: boolean
 ): Promise<ItemResult> {
   try {
-    const s = await requireSession();
+    const s = await requireRole(["OWNER", "ADMIN"]);
     const res = await setItemActive(s.companyId, id, isActive, s.userId);
     if ("ok" in res) revalidatePath(PATH);
     return res;

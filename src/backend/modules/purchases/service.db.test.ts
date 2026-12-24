@@ -517,9 +517,9 @@ describe("cancelling and discarding", () => {
   it("staff can't cancel (also not a preview); an archived or retyped item doesn't block it", async () => {
     const sup = await A.supplier();
     const it1 = await A.item();
-    const p = await draft(A.staff, sup.id, [l(it1.id, "3", "10")]);
-    const done = await receive(A.staff, p); // any member receives
-    expect(done.purchase.can.cancel).toBe(false);
+    const p = await draft(A.admin, sup.id, [l(it1.id, "3", "10")]);
+    const done = await receive(A.admin, p); // any manager receives
+    expect(done.purchase.can.cancel).toBe(true);
     for (const dryRun of [true, false]) {
       expect(await cancelPurchase(A.staff, { id: p.id, version: done.purchase.version, reason: "qa no", dryRun })).toMatchObject({ ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can cancel a received bill." } });
     }
@@ -534,11 +534,11 @@ describe("cancelling and discarding", () => {
   it("a draft can't be cancelled and a received bill can't be discarded; discard keeps the draft as Cancelled with no number", async () => {
     const sup = await A.supplier();
     const it1 = await A.item();
-    const d = await draft(A.staff, sup.id, [l(it1.id, "1", "10")]);
+    const d = await draft(A.admin, sup.id, [l(it1.id, "1", "10")]);
     expect(code(await cancelPurchase(A.owner, { id: d.id, version: d.version, reason: "qa no" }))).toBe("WRONG_STATUS");
-    const gone = await discardDraft(A.staff, { id: d.id, version: d.version });
+    const gone = await discardDraft(A.admin, { id: d.id, version: d.version });
     expect(gone).toMatchObject({ ok: true, data: { replayed: false, purchase: { status: "CANCELLED", number: null, history: [{ event: "CREATED" }, { event: "DISCARDED" }] } } });
-    expect(await discardDraft(A.staff, { id: d.id, version: d.version + 1 })).toMatchObject({ ok: true, data: { replayed: true } });
+    expect(await discardDraft(A.admin, { id: d.id, version: d.version + 1 })).toMatchObject({ ok: true, data: { replayed: true } });
     expect(code(await receivePurchase(A.owner, { id: d.id, version: d.version + 1 }))).toBe("WRONG_STATUS");
     expect(code(await savePurchaseDraft(A.owner, { ...input(sup.id, [l(it1.id, "1", "10")]), requestId: undefined, id: d.id, version: d.version + 1 }))).toBe("WRONG_STATUS");
     const r = await draft(A.owner, sup.id, [l(it1.id, "1", "10")]);
@@ -554,15 +554,15 @@ describe("copy", () => {
     const p = await draft(A.owner, sup.id, [l(it1.id, "10", "100")], { note: "qa copy", dueDate: "2026-12-20" });
     const done = await receive(A.owner, p);
     const requestId = randomUUID();
-    const c = await copyPurchase(A.staff, { id: p.id, requestId });
+    const c = await copyPurchase(A.admin, { id: p.id, requestId });
     expect(c).toMatchObject({
       ok: true,
-      data: { replayed: false, purchase: { status: "DRAFT", number: null, version: 1, billNo: p.billNo, billDate: "2026-12-01", dueDate: "2026-12-20", note: "qa copy", totals: { total: "1180" }, supplier: { id: sup.id }, createdBy: { userId: A.staff.userId } } },
+      data: { replayed: false, purchase: { status: "DRAFT", number: null, version: 1, billNo: p.billNo, billDate: "2026-12-01", dueDate: "2026-12-20", note: "qa copy", totals: { total: "1180" }, supplier: { id: sup.id }, createdBy: { userId: A.admin.userId } } },
     });
     const copy = c.ok ? c.data.purchase : null;
     expect(copy?.id).not.toBe(p.id);
     expect(copy?.lines.map((x) => [x.itemId, x.quantity, x.rate])).toEqual([[it1.id, "10", "100"]]);
-    expect(await copyPurchase(A.staff, { id: p.id, requestId })).toMatchObject({ ok: true, data: { replayed: true, purchase: { id: copy?.id } } });
+    expect(await copyPurchase(A.admin, { id: p.id, requestId })).toMatchObject({ ok: true, data: { replayed: true, purchase: { id: copy?.id } } });
     // the copy is not checked for the bill number until it is saved or received
     expect(code(await receivePurchase(A.owner, { id: copy?.id ?? "", version: 1 }))).toBe("DUPLICATE_BILL");
     const fixed = await savePurchaseDraft(A.owner, { ...input(sup.id, [l(it1.id, "10", "100")]), requestId: undefined, id: copy?.id, version: 1 });
@@ -593,7 +593,7 @@ describe("reading", () => {
     const c = await draft(co.owner, s2.id, [l(it1.id, "1", "200")], { billNo: "OTHER-3", billDate: "2026-12-02" });
     await receive(co.owner, b);
     const rows = async (f: object) => {
-      const r = await listPurchases(co.staff, f);
+      const r = await listPurchases(co.admin, f);
       return r.ok ? r.data.rows.map((x) => x.billNo) : [];
     };
     expect(await rows({})).toEqual(["OTHER-3", "ZED-2", "ZED-1"]);
@@ -606,13 +606,13 @@ describe("reading", () => {
     expect(await rows({ supplierId: s2.id })).toEqual(["OTHER-3", "ZED-2"]);
     expect(await rows({ from: "2026-11-15", to: "2026-12-01" })).toEqual(["ZED-2"]);
     expect(await rows({ status: "nonsense", page: "x" })).toHaveLength(3);
-    const first = await listPurchases(co.staff, {});
-    expect(first).toMatchObject({ ok: true, data: { total: 3, page: 1, pageCount: 1, can: { cancel: false } } });
+    const first = await listPurchases(co.admin, {});
+    expect(first).toMatchObject({ ok: true, data: { total: 3, page: 1, pageCount: 1, can: { cancel: true } } });
     expect(first.ok && first.data.rows[0]).toMatchObject({ id: c.id, status: "DRAFT", number: null, supplierName: s2.name, total: "236" });
     expect(first.ok && first.data.rows.find((x) => x.id === a.id)?.billDate).toBe("2026-11-01");
     expect((await listPurchases(co.owner, {})).ok && (await listPurchases(co.owner, {}))).toMatchObject({ data: { can: { cancel: true } } });
-    expect(await getPurchase(co.staff, b.id)).toMatchObject({ ok: true, data: { id: b.id, status: "RECEIVED", lines: [{ itemId: it1.id }], history: [{ event: "CREATED" }, { event: "RECEIVED" }] } });
-    expect(code(await getPurchase(co.staff, "nope"))).toBe("NOT_FOUND");
+    expect(await getPurchase(co.admin, b.id)).toMatchObject({ ok: true, data: { id: b.id, status: "RECEIVED", lines: [{ itemId: it1.id }], history: [{ event: "CREATED" }, { event: "RECEIVED" }] } });
+    expect(code(await getPurchase(co.admin, "nope"))).toBe("NOT_FOUND");
   });
 
   it("supplier and item lookups return only active suppliers and buyable items", async () => {
@@ -623,10 +623,10 @@ describe("reading", () => {
     const good = await co.item({ unitId: co.piece.id });
     await co.item({ isActive: false });
     await co.item({ kindId: co.product.id });
-    const svc = await searchSuppliers(co.staff, {});
+    const svc = await searchSuppliers(co.admin, {});
     expect(svc).toMatchObject({ ok: true, data: [{ id: sup.id, name: sup.name, gstin: GSTIN_GJ, stateCode: "24", stateName: "Gujarat" }] });
-    expect(await searchSuppliers(co.staff, { q: "zzz" })).toMatchObject({ ok: true, data: [] });
-    const items = await searchPurchaseItems(co.staff, {});
+    expect(await searchSuppliers(co.admin, { q: "zzz" })).toMatchObject({ ok: true, data: [] });
+    const items = await searchPurchaseItems(co.admin, {});
     expect(items).toMatchObject({ ok: true, data: [{ id: good.id, unit: "Piece", wholeNumbers: true, taxRate: "18", costPrice: "0", tracksStock: true }] });
     expect(items.ok && items.data).toHaveLength(1);
   });
@@ -638,7 +638,7 @@ describe("supplier summary", () => {
     const other = await A.supplier();
     const it1 = await A.item({ taxRate: "5" });
     const none = { billsReceived: 0, valueReceived: "0", lastBillDate: null, draftCount: 0 };
-    expect(await getSupplierSummary(A.staff, sup.id)).toEqual({ ok: true, data: none });
+    expect(await getSupplierSummary(A.admin, sup.id)).toEqual({ ok: true, data: none });
 
     const bill = (billDate: string, rate: string, over: object = {}) => draft(A.owner, sup.id, [l(it1.id, "1", rate)], { billDate, ...over });
     await receive(A.owner, await bill("2026-11-20", "33.33")); // 33.33 + 2 x 0.83 = 34.99
@@ -650,7 +650,7 @@ describe("supplier summary", () => {
     await discardDraft(A.owner, { id: gone.id, version: gone.version });
     await receive(A.owner, await draft(A.owner, other.id, [l(it1.id, "1", "10")]));
 
-    expect(await getSupplierSummary(A.staff, sup.id)).toEqual({
+    expect(await getSupplierSummary(A.admin, sup.id)).toEqual({
       ok: true,
       data: { billsReceived: 2, valueReceived: "140.49", lastBillDate: "2026-11-20", draftCount: 1 },
     });

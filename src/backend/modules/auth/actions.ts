@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { NO_PASSWORD_HASH } from "@/backend/auth/link";
 import { requireSession } from "@/backend/auth/permissions";
 import { writeAudit } from "@/backend/database/audit";
 import { prisma } from "@/backend/database/db";
@@ -21,12 +22,6 @@ export type FormState = { error?: string; success?: string } | undefined;
 const GENERIC_AUTH_ERROR = "Wrong email or password.";
 const SIGNUP_ERROR =
   "We couldn't create an account with these details. If you already have an account, sign in.";
-
-// Used so a wrong email takes as long as a wrong password (prevents email guessing).
-// A fixed hash is safe here: its cost factor (12) is identical to bcrypt.hash(password, 12),
-// so the comparison takes the same time as a real account.
-const DUMMY_HASH =
-  "$2a$12$C6UzMDM.H6dfI/f/IKcEeO5H1S2bY7iHqJ0nQ1mK0m0k0m0k0m0k0";
 
 export async function signupAction(
   _prev: FormState,
@@ -81,16 +76,21 @@ export async function loginAction(
 
   const user = await prisma.user.findUnique({
     where: { email },
-    include: { memberships: { orderBy: { id: "asc" }, take: 1 } },
+    include: { memberships: { orderBy: { id: "asc" }, take: 1, include: { company: { select: { deletedAt: true } } } } },
   });
 
-  const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  const ok = await bcrypt.compare(password, user?.passwordHash ?? NO_PASSWORD_HASH);
   if (!user || !ok || !user.isActive || user.memberships.length === 0) {
     return { error: GENERIC_AUTH_ERROR };
   }
 
-  await createSession(user.id, user.memberships[0].companyId, user.authVersion);
-  redirect("/dashboard");
+  // Said only after the right password, so it tells a stranger nothing.
+  const [member] = user.memberships;
+  const deleted = !!member.company.deletedAt;
+  if (deleted && member.role !== "OWNER") return { error: "This company was deleted. Ask its owner if this is a mistake." };
+
+  await createSession(user.id, member.companyId, user.authVersion);
+  redirect(deleted ? "/restore" : "/dashboard");
 }
 
 export async function logoutAction() {
