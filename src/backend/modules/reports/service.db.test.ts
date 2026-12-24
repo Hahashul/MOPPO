@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { contactBalance } from "@/backend/modules/payments/service";
+import { wipeCompany } from "@/backend/modules/company/wipe";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { checkBalances, listStock } from "@/backend/modules/stock/service";
 import { csvStream } from "./csv";
@@ -689,7 +690,20 @@ describe("speed at 50,000 invoice lines", () => {
   const LINES = 50_000;
   const times: Record<string, number> = {};
 
+  // Erased with the app's own 30-day wipe, the only way past the lock on stock lines.
+  const erase = async (id: string) => {
+    await prisma.company.update({ where: { id }, data: { deletedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) } });
+    await wipeCompany(id);
+    await prisma.companyWipe.delete({ where: { companyId: id } });
+  };
+
   beforeAll(async () => {
+    // Leftovers of killed runs. A day old, so a run going on right now keeps its own.
+    const stale = await prisma.company.findMany({
+      where: { name: { startsWith: "QA perf qa" }, createdAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+      select: { id: true },
+    });
+    for (const c of stale) await erase(c.id);
     P = await makeCompany("perf");
     const item = await P.item("perf item");
     const fill = (n: number, kind: "CUSTOMER" | "SUPPLIER") =>
@@ -749,15 +763,7 @@ describe("speed at 50,000 invoice lines", () => {
 
   afterAll(async () => {
     console.log("report times (ms, slowest of 5 runs):", JSON.stringify(times));
-    // Stock lines cannot be deleted, so their balances stay too (else `stock:check` reports them).
-    // Best effort: take the speed-test rows back out so the test branch doesn't grow (documents can be locked against deletion).
-    try {
-      for (const table of ["PaymentAllocation", "Payment", "SaleLine", "Sale", "PurchaseLine", "Purchase"]) {
-        await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "companyId" = $1`, co());
-      }
-    } catch {
-      /* rows stay; they belong to a QA company */
-    }
+    await erase(co());
   }, 280_000);
 
   const timed = async (name: string, fn: () => Promise<ReportResult<unknown>>) => {
