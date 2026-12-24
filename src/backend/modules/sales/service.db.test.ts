@@ -571,3 +571,29 @@ describe("paid invoice lock", () => {
     expect((await cancelInvoice(A.owner, { id, version: v4.version, reason: "qa cancel after removal" })).ok).toBe(true);
   });
 });
+
+describe("invoice number limit", () => {
+  it("the 10,000th invoice of a year is refused with a 3-letter prefix (sequence kept); a 2-letter prefix still fits and carries on", async () => {
+    const P = await makeCompany("p", "REGULAR", { invoicePrefix: "QAB" });
+    const Q = await makeCompany("q", "REGULAR", { invoicePrefix: "QA" });
+    for (const co of [P, Q]) {
+      await prisma.numberSequence.create({ data: { companyId: co.company.id, docType: "SALE", period: "2026-27", next: 10000 } });
+    }
+
+    const itP = await P.item();
+    await stockIn(P.owner, itP.id, "10");
+    const cuP = await P.customer();
+    const sP = await draft(P.owner, cuP.id, [l(itP.id, "1")]);
+    const refused = await issueInvoice(P.owner, { id: sP.id, version: sP.version });
+    expect(refused).toMatchObject({ ok: false, error: { code: "NUMBER_LIMIT", message: expect.stringContaining("2-letter invoice prefix") } });
+    expect((await getSale(P.owner, sP.id))).toMatchObject({ ok: true, data: { status: "DRAFT", number: null } });
+    expect((await prisma.numberSequence.findFirstOrThrow({ where: { companyId: P.company.id } })).next).toBe(10000);
+
+    const itQ = await Q.item();
+    await stockIn(Q.owner, itQ.id, "10");
+    const cuQ = await Q.customer();
+    const sQ = await draft(Q.owner, cuQ.id, [l(itQ.id, "1")]);
+    const issued10000 = await issue(Q.owner, sQ);
+    expect(issued10000.sale.number).toBe("QA/2026-27/10000");
+  });
+});

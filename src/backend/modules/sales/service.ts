@@ -6,12 +6,12 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { chargesGst } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
+import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
 import { paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
-import { dueDayOf, isOverdue } from "./due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
 import { writePayment } from "@/backend/modules/payments/service";
 import { getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
@@ -95,6 +95,9 @@ const setting = (settings: unknown, key: string): string | null => {
   const v = (settings as Record<string, unknown> | null)?.[key];
   return typeof v === "string" && v.trim() ? v.trim() : null;
 };
+/** GST allows 16 characters in an invoice number, e.g. INV/2026-27/0001. */
+const MAX_NUMBER_LENGTH = 16;
+
 /** The number's prefix: Settings' invoicePrefix (1 to 8 letters or digits), else INV. */
 const prefixOf = (c: CompanyRow) => {
   const p = setting(c.settings, "invoicePrefix");
@@ -649,7 +652,11 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
 
       // The number last: its row lock lasts to commit, so numbers have no gaps.
       const period = financialYear(cur.invoiceDate);
-      const number = formatNumber(prefixOf(prep.company), period, await takeNumber(tx, co, "SALE", period));
+      const prefix = prefixOf(prep.company);
+      const number = formatNumber(prefix, period, await takeNumber(tx, co, "SALE", period));
+      // The 10,000th invoice of a year would make a 17-character number with a 3-letter prefix: refused here,
+      // and the rollback gives the number back. A 2-letter prefix still fits.
+      if (number.length > MAX_NUMBER_LENGTH) throw new SaleRefusal(refuse.numberLimit(prefix.length > 2));
       await tx.sale.updateMany({
         where: { id },
         data: {

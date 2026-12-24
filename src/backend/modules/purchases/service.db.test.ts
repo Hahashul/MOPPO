@@ -5,6 +5,7 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { deleteItem } from "@/backend/modules/items/service";
 import { checkBalances, getItemLedger, postAdjustment } from "@/backend/modules/stock/service";
+import { todayIst } from "@/backend/modules/payments/schema";
 import type { PurchaseView, SaveDraftInput } from "./schema";
 import {
   cancelPurchase,
@@ -711,5 +712,20 @@ describe("who, which company, and what can be deleted", () => {
     expect(await deleteItem(co.company.id, free.id, co.owner.userId)).toEqual({ ok: true, id: free.id });
     expect(await prisma.contact.count({ where: { id: sup.id } })).toBe(1);
     expect(p.status).toBe("DRAFT");
+  });
+});
+
+describe("bill due day", () => {
+  it("a bill with no due date falls due 30 days after the bill date; its own due date wins; overdue uses the same rule", async () => {
+    const sup = await A.supplier();
+    const it1 = await A.item();
+    const none = await draft(A.owner, sup.id, [l(it1.id, "1", "100")]);
+    expect(none).toMatchObject({ dueDate: null, dueDay: "2026-12-31", overdue: false }); // a draft is never overdue
+    const dated = await draft(A.owner, sup.id, [l(it1.id, "1", "100")], { dueDate: "2027-02-10" });
+    expect(dated).toMatchObject({ dueDate: "2027-02-10", dueDay: "2027-02-10" });
+
+    const got = (await receive(A.owner, none)).purchase;
+    expect(got).toMatchObject({ status: "RECEIVED", dueDay: "2026-12-31", due: "118" });
+    expect(got.overdue).toBe(got.dueDay < todayIst());
   });
 });

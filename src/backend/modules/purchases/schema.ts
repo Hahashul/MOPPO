@@ -329,6 +329,8 @@ export const purchaseViewSchema = z.object({
   billNo: z.string(),
   billDate: z.string(), // YYYY-MM-DD
   dueDate: z.string().nullable(),
+  dueDay: z.string(), // the day it falls due: the due date, else 30 days after the bill date
+  overdue: z.boolean(), // received, money still owed, past the due day (India date)
   supplyType: z.enum(["INTRA", "INTER"]),
   supplyTypeDerived: z.boolean(), // true: the two GSTINs decide it; lock the switch
   note: z.string().nullable(),

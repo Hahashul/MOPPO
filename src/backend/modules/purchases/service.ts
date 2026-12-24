@@ -7,10 +7,12 @@ import { containsText, sameText } from "@/backend/lib/filters";
 import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { perUnit } from "@/backend/lib/money";
+import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { todayIst } from "@/backend/modules/payments/schema";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
@@ -243,6 +245,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
   const draft = p.status === "DRAFT";
   const lineOf = new Map(p.lines.map((l) => [l.lineNo, l]));
 
+  const pay = await paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total);
+  const dueDay = dueDayOf(day(p.billDate), p.dueDate ? day(p.dueDate) : null); // no due date: 30 days after the bill date
   return {
     id: p.id,
     status: p.status,
@@ -268,7 +272,9 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       subtotal: text(p.subtotal), cgst: text(p.cgst), sgst: text(p.sgst), igst: text(p.igst),
       roundOff: text(p.roundOff), total: text(p.total), ...gstSplit(p.lines, registration),
     },
-    ...(await paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total)),
+    ...pay,
+    dueDay,
+    overdue: isOverdue({ dueDay, open: p.status === "RECEIVED" && new Prisma.Decimal(pay.due).gt(0), today: todayIst() }),
     billCgst: p.billCgst && text(p.billCgst),
     billSgst: p.billSgst && text(p.billSgst),
     billIgst: p.billIgst && text(p.billIgst),

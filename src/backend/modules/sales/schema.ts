@@ -20,6 +20,7 @@ type Decimal = Prisma.Decimal;
 export const SALE_ERROR_CODES = [
   "INVALID_INPUT",
   "DUE_BEFORE_INVOICE",
+  "NUMBER_LIMIT",
   "FULLY_PAID",
   "NOT_FOUND",
   "FORBIDDEN",
@@ -113,6 +114,12 @@ export const refuse = {
   }),
   dueBeforeInvoice: (): SaleError => ({ code: "DUE_BEFORE_INVOICE", message: "The due date can't be before the invoice date.", field: "dueDate" }),
   fullyPaid: (): SaleError => ({ code: "FULLY_PAID", message: "This invoice is fully paid, so it can't be edited. Take a payment off it first." }),
+  numberLimit: (longPrefix: boolean): SaleError => ({
+    code: "NUMBER_LIMIT",
+    message: longPrefix
+      ? "This year already has 9,999 invoices. Set a 2-letter invoice prefix in Settings › Company, then issue again."
+      : "This year's invoice numbers have reached the 16-character GST limit, so no more invoices can be issued this year.",
+  }),
   walkInArchived: (): SaleError => ({ code: "WALK_IN_ARCHIVED", message: "The walk-in customer is archived. Restore it in Contacts or choose another customer.", field: "contactId" }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),
   buyerState: (): SaleError => ({
