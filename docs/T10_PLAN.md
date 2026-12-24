@@ -1,8 +1,21 @@
 # T10 Payments - build plan
 
-Status: proposal for the owner. No code. Nothing is built until the owner answers the open questions and approves S0. Written 19 Dec 2026, on top of T07 (purchase bills) and T09 (sales, built).
+Status: built. Written 19 Dec 2026, on top of T07 (purchase bills) and T09 (sales, built).
 
 Binding: `PROJECT_BRIEF.md` (T10; D3: manual entry only, no UPI, bank or card integration), `ARCHITECTURE.md` (sections 1, 4, 5, 6, 6a, 7), `T06_PLAN.md` (stock is not touched by payments), `T07_PLAN.md` (purchase bills) and `T09_PLAN.md` (sales, numbering, cancel and edit rules).
+
+## Superseded (24 Dec 2026)
+
+Built. Where the text below differs, this list wins.
+
+**Built differently:**
+- A payment cannot be dated before the invoice or bill it settles (`DATE_BEFORE_DOCUMENT`). This replaces open back-dating (question 8) and "Allowed" in section 8.
+- Taking a payment off an invoice or bill needs a reason, 3 to 200 characters (4.3).
+- A retry with the same request id but different values is refused (`KEY_REUSED`).
+- Added: an invoice can be issued and paid in one step (T09).
+
+**Owner decision, not built yet:**
+- **Paid-invoice lock:** once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. This replaces `AMEND_BELOW_PAID` (4.6, section 8), which today still allows an edit down to the amount paid. Cancelling is already refused (`HAS_PAYMENTS`).
 
 ## Open questions (answer these first)
 

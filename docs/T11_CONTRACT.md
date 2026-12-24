@@ -22,12 +22,12 @@ Reports write nothing, need no migration (every index they use exists, section 9
 | R2, R3, R4, R5, R6, R7, R10 | OWNER and ADMIN |
 
 - `authorize` rules (checked in the service, for the screen, the CSV and the print view alike): `report.basic` = any member (R1, R8, R9); `report.full` = OWNER/ADMIN with the refusal "Not allowed for your role." Returns `FORBIDDEN`, no data.
-- Staff never see a cost, value or purchase figure: R1 has none, R8 and R9 carry quantities only (no cost price, no value, no `unitCost`).
+- Staff never see a cost, value or purchase figure in reports (the rule for other screens is settled in T12): R1 has none, R8 and R9 carry quantities only (no cost price, no value, no `unitCost`).
 - Hub `listAvailableReports(ctx)` returns the ids the role may open, so the menu and the service cannot disagree.
 
 ## 3. The ten reports
 
-Common filter inputs: `from`, `to`, `page`. Row order is always date then number then id, so the page is stable.
+Common filter inputs: `from`, `to`, `page`. Row order is each report's own, always ending in an id so the page is stable: R1 and R2 newest first (date, number, id, all descending); R3 by month; R4 and R5 largest `open` first, then name; R6 date, then time entered; R7, R8 and R10 by name; R9 largest `shortBy` first, then name.
 
 ### R1 Sales register (`salesRegister`)
 
@@ -114,7 +114,7 @@ Common filter inputs: `from`, `to`, `page`. Row order is always date then number
 5. R7 `value` total = sum of `onHand * costPrice` rounded per row; its `onHand` equals `stock:check`'s balance; R8 `closing` equals R7 `onHand` per item (when `to` is today).
 6. R9 rows are a subset of the stock list's "Low stock" and "Out of stock" filter results.
 7. R10 `quantity` per recipe = sum of the `PRODUCTION_IN` movement lines of those orders (net of cancels).
-8. Every `href` opens a document whose total equals the row's total.
+8. Every `href` to a document opens one whose total equals the row's total, except a cancelled row (shown at 0; its document keeps its total).
 9. Switching a document to `CANCELLED` removes it from every total and keeps R1 and R2 listing it at 0.
 10. **Charts equal tables (section 12).** For the same filters: the sum of `chart.byMonth.total` = the R1 / R2 totals `total`; the sum of `byMonth.count` = totals `count`; `chart.buckets` = the R4 / R5 totals row; the sum of `GstMonth.outTax` = R3 `outCgst + outSgst + outIgst` totals, and likewise `inTaxClaimable`; the sum of `chart.byKind.value` (with "Other types") = R7 `value`, and the sum of its `count` = R7 `count`; the sum of `chart.series.points` for one item: `opening + in - out` = R8 `closing` for that item; the sum of `productionOutput.chart.byMonth.orders` = R10 `orders`, and with `outputItemId` set, the sum of `quantity` = that recipe row's `quantity`.
 11. **Top 5 are really the top 5.** Each `topCustomers`, `topSuppliers` and `topContacts` list is the first 5 of the same grouped query that the register or ageing rows come from, ordered by amount descending, then name, then id; each amount equals that contact's own total in the table (filter the table by `contactId` to prove it). Cancelled documents never appear.
@@ -159,7 +159,7 @@ exportReport(ctx, { report: ReportId, ...thatReport'sFilters }): { filename: str
 - **Format:** UTF-8 with a byte-order mark; `\r\n` line ends; comma separator; a text cell is quoted when it holds a comma, quote or line break, with quotes doubled; header row first, in the screen's column order, with plain English headings (`Date`, `Invoice`, `Taxable value`). Dates `YYYY-MM-DD`. Money plain with 2 places (`11800.00`), quantities with 3, no thousands separator, no currency sign. `status` and `type` as words, not codes.
 - **Spreadsheet formula safety:** a text cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading `'` (numbers are not text cells and are not touched). A buyer named `=cmd` must not run in Excel.
 - **Cap:** 50,000 data rows. The service counts first; over the cap it refuses with `TOO_MANY_ROWS` ("This report has N rows. Choose a shorter range; the limit is 50,000.") and sends no file. Decided here: refuse rather than a silently short file, so a total can never be quietly wrong.
-- **Stream:** read from the database in 1,000-row batches with keyset order (date, number, id), write each batch out and drop it. Memory stays flat at 50,000 rows.
+- **Stream:** read from the database in batches of `EXPORT_BATCH` rows, in the report's own order (section 3), write each batch out and drop it. Memory stays flat at 50,000 rows.
 - **File name:** `<report>_<from>_<to>.csv` (ageing and low stock: `<report>_<today>.csv`). No customer, supplier or company name in it.
 - **Rate limit:** 10 exports per user per minute, `RATE_LIMITED` beyond. shortcut: counted in memory per server instance (serverless, so only approximate); upgrade to a database counter with the pilot-gate rate limits.
 - The CSV for the GST summary ends with the line `For your accountant to file. Moppo does not file GST.`
@@ -170,13 +170,13 @@ exportReport(ctx, { report: ReportId, ...thatReport'sFilters }): { filename: str
 |---|---|
 | R1 | `/sales/<saleId>` |
 | R2 | `/purchases/<purchaseId>` |
-| R3 | none in V1 (a month row opens nothing; the month's registers are one click away with the dates preset) |
+| R3 | no `href`: the row itself opens nothing. Its "Sales" and "Purchases" links open `/reports/sales-register` and `/reports/purchase-register` with the month's `from` and `to` |
 | R4, R5 | `/reports/statement/<contactId>?side=...` |
 | R6 | `/sales/<id>`, `/purchases/<id>`, `/payments/<id>` by `type` |
 | R7, R8, R9 | `/items/<itemId>` (the stock ledger tab) |
 | R10 | `/production/recipes/<recipeId>` |
 
-The rows give the path as a string; Frontend does not build links itself.
+The rows give the path as a string; Frontend does not build links itself, except the two R3 month links.
 
 ## 8. The "how this was worked out" line (`basis`)
 

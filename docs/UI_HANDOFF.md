@@ -168,10 +168,10 @@ The sidebar groups pages by business flow. This replaces the two flat sections "
 |---|---|---|---|
 | Dashboard | link | `LayoutDashboard` | /dashboard |
 | Contacts | link | `Users` | /contacts |
-| Inventory | group | `Package` | Items (/items), Stock (/stock), Production (/production, soon) |
+| Inventory | group | `Package` | Items (/items), Stock (/stock), Production (/production/orders) |
 | Buying | group | `ShoppingCart` | Purchases (/purchases) |
-| Selling | group | `ReceiptText` | Sales (/sales, soon), Payments (/payments, soon), Customer groups & pricing (soon) |
-| Reports | link | `BarChart` (as now) | /reports (soon) |
+| Selling | group | `ReceiptText` | Sales (/sales), Payments (/payments), Customer groups & pricing (soon) |
+| Reports | link | `BarChart` (as now) | /reports |
 | Settings | group | `Settings` | Company (/settings/company), Custom fields (/settings/custom-fields), Item types and units (/settings/item-setup), Team & roles (soon) |
 
 - Sub-page rows have **no icon** in the sidebar (shadcn sub-menu pattern; the guide line does the grouping). Sub-page icons stay in `nav.ts` because the /settings index page renders them. Each page has its own icon, and none repeats its group's icon or suggests something else: Purchases `FileInput`, Sales `FileOutput`, Payments `Banknote` (not a truck or a card), Stock `Warehouse`, Production `Factory`, Items `Package`.
@@ -179,7 +179,7 @@ The sidebar groups pages by business flow. This replaces the two flat sections "
 - Group ids (lowercase label: `inventory`, `buying`, `selling`, `settings`) are used for the saved state and, later, for hiding.
 - Data shape in `moppo/nav.ts` (no JSX): one `NAV` array of entries, each either a `NavLink` or `{ id, label, icon, children: NavLink[] }`. `SETTINGS_NAV` stays as the Settings group's `children` for the /settings index. Adding a module later means adding one child; adding a group means adding one entry.
 
-**Mockups** (256px sidebar, 64px rail; `■` = 2px primary bar + `bg-muted`; `·` = active marker on a closed heading, see below).
+**Mockups** (drawn before Stock, Production, Sales, Payments and Reports were built; those rows are now normal links) (256px sidebar, 64px rail; `■` = 2px primary bar + `bg-muted`; `·` = active marker on a closed heading, see below).
 
 ```
 Expanded (on /items, Buying + Selling closed)     Collapsed group holds the current page
@@ -214,7 +214,7 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 - `Collapsible` wraps one `SidebarMenuItem`; the heading is `SidebarMenuButton` rendered as `CollapsibleTrigger` (a `<button>`), same height, padding, icon size and 14/20 400 text as a link row. It only opens or closes; it never navigates. /settings stays reachable from the breadcrumb ("Settings › …") and the account menu.
 - Arrow: `ChevronRight` 16px, `ml-auto`, `text-muted-foreground`, rotates 90° when open (`data-panel-open` / `aria-expanded`), 150ms ease-out. Right side, because the left holds the group icon and a left arrow would break the icon column.
 - Pages: `CollapsibleContent` → `SidebarMenuSub` → `SidebarMenuSubItem` → `SidebarMenuSubButton` rendered as `Link`, `h-8` (matches top rows; the default `h-7` is too tight), 14/20 text. Panel height animates 0 → `var(--collapsible-panel-height)` in 150ms ease-out; reduced motion: instant.
-- A group whose pages are all "Coming soon" (Buying, Selling today) is still a normal, openable heading, so people can see what is coming.
+- A group whose pages are all "Coming soon" (none today) is still a normal, openable heading, so people can see what is coming.
 - Several groups can be open at once (no accordion).
 
 **Which row shows the current page (one rule: the visible row closest to the page is marked).**
@@ -262,9 +262,9 @@ Expanded (on /items, Buying + Selling closed)     Collapsed group holds the curr
 7. Close Inventory, then go to /items from the address bar: Inventory is open on load with Items marked; there is no visible jump after the page loads.
 8. On /items/<id>/edit, Items is marked active. Close Inventory while on that page: the Inventory heading shows the active bar and `bg-muted`.
 9. On /settings (index) the Settings group is open and no sub row is marked; on /profile nothing is marked. Breadcrumb on /items is the home icon (labelled "Dashboard") then "Inventory › Items", with "Inventory" not clickable; on /dashboard it is just "Dashboard".
-10. "Coming soon" rows (Production, Sales, Payments, Customer groups & pricing, Reports, Team & roles) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
+10. "Coming soon" rows (Customer groups & pricing, Team & roles) are muted, do nothing on click, and show the "Coming soon" tooltip on hover and on keyboard focus.
 11. Keyboard only: Tab reaches every heading and every visible page in visual order; pages inside a closed group are skipped; Enter and Space toggle a heading and focus stays on it; a screen reader announces the heading as a button, expanded or collapsed.
-12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production (Production disabled with "Coming soon"); choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
+12. Ctrl+B to the icon rail: seven icons, the Inventory icon marked on /items; hovering or clicking Inventory opens a flyout titled "Inventory" with Items, Stock, Production; choosing Items navigates and closes it; Esc closes it and focus returns to the icon. Ctrl+B back: the groups are as they were.
 13. 375px: the sheet shows the same groups and saved state; tapping a heading keeps the sheet open, tapping Items navigates and closes it.
 14. With `prefers-reduced-motion: reduce`, groups and the chevron change instantly.
 15. `npx tsc --noEmit` and `npx eslint src` exit 0; no horizontal scroll in the sidebar at 256px ("Customer groups & pricing" fits on one line).
@@ -366,7 +366,7 @@ Skeletons use the shadcn default pulse and match the final layout exactly (same 
 ### Toasts (sonner)
 
 - One `Toaster`, mounted once in the root layout. At most 3 toasts are visible; the oldest is dismissed when a fourth arrives. Error toasts are not auto-dismissed while hovered.
-- Success: green icon, `bg-success text-success-foreground`, 3000ms. Error: red icon, `bg-destructive text-destructive-foreground`, 5000ms, action "Dismiss". Warning: amber icon, `bg-warning text-warning-foreground`, 4000ms. Loading: spinner, `bg-muted text-muted-foreground`, until finished.
+- Every toast is a `bg-popover` panel; only the icon is coloured (O11). Success: green icon, 3000ms. Error: red icon, 5000ms, action "Dismiss". Warning: amber icon, 4000ms. Loading: spinner, until finished.
 - The feature component fires the toast after a successful server action. Copy examples: "Contact added.", "Contact saved.", "Contact archived.", "Contact restored.", "Unit renamed.", "Item type saved.".
 - Contact and item forms give their toasts one id per form (`contact-form`, `item-form`): a new error replaces the last one, and the success toast replaces any error left from an earlier try.
 
@@ -410,7 +410,7 @@ Applies to login, signup, the profile password change and any other password fie
 
 ## Screen specs
 
-Common: every page is a server component that calls `getSession()` and redirects to `/login` without one. Data-entry routes (contacts, items, custom fields) use `requireSession()`; item-setup routes use `requireRole(["OWNER","ADMIN"])`, and other roles are sent to `/dashboard`. Every page renders inside the shell through the `src/app/(app)/layout.tsx` route group. Forms use `useActionState` with server actions; the result shape is `{ ok: true, id? }` or `{ errors: string[] }`.
+Common: every page is a server component that calls `getSession()` and redirects to `/login` without one. Data-entry routes (contacts, items, custom fields) use `requireSession()`; item-setup routes use `requireRole(["OWNER","ADMIN"])`, and other roles are sent to `/dashboard`. Every page renders inside the shell through the `src/app/(app)/layout.tsx` route group. Forms use `useActionState` with server actions; the result shape is the one in `ARCHITECTURE.md` section 4 (legacy, older modules only: `{ ok: true, id? }` or `{ errors: string[] }`).
 
 ### Login and signup
 
@@ -502,6 +502,7 @@ The business profile: name, GST registration, GSTIN, state, address and contact 
   - "State" (`Combobox`, type to filter; options "Gujarat", "Maharashtra", … each with its two-digit code muted on the right; includes the union territories; required for every registration type). Caption: "Decides CGST + SGST or IGST on purchase bills."
   - "GSTIN" (`Input`, `font-mono`, uppercased and trimmed as typed; placeholder "e.g. 27ABCDE1234F1Z5"). The caption follows the registration: Regular and Composition → "Required. The first two digits are your state's code."; Not registered → "Add it only if you have one."; nothing chosen yet → "Choose a registration type first." The asterisk shows only when it is required, and the label reads "GSTIN (optional)" for Not registered. When the state is still empty and a full valid GSTIN is typed, the state fills in from its first two digits.
 - Card "Address": "Address (optional)" (one line), "City (optional)", "Pincode (optional)" (6 digits).
+- Card "Invoices": "Invoice prefix (optional)" (blank uses INV) and "Invoice footer (optional)". The prefix is at most 3 letters or digits, so the invoice number fits GST's 16 characters (brief D12; not built yet, the field still takes 8).
 
 **Right card "Your registration"** changes with the chosen type, and always ends with the line "Changing it affects bills received afterwards. Earlier bills keep the registration they were filed under."
 - Nothing chosen: "Choose a registration type to see what it changes."
@@ -664,9 +665,13 @@ Feature `features/production/`; sidebar entry "Production" (Inventory group). Tw
 - **Orders:** list newest first with All / Draft / Completed / Cancelled. Add order picks the item and quantity and shows the parts needed. The order page shows Parts (needed, on hand, short by), Complete order (disabled with "Short of: ..." when stock is short), a before and after dialog, Cancel order (reason, with preview) for completed orders, Change quantity, Cancel draft.
 - Messages from the service are shown as they are.
 
+### Sales, Payments and Reports (built)
+
+Specs: Sales in `T09_PLAN.md` section 7, Payments in `T10_PLAN.md` section 7 (read the "Superseded" list at the top of each first), Reports in `T11_SCREENS.md`.
+
 ### Later screens (not built)
 
-- **Items list and view with stock (stock ledger):** on hand (read-only sum of movements) and a low-stock marker at or below the reorder level, in `text-warning`. Mobile keeps name, on hand and price; the rest scrolls. The item form shows on hand read-only with the note "Updated by stock movements".
+- **Items list and view with stock (built in T06, kept for reference):** on hand (read-only sum of movements) and a low-stock marker at or below the reorder level, in `text-warning`. Mobile keeps name, on hand and price; the rest scrolls. The item form shows on hand read-only with the note "Updated by stock movements".
 - **Onboarding interview (deferred):** the first run asks about the business and creates real records from the answers. Under two minutes of typing, every screen skippable, resumable from Settings, "Step X of 5" throughout. 1) What does your business do? — creates the company (name, ₹, time zone). 2) What do you buy and keep on the shelf? — item types with the right flags. 3) What do you assemble? — finished-good type with the recipe flag and a placeholder finished item. 4) Who do you sell to and buy from? — the first contact. 5) First item to sell — name, unit and selling price; HSN and GST left for the accountant. Done → dashboard with a setup checklist. Real copy only.
 
 ## Stack and rules

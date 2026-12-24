@@ -170,8 +170,8 @@ Decided by owner: default, all 8 (accepted 20 Dec 2026). The plan is final; S0 s
 | # | Decision | Decided by owner: default |
 |---|---|---|
 | 1 | **Date range.** Which default period and how long can one report run? | Decided by owner: default. Current financial year by default; up to 2 years per run. |
-| 2 | **Who sees what.** Can staff see purchases, cost prices and GST? | Decided by owner: default. Staff: sales register and stock movement and low stock. Owner and Admin: everything else. |
-| 3 | **Ageing by what date.** Invoice or bill date, or due date? | Decided by owner: default. Document date, buckets 0 to 30, 31 to 60, 61 to 90, over 90 days. Due dates later, when bills carry them. |
+| 2 | **Who sees what.** Can staff see purchases, cost prices and GST? | Decided by owner: default. Staff: sales register and stock movement and low stock. Owner and Admin: everything else. This covers reports only; who sees costs on other screens is settled in T12 (brief D13). |
+| 3 | **Ageing by what date.** Invoice or bill date, or due date? | Decided by owner: default. Document date, buckets 0 to 30, 31 to 60, 61 to 90, over 90 days. Bills already carry an optional due date; invoices get one before T13 (brief D14). Ageing stays by document date. |
 | 4 | **GST summary basis.** Which documents, and when? | Decided by owner: default. Issued invoices and received bills by their date; cancelled excluded; bills of supply show value with zero tax. Accountant confirms before filing. |
 | 5 | **Export format.** CSV, print view, or a server PDF? | Decided by owner: default. CSV plus print view (browser "Save as PDF"). No server PDF in V1. |
 | 6 | **Stock value.** Which price? | Decided by owner: default. Current cost price on the item, labelled "at current cost". No FIFO or average cost in V1. |

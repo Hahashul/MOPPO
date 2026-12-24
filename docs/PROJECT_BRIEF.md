@@ -20,9 +20,9 @@ Agreed with the owner on 20 Nov 2026; status updated 18 Dec 2026. The original p
 | T06 | Stock ledger: append-only lines, a balance table kept in step, opening stock, adjustments and reversals, no stock below zero | Done: tested and security-reviewed, 5 Dec 2026 |
 | T07 | Purchases: supplier bills, one transaction, idempotency key | Done: released 8 Dec 2026 (main 387b594) |
 | T08 | Production: recipes and orders through the ledger | Done: tested, security-reviewed and live, 18 Dec 2026 (migration M3 applied; restore point Neon branch `pre-m3-2026-12-18`) |
-| T09 | Sales with GST: per-item tax rate, HSN from item, one price per item, invoice PDF (added to V1 on 8 Dec 2026) | Planned |
-| T10 | Payments: received and paid, manual entry, outstanding per contact | Planned |
-| T11 | Reports: stock, low stock, sales, receivables, payables | Planned |
+| T09 | Sales with GST: per-item tax rate, HSN from item, one price per item, invoice PDF (added to V1 on 8 Dec 2026) | Built, Dec 2026 (print page with "Save as PDF") |
+| T10 | Payments: received and paid, manual entry, outstanding per contact | Built, Dec 2026 |
+| T11 | Reports: stock, low stock, sales, receivables, payables | Built, Dec 2026 |
 | T12 | Roles: staff blocked from Settings, owner-only company settings | Planned |
 | T13 | Dashboard: today/month sales, receivables, payables, low stock, overdue, quick actions | Planned |
 
@@ -33,6 +33,7 @@ Also in V1 (added by the owner, 8 Dec 2026):
 - Dark mode and skeleton screens, next after the automatic tests.
 - Tests: run automatically on every push (next, before dark mode), tests for each new module, screen tests, and tests for older untested parts.
 - Before the pilot: plain rewrite of on-screen text, "Adjust stock" button on the opening stock page, phone layout, login and signup safety fixes.
+- Before real customers: every question in `ACCOUNTANT_CHECKLIST.md` answered (gate).
 
 Detailed documentation follows V1.
 
@@ -58,7 +59,7 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 
 | # | Topic | Decision |
 |---|---|---|
-| D1 | GST invoice format | Rate per item (editable), HSN from item, numbers `INV-2026-0001` with company prefix and yearly reset; accountant confirms before pilot. |
+| D1 | GST invoice format | Rate per item (editable), HSN from item, numbers `INV/2026-27/0001` with company prefix, restarting each 1 April (format changed in T09; prefix cap in D12); accountant confirms before pilot. |
 | D2 | Batch tracking | Not in V1. Trace is the recipe plus production order. |
 | D3 | Payments | Manual entry of any amount; no UPI, bank or card integration. |
 | D4 | Pilot | Factory starts only after all 13 modules, beside Excel until then. |
@@ -69,10 +70,14 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 | D9 | Signup landing | Signup goes straight to the dashboard in V1; the 5-screen business interview is deferred, not cancelled. |
 | D10 | New-company presets | A new company is seeded with a light-manufacturing set: item types (raw material, component, sub-assembly, finished good, trading item, consumable, service) and units (piece, set, box, metre, roll, kilogram, litre, sheet). Editable and deletable like any other. |
 | D11 | Permanent delete | Allowed for custom fields, item types and units (in Settings) and for contacts and items (OWNER/ADMIN only, added 3 Dec), behind a confirmation that names the record and says it cannot be undone. Refused while anything uses the record, and the message says what and suggests archive/hide instead. Every delete writes a `DELETE` audit row. |
+| D12 | Invoice number prefix (24 Dec) | At most 3 characters, because GST Rule 46 allows 16 in the whole number and `INV/2026-27/0001` is exactly 16. **Not built yet:** settings still accept 8. |
+| D13 | Who sees costs (24 Dec) | Staff see no cost, value or purchase figure **in reports**. The full rule for other screens is settled in T12. |
+| D14 | Due date and overdue (24 Dec) | An invoice may carry an optional due date. With no due date, it is overdue when unpaid 30 days after the invoice date. **Not built yet:** build before T13; it needs a migration. |
+| D15 | Paid-invoice lock (24 Dec) | Default: once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. The accountant confirms it (`ACCOUNTANT_CHECKLIST.md`, question 5). **Not built yet for edits;** cancelling is already refused. |
 
 ## 7. Next gate
 
-Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T08 are done (T07 Purchases released 8 Dec 2026, T08 Production live 18 Dec 2026). Next order: automatic tests on every push, then dark mode and skeleton screens, then T09 (Sales with GST). Nothing is built without the owner approving the change.
+Architecture Doc and Design System are agreed (see `docs/ARCHITECTURE.md`, `docs/UI_HANDOFF.md`). T01–T08 are done (T07 Purchases released 8 Dec 2026, T08 Production live 18 Dec 2026) and T09–T11 are built. Next order: the unbuilt parts of D12, D14 and D15, then T12, then T13. Nothing is built without the owner approving the change.
 
 ## 8. Open items
 

@@ -1,0 +1,64 @@
+# Accountant checklist
+
+**Gate: no real customer uses Moppo until the accountant has answered every question here.** The owner asks; the answers are written in this file. A "No" becomes a change to Moppo before launch. Nothing below is tax advice: it says what Moppo does and asks if that is right.
+
+Status: open, 24 Dec 2026. Accountant's name and date of answers: ____
+
+## Editing and cancelling invoices
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 1 | Before the month's GST return is filed, may an issued invoice be edited, keeping its number, with a reason and a full history? | | |
+| 2 | After the month's GST return is filed, may an issued invoice still be edited? (Moppo does not know when a return is filed, so it does not stop this today.) | | |
+| 3 | After the month's GST return is filed, may an issued invoice still be cancelled? (Same: not stopped today.) | | |
+| 4 | If 2 or 3 is "No": should Moppo lock a month once the owner marks it as filed? | | |
+| 5 | Paid-invoice lock. Our default: "once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first." Is this right? | | |
+| 6 | When a payment is reversed only to correct an invoice, is it fine to record the same payment again on the corrected invoice? | | |
+
+## Credit notes
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 7 | Moppo has no credit or debit notes yet. Can the business start without them? | | |
+| 8 | Must goods returned after the invoice always go through a credit note, not a cancelled invoice? | | |
+| 9 | Must a price or tax correction after filing always go through a credit or debit note? | | |
+
+## HSN codes
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 10 | Must every invoice line show an HSN code for this business? (Today Moppo issues an invoice with a blank HSN and shows no warning.) If yes, write how many digits. | | |
+| 11 | Should Moppo refuse to issue an invoice with a blank HSN code? | | |
+
+## GST rates
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 12 | Invoice lines accept only these rates: 0, 0.25, 3, 5, 12, 18 and 28 percent. Is this the full and current list? (Rates reportedly changed in September 2025; we have not verified this.) If no, write the correct list and the date it applies from. | | |
+| 13 | Must older invoices keep the rate they were issued with after a rate change? | | |
+
+## Invoice numbers
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 14 | Is the format `INV/2026-27/0001` fine (prefix, financial year, number, restarting each 1 April)? | | |
+| 15 | We read GST Rule 46 as at most 16 characters, unique within a financial year. Is that right? (So the prefix is capped at 3 characters. Number 10,000 in one year would still make 17.) | | |
+| 16 | Is it fine that a cancelled invoice keeps its number, and the number is never used again? | | |
+
+## Due date and overdue
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 17 | Is it fine that the due date on an invoice is optional? | | |
+| 18 | With no due date, we call an invoice overdue when it is unpaid 30 days after the invoice date. Is that a sensible default? | | |
+
+## Also open from earlier plans
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 19 | Is the buyer's state enough to choose CGST and SGST or IGST, with the buyer's GSTIN optional? | | |
+| 20 | Is it fine to leave the invoice total exact to the paisa, with no round-off? | | |
+| 21 | Is the bill of supply (for Composition and Not registered businesses) worded correctly? Show the printed page. | | |
+| 22 | Are the two purchase points in `T07_PLAN.md` section 14 (a) and (b) right: rounding GST per line, and GST in stock cost by registration type? | | |
+| 23 | Are the months and the input tax split in the GST summary report right? (`T11_PLAN.md`, risk 1) | | |
+| 24 | Is it right to keep extra money "on account", and to enter a bounced cheque as a cancelled payment? (`T10_PLAN.md`, risk 1) | | |

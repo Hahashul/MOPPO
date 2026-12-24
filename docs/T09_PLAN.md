@@ -4,6 +4,27 @@ Status: approved by the owner (19 Dec 2026): all defaults in the questions below
 
 Binding: `PROJECT_BRIEF.md` (T09: per-item tax rate, HSN from item, one price per item, invoice PDF; D1 invoice format; D5 India and INR), `ARCHITECTURE.md` (sections 1, 4, 5, 6, 7), `T07_PLAN.md` (GST helper, numbering, cancel by reversal) and `T08_PLAN.md` (the format this plan follows).
 
+## Superseded (24 Dec 2026)
+
+Built. Where the text below differs, this list wins.
+
+**Built differently:**
+- Editing an issued invoice (question 7, 4.6): any member may change quantities, lines and the note. Only OWNER/ADMIN may change the customer, or set a price or GST rate that is not already on the invoice or the item. Only OWNER/ADMIN may invoice a line at price 0.
+- `supplyType` is `INTRA` | `INTER` | `NONE`, not `SAME_STATE` | `OTHER_STATE` | `NONE`.
+- A line's GST rate must be in `GST_SLABS` (`sales/schema.ts`), not any rate from 0 to 100.
+- Staff may date an invoice today or earlier, within the current financial year. OWNER/ADMIN may use other dates.
+- A retry with the same request id but different values is refused (`KEY_REUSED`).
+- Added: issue and take payment in one step, and a "Walk-in customer" for counter sales.
+- Cancelling an invoice with payments is refused (`HAS_PAYMENTS`, T10), not allowed as section 8 says.
+- A blank HSN is allowed on issue, but the warning from question 5 was not found in the code.
+
+**Owner decisions, not built yet:**
+- **Prefix:** the invoice number prefix is at most 3 characters. GST Rule 46 allows 16 characters in the whole number, and `INV/2026-27/0001` is exactly 16. Settings and `prefixOf` still accept 8; a longer prefix already saved must be shortened. Number 10,000 in one year would make 17 characters.
+- **Paid-invoice lock:** once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. This replaces the edit rule in 4.6 for paid invoices.
+- **Due date:** optional on an invoice. With no due date, an invoice is overdue when unpaid 30 days after the invoice date. Build before T13.
+
+The accountant confirms these in `ACCOUNTANT_CHECKLIST.md`.
+
 ## Open questions (answer these first)
 
 Owner decision (19 Dec 2026): questions 1 to 6 and 8 approved as the defaults below; question 7 changed. The accountant confirms items 1, 2, 3, 4, 5, 6 and the edit rule (section 4.6) before real use.

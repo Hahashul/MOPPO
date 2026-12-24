@@ -8,7 +8,7 @@ Every business table carries `companyId`. A coder never writes tenant data with 
 
 Tenant models: Contact, Item, ItemKind, Unit, Warehouse, StockMovement, StockBalance, Purchase, PurchaseLine, NumberSequence, AuditLog, Membership, CustomFieldDefinition. `User` and `Company` are deliberately global; the company profile service (`modules/company`) reads and writes only `where: { id: ctx.companyId }`.
 
-- Services take `companyId: string` first and pass it to `db()`. A read without it fails review.
+- Services take `ctx` first (§4) and pass `ctx.companyId` to `db()`. Legacy: the older modules (contacts, items, custom fields, item setup) take `companyId: string` first; do not copy that. A read without it fails review.
 - Raw SQL bypasses the extension. New raw SQL must add `AND "companyId" = ${companyId}` by hand, like the custom-field sort does today (`setFieldSortAction` saves the choice in `Company.settings.customFieldSort` and rewrites `sortOrder`; contact and item forms follow that order).
 - Actions start with `requireSession()` or `requireRole(allowed)` (`src/backend/auth/permissions.ts`). `getSession()` verifies the JWT and re-checks the Membership row, `user.isActive`, and the JWT `authVersion`.
 
@@ -111,7 +111,7 @@ Applied by migration `20261202120000_schema_conventions` (2 Dec 2026), which add
 
 Server actions only; no REST layer.
 
-- Result shape: `{ ok: true, id? }` / `{ errors: string[] }`, or `{ ok: true }` / `{ error: string }`. One shape per module.
+- Result shape: `{ ok: true, data }` / `{ ok: false, error: { code, message } }` (§4). Legacy, older modules only: `{ ok: true, id? }` / `{ errors: string[] }`, or `{ ok: true }` / `{ error: string }`.
 - Zod `safeParse` at the action boundary; every module returns its messages through `friendlyError()` (`src/backend/lib/errors.ts`), which passes Zod and service messages through, logs database errors in full server-side and maps P2002 to the module's duplicate wording.
 - Not found throws a named `Error`, caught by the action.
 - `revalidatePath` after writes.
