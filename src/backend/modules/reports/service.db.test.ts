@@ -742,9 +742,10 @@ describe("speed at 50,000 invoice lines", () => {
 
   afterAll(async () => {
     console.log("report times (ms, slowest of 5 runs):", JSON.stringify(times));
+    // Stock lines cannot be deleted, so their balances stay too (else `stock:check` reports them).
     // Best effort: take the speed-test rows back out so the test branch doesn't grow (documents can be locked against deletion).
     try {
-      for (const table of ["PaymentAllocation", "Payment", "SaleLine", "Sale", "PurchaseLine", "Purchase", "StockBalance", "StockMovement"]) {
+      for (const table of ["PaymentAllocation", "Payment", "SaleLine", "Sale", "PurchaseLine", "Purchase"]) {
         await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "companyId" = $1`, co());
       }
     } catch {
