@@ -1,5 +1,6 @@
 "use client";
 
+import { GST_SLABS } from "@/backend/lib/gst-rates";
 import { useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { SellableItemOption } from "@/backend/modules/sales/schema";
@@ -14,10 +15,8 @@ import { emptyLine, type DraftLine, type LineItem } from "./draft";
 import { searchItems } from "./lookups";
 
 const MAX_LINES = 100; // the service refuses more
-// The GST slabs the service accepts (GST_SLABS in the sales schema, which a screen can't import).
-const SLABS = ["0", "0.25", "3", "5", "12", "18", "28"];
 // "18.00" from an item is the 18 slab; anything else shows as it is.
-const slabOf = (rate: string) => SLABS.find((s) => rate.trim() !== "" && Number(s) === Number(rate)) ?? "";
+const slabOf = (rate: string) => GST_SLABS.find((s) => rate.trim() !== "" && Number(s) === Number(rate)) ?? "";
 
 type Props = {
   lines: DraftLine[];
@@ -167,7 +166,7 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                           <SelectValue placeholder="—">{(v: string) => (v ? `${v}%` : "—")}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          {SLABS.map((s) => (
+                          {GST_SLABS.map((s) => (
                             <SelectItem key={s} value={s}>
                               {s}%
                             </SelectItem>

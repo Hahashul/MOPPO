@@ -29,8 +29,11 @@ test("due date shows as overdue; payments lock cancel, then edit", async ({ page
 
   await page.goto("/sales/new");
   await pickSearch(page, page.locator("#contactId:visible"), "QA Customer", "QA Customer");
-  await page.locator("#invoiceDate").fill(daysAgo(20));
-  await page.locator("#dueDate").fill(daysAgo(10));
+  // Overdue, but never in a closed GST month: after the 10th, stay inside this month.
+  const day = Number(daysAgo(0).slice(8));
+  const invoiced = daysAgo(day > 10 ? Math.min(20, day - 1) : 20);
+  await page.locator("#invoiceDate").fill(invoiced);
+  await page.locator("#dueDate").fill(day > 10 ? invoiced : daysAgo(10));
   await pickSearch(page, page.getByLabel("Line 1 item", { exact: true }), item, item);
   await page.getByLabel("Line 1 quantity", { exact: true }).fill("2");
   await expect(page.getByText("236.00").locator("visible=true").first()).toBeVisible({ timeout: 15_000 });

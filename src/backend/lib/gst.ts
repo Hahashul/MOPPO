@@ -4,6 +4,8 @@ import { round2 } from "./money";
 
 // GST rules shared by purchases (T07) and sales invoices (T09).
 
+export * from "./gst-rates";
+
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
 

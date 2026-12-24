@@ -1,3 +1,4 @@
+import { isSlab, SLAB_MESSAGE } from "@/backend/lib/gst-rates";
 import { isoDate } from "@/backend/lib/date";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -33,6 +34,7 @@ export const SALE_ERROR_CODES = [
   "NOT_SELLABLE",
   "NOT_DRAFT",
   "NOT_ISSUED",
+  "MONTH_CLOSED",
   "ALREADY_ISSUED",
   "SALE_CANCELLED",
   "REASON_REQUIRED",
@@ -113,6 +115,7 @@ export const refuse = {
   dateNotAllowed: (): SaleError => ({
     code: "DATE_NOT_ALLOWED", message: "Invoices are dated today or earlier in the current financial year (April to March). An owner or admin can use other dates.", field: "invoiceDate",
   }),
+  monthClosed: (message: string): SaleError => ({ code: "MONTH_CLOSED", message, field: "invoiceDate" }),
   dueBeforeInvoice: (): SaleError => ({ code: "DUE_BEFORE_INVOICE", message: "The due date can't be before the invoice date.", field: "dueDate" }),
   fullyPaid: (): SaleError => ({ code: "FULLY_PAID", message: "This invoice is fully paid, so it can't be edited. Take a payment off it first." }),
   numberLimit: (longPrefix: boolean): SaleError => ({
@@ -178,15 +181,11 @@ const price = z
     else if (new Decimal(v).gt(MAX_PRICE)) c.addIssue({ code: "custom", message: "Price is too large." });
   });
 
-/** The GST rates an invoice line may carry (percent). */
-export const GST_SLABS = ["0", "0.25", "3", "5", "12", "18", "28"] as const;
-const SLAB_MESSAGE = "GST must be one of 0, 0.25, 3, 5, 12, 18 or 28.";
-
 const percent = z
   .string({ message: SLAB_MESSAGE })
   .trim()
   .superRefine((v, c) => {
-    if (!PLAIN_DECIMAL.test(v) || v.startsWith("-") || decimals(v) > 2 || !GST_SLABS.some((s) => new Decimal(s).eq(v))) {
+    if (!PLAIN_DECIMAL.test(v) || v.startsWith("-") || decimals(v) > 2 || !isSlab(v)) {
       c.addIssue({ code: "custom", message: SLAB_MESSAGE });
     }
   });
@@ -324,6 +323,7 @@ export type SaleView = {
   dueDate: string | null; // the due date the invoice was given, null: none
   dueDay: string; // the day it falls due: the due date, else 30 days after the invoice date
   overdue: boolean; // issued, money still owed, and past the due day (India date)
+  closed: string | null; // why its GST month is closed (no issue, edit or cancel), else null
   supplyType: SupplyKind; // NONE: bill of supply
   supplyTypeKnown: boolean; // false: a draft for a Regular business with no buyer state yet (taxes are provisional)
   billOfSupply: boolean;

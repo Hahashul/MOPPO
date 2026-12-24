@@ -5,6 +5,7 @@ import { isManager } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { GST_STATES } from "@/backend/lib/gstin";
 import { runService } from "@/backend/lib/service-run";
+import { todayIst } from "@/backend/modules/payments/schema";
 import {
   CompanyRefusal,
   invalidFrom,
@@ -56,6 +57,7 @@ const toProfile = (c: Row, role: Role): CompanyProfile => ({
   email: c.email,
   invoicePrefix: setting(c.settings, "invoicePrefix"),
   invoiceFooter: setting(c.settings, "invoiceFooter"),
+  gstFiledUpTo: setting(c.settings, "gstFiledUpTo"),
   updatedAt: c.updatedAt.toISOString(),
   complete: isProfileComplete(c),
   can: { edit: isManager(role), delete: role === "OWNER" },
@@ -89,6 +91,12 @@ export async function updateCompanyProfile(ctx: Ctx, input: unknown): Promise<Co
     const settings: Prisma.JsonObject = { ...((current.settings as Prisma.JsonObject | null) ?? {}), invoicePrefix: prefix, invoiceFooter: footer };
     if (!prefix) delete settings.invoicePrefix;
     if (!footer) delete settings.invoiceFooter;
+    if (v.gstFiledUpTo !== undefined) {
+      // Only a finished month can be filed; a later one would stop today's invoices.
+      if (v.gstFiledUpTo >= todayIst().slice(0, 7)) throw new CompanyRefusal(refuse.filedMonth());
+      if (v.gstFiledUpTo) settings.gstFiledUpTo = v.gstFiledUpTo;
+      else delete settings.gstFiledUpTo;
+    }
     const next = {
       name: v.name,
       taxId: blank(v.gstin),

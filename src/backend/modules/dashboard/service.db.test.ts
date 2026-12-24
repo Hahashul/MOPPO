@@ -85,7 +85,9 @@ beforeAll(async () => {
   first = { id: s.id, version: s.version, contactId: customer.id };
   await issue(A.owner, customer.id, free, "1"); // 118.00, no cost: left out of profit
   await issue(A.staff, customer.id, costed, "1"); // 118.00, cost 40
+  vi.setSystemTime(new Date(`${old}T06:00:00Z`)); // issued back then: that GST month is closed now
   await issue(A.owner, customer.id, costed, "1", old); // 118.00, overdue
+  vi.useRealTimers();
   await draft(A.owner, customer.id, costed, "1");
   await draft(A.staff, customer.id, costed, "1");
 });

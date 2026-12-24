@@ -57,6 +57,9 @@ const ok = <T>(r: { ok: true; data: T } | { ok: false; error: { code: string; me
   return r.data;
 };
 
+// The fixtures are dated December 2026: pin "today" so their GST month stays open.
+vi.setSystemTime(new Date("2026-12-25T06:00:00Z"));
+
 describe("who can do what", () => {
   const all: Role[] = ["OWNER", "ADMIN", "STAFF"];
   const managers: Role[] = ["OWNER", "ADMIN"];

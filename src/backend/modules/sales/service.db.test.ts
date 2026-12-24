@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
 import { deleteItem } from "@/backend/modules/items/service";
 import { checkBalances, getItemLedger, postAdjustment } from "@/backend/modules/stock/service";
 import { recordPayment, removeAllocation } from "@/backend/modules/payments/service";
+import { getCompanyProfile, updateCompanyProfile } from "@/backend/modules/company/service";
 import type { SaleView, SaveDraftInput } from "./schema";
 import {
   amendInvoice,
@@ -122,6 +123,9 @@ async function issued(co: Co, qty = "2", stock = "10") {
   const s = await draft(co.owner, cu.id, [l(it.id, qty)]);
   return { it, cu, sale: (await issue(co.owner, s)).sale };
 }
+
+// The fixtures are dated December 2026: pin "today" so their GST month stays open.
+vi.setSystemTime(new Date("2026-12-25T06:00:00Z"));
 
 describe("saving a draft", () => {
   it("defaults price and rate from the item, works out GST, takes no number and moves no stock", async () => {
@@ -619,5 +623,51 @@ describe("stock history", () => {
     const r = await getItemLedger(A.staff, { itemId: item.id });
     expect(r.ok && r.data.lines[0]).toMatchObject({ refId: sale.id, saleNumber: sale.number, purchaseNumber: null });
     expect(r.ok && r.data.lines[1].saleNumber).toBeNull();
+  });
+});
+
+describe("closed GST month", () => {
+  it("refuses a staff change of the buyer's state on an issued invoice", async () => {
+    const { it, sale } = await issued(A);
+    const change = { id: sale.id, version: sale.version, reason: "qa state", contactId: sale.buyer.contactId, note: "", lines: [l(it.id, "2")], buyerStateCode: "29" };
+    // A customer with a GSTIN keeps its state, so there is nothing to change.
+    expect(code(await amendInvoice(A.staff, change as never))).toBe("NO_CHANGE");
+    const bare = await A.customer(null, { state: "Maharashtra" });
+    const s = await issue(A.owner, await draft(A.owner, bare.id, [l(it.id, "1")]));
+    const moved = { ...change, id: s.sale.id, version: s.sale.version, contactId: bare.id, lines: [l(it.id, "1")] };
+    expect(await amendInvoice(A.staff, moved as never)).toMatchObject({ ok: false, error: { code: "FORBIDDEN", field: "buyerStateCode" } });
+    expect(code(await amendInvoice(A.owner, moved as never))).toBe("OK");
+  });
+
+  it("refuses issue, edit and cancel once the month is filed, and says why", async () => {
+    const { it, cu, sale } = await issued(B);
+    const waiting = await draft(B.owner, cu.id, [l(it.id, "1")], { invoiceDate: "2026-11-05" });
+    expect(code(await issueInvoice(B.owner, { id: waiting.id, version: waiting.version }))).toBe("MONTH_CLOSED"); // closed on 10 Dec
+    await prisma.company.update({ where: { id: B.company.id }, data: { settings: { gstFiledUpTo: "2026-12" } } });
+    const seen = await getSale(B.owner, sale.id);
+    expect(seen).toMatchObject({ ok: true, data: { closed: "GST is filed up to Dec 2026, so that month is closed.", can: { amend: false, cancel: false } } });
+    expect(code(await cancelInvoice(B.owner, { id: sale.id, version: sale.version, reason: "qa closed" }))).toBe("MONTH_CLOSED");
+    const edit = { id: sale.id, version: sale.version, reason: "qa closed", contactId: cu.id, note: "", lines: [l(it.id, "1")] };
+    expect(code(await amendInvoice(B.owner, edit as never))).toBe("MONTH_CLOSED");
+    await prisma.company.update({ where: { id: B.company.id }, data: { settings: {} } });
+    expect(code(await cancelInvoice(B.owner, { id: sale.id, version: sale.version, reason: "qa open again" }))).toBe("OK");
+  });
+
+  it("saves GST filed up to for finished months only, and keeps it when a save leaves it out", async () => {
+    const p = await getCompanyProfile(B.owner);
+    if (!p.ok) throw new Error(p.error.code);
+    const form = {
+      name: p.data.name, gstRegistration: "REGULAR" as const, stateCode: "27", gstin: p.data.gstin ?? "", addressLine: p.data.addressLine ?? "",
+      city: p.data.city ?? "", pincode: p.data.pincode ?? "",
+    };
+    const save = async (over: object) => {
+      const now = await getCompanyProfile(B.owner);
+      if (!now.ok) throw new Error(now.error.code);
+      return updateCompanyProfile(B.owner, { ...form, updatedAt: now.data.updatedAt, ...over });
+    };
+    expect(await save({ gstFiledUpTo: "2026-12" })).toMatchObject({ ok: false, error: { field: "gstFiledUpTo" } });
+    expect(await save({ gstFiledUpTo: "2026-11" })).toMatchObject({ ok: true, data: { profile: { gstFiledUpTo: "2026-11" } } });
+    expect(await save({})).toMatchObject({ ok: true, data: { profile: { gstFiledUpTo: "2026-11" } } });
+    expect(await save({ gstFiledUpTo: "" })).toMatchObject({ ok: true, data: { profile: { gstFiledUpTo: null } } });
   });
 });

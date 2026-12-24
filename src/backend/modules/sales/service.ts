@@ -5,6 +5,7 @@ import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { chargesGst } from "@/backend/lib/gst";
+import { closedReason } from "@/backend/lib/gst-lock";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
@@ -358,15 +359,16 @@ const essence = (s: ReturnType<typeof snapshotOf>) =>
 // ---------- Reading an invoice ----------
 
 /** Due day, overdue and what money already on the invoice still allows. One rule for the view and the list. */
-function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | null; total: Decimal }, role: Role, paid: Decimal) {
+function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | null; total: Decimal }, role: Role, paid: Decimal, company: { settings?: unknown }) {
   const dueDay = dueDayOf(day(s.invoiceDate), s.dueDate ? day(s.dueDate) : null);
   const issued = s.status === "ISSUED";
+  const closed = s.status === "CANCELLED" ? null : closedReason(company, day(s.invoiceDate));
   return {
     dueDay,
     overdue: isOverdue({ dueDay, open: issued && paid.lt(s.total), today: todayIst() }),
     can: {
-      amend: issued && !(paid.gt(0) && paid.gte(s.total)), // a fully paid invoice is locked
-      cancel: issued && isManager(role) && paid.isZero(), // any payment blocks it
+      amend: issued && !closed && !(paid.gt(0) && paid.gte(s.total)), // a fully paid invoice is locked
+      cancel: issued && !closed && isManager(role) && paid.isZero(), // any payment blocks it
     },
   };
 }
@@ -395,7 +397,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
   const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
-  const state = paymentState(s, role, new Decimal(pay.paid));
+  const state = paymentState(s, role, new Decimal(pay.paid), company);
   const balances = wh
     ? await client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } })
     : [];
@@ -441,6 +443,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     dueDate: s.dueDate ? day(s.dueDate) : null,
     dueDay: state.dueDay,
     overdue: state.overdue,
+    closed: s.status === "CANCELLED" ? null : closedReason(company, day(s.invoiceDate)),
     lines: s.lines.map((l) => {
       const have = onHand.get(l.itemId) ?? ZERO;
       const total = need.get(l.itemId);
@@ -631,6 +634,8 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       if (cur.status === "CANCELLED") throw new SaleRefusal(refuse.notDraft());
       if (cur.version !== p.data.version) throw new SaleRefusal(refuse.stale());
       if (!dateAllowed(role, day(cur.invoiceDate))) throw new SaleRefusal(refuse.dateNotAllowed());
+      const closed = closedReason(await loadCompany(tx, co, lock), day(cur.invoiceDate));
+      if (closed) throw new SaleRefusal(refuse.monthClosed(`${closed} Choose a later invoice date.`));
 
       const prep = await prepareIssue(tx, co, cur, lock);
       const stock = await stockCheck(tx, needsOf(prep.lines, prep.items));
@@ -706,6 +711,9 @@ type AmendIn = ReturnType<typeof amendInput.parse>;
 /** Everything an edit needs, worked out once: the new invoice, the stock it holds now and the net change. */
 async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, lock: boolean, role: Role) {
   // A fully paid invoice is locked; a partly paid one stays editable under the rules below.
+  // An edit keeps the invoice date, so this covers the old and the new one.
+  const closed = closedReason(await loadCompany(tx, co, lock), day(cur.invoiceDate));
+  if (closed) throw new SaleRefusal(refuse.monthClosed(closed));
   const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
   if (paid?.gte(cur.total)) throw new SaleRefusal(refuse.fullyPaid());
   const contact = await loadContact(tx, co, v.contactId, lock);
@@ -724,6 +732,7 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   // isn't what the invoice or the item list already has is for an owner or admin.
   if (!isManager(role)) {
     if (!same) throw new SaleRefusal(refuse.forbidden("Only an owner or admin can change the customer on an issued invoice.", "contactId"));
+    if (buyer.stateCode !== cur.buyerStateCode) throw new SaleRefusal(refuse.forbidden("Only an owner or admin can change the customer's state on an issued invoice.", "buyerStateCode"));
     prep.lines.forEach((l, i) => {
       const it = prep.items.get(l.itemId) as ItemRow;
       const price = l.unitPrice ?? it.salePrice;
@@ -886,6 +895,8 @@ export async function cancelInvoice(ctx: Ctx, input: unknown): Promise<SaleResul
       if (cur.status === "CANCELLED" && cur.number) return { replayed: true, back: [] as Back[] };
       if (cur.status !== "ISSUED") throw new SaleRefusal(refuse.notIssuedCancel());
       if (cur.version !== p.data.version) throw new SaleRefusal(refuse.stale());
+      const closed = closedReason(await loadCompany(tx, co, lock), day(cur.invoiceDate));
+      if (closed) throw new SaleRefusal(refuse.monthClosed(closed));
       if (!dryRun && reason.length < 3) throw new SaleRefusal(refuse.reason());
       const payments = await paymentsOn(tx, co, "SALE", id);
       if (payments.length) throw new SaleRefusal(refuse.hasPayments(payments.map((p) => p.number), "Take them off the invoice first."));
@@ -988,14 +999,17 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       client.sale.findMany({ where, orderBy, skip: (f.page - 1) * SALE_PAGE_SIZE, take: SALE_PAGE_SIZE }),
       client.sale.count({ where }),
     ]);
-    const paidOf = await paidOn(client, ctx.companyId, "SALE", rows.map((r) => r.id));
+    const [paidOf, company] = await Promise.all([
+      paidOn(client, ctx.companyId, "SALE", rows.map((r) => r.id)),
+      loadCompany(client, ctx.companyId, false),
+    ]);
     return {
       rows: rows.map((r) => {
         const paid = paidOf.get(r.id) ?? ZERO;
         return {
           id: r.id, status: r.status, number: r.number, contactId: r.contactId, buyerName: r.buyerName,
           invoiceDate: day(r.invoiceDate), total: text(r.total), amended: r.amendCount > 0,
-          paid: text(paid), due: text(r.total.minus(paid)), ...paymentState(r, role, paid),
+          paid: text(paid), due: text(r.total.minus(paid)), ...paymentState(r, role, paid, company),
         };
       }),
       total,

@@ -21,6 +21,7 @@ export type CompanyResult<T> = ServiceResult<T, CompanyError>;
 export class CompanyRefusal extends Refusal<CompanyError> {}
 
 export const refuse = {
+  filedMonth: (): CompanyError => ({ code: "INVALID_INPUT", field: "gstFiledUpTo", message: "Choose a month that has already ended." }),
   nameMismatch: (): CompanyError => ({ code: "NAME_MISMATCH", field: "confirmName", message: "This doesn't match your company's name." }),
   erased: (): CompanyError => ({ code: "NOT_FOUND", message: "This company has been erased and can't be restored." }),
   notFound: (): CompanyError => ({ code: "NOT_FOUND", message: "This company doesn't exist." }),
@@ -66,6 +67,7 @@ export const companyProfileSchema = z.object({
   email: z.string().nullable(),
   invoicePrefix: z.string().nullable(), // null: invoices are numbered INV/...
   invoiceFooter: z.string().nullable(), // printed at the foot of an invoice
+  gstFiledUpTo: z.string().nullable(), // YYYY-MM
   updatedAt: z.string(), // ISO; send it back with the next save, it is the version
   complete: z.boolean(), // enough to receive bills
   can: z.object({
@@ -123,6 +125,8 @@ export const updateCompanyInput = z
     // Invoice numbers start with this (stored uppercase); blank means INV. At most 3 characters: longer ones are refused.
     invoicePrefix: z.string().trim().default("").refine((v) => v === "" || /^[A-Za-z0-9]{1,3}$/.test(v), "Use 1 to 3 letters or digits."),
     invoiceFooter: optionalText(300),
+    // "GST filed up to", YYYY-MM. Left out keeps the saved month; blank clears it.
+    gstFiledUpTo: z.string().trim().refine((v) => v === "" || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Choose a month.").optional(),
     // The updatedAt of the profile this form was loaded from: a mismatch means STALE.
     updatedAt: z.string({ message: "Reload the page and try again." }).refine((v) => !Number.isNaN(Date.parse(v)), "Reload the page and try again."),
     dryRun: z.boolean().default(false),

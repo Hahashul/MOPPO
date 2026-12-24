@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { deleteContact } from "@/backend/modules/contacts/service";
@@ -82,6 +82,9 @@ const saleOf = async (ctx: Ctx, id: string) => ok(await getSale(ctx, id));
 const sequence = async (co: Co, docType: string) =>
   (await prisma.numberSequence.findFirst({ where: { companyId: co.company.id, docType: docType as never } }))?.next ?? 0;
 const audits = (co: Co, entityId: string, action: string) => prisma.auditLog.count({ where: { companyId: co.company.id, entity: "Payment", entityId, action } });
+
+// The fixtures are dated December 2026: pin "today" so their GST month stays open.
+vi.setSystemTime(new Date("2026-12-25T06:00:00Z"));
 
 describe("recording a receipt", () => {
   it("a part payment leaves the invoice issued with the rest due; the number is RCT and gap-free", async () => {

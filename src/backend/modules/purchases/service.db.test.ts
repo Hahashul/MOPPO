@@ -729,3 +729,13 @@ describe("bill due day", () => {
     expect(got.overdue).toBe(got.dueDay < todayIst());
   });
 });
+
+describe("closed GST month", () => {
+  it("warns on cancelling a bill dated in a closed month, and still allows it", async () => {
+    const it1 = await A.item();
+    const sup = await A.supplier();
+    const { purchase } = await receive(A.owner, await draft(A.owner, sup.id, [l(it1.id, "1", "100")], { billDate: "2025-11-01" }));
+    const r = await cancelPurchase(A.owner, { id: purchase.id, version: purchase.version, reason: "qa old bill" });
+    expect(r).toMatchObject({ ok: true, data: { purchase: { status: "CANCELLED" }, warning: expect.stringContaining("GST month closed") } });
+  });
+});

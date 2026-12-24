@@ -4,6 +4,7 @@ import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
 import { containsText, sameText } from "@/backend/lib/filters";
+import { closedReason } from "@/backend/lib/gst-lock";
 import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { perUnit } from "@/backend/lib/money";
@@ -647,7 +648,9 @@ export async function cancelPurchase(ctx: Ctx, input: unknown): Promise<Purchase
     };
 
     const done = dryRun ? await work(client) : await client.$transaction(work);
-    return { purchase: await viewOf(client, role, id), lines: done.lines, replayed: done.replayed };
+    const [bill, company] = await Promise.all([viewOf(client, role, id), client.company.findUnique({ where: { id: co }, select: { settings: true } })]);
+    const closed = done.replayed ? null : closedReason(company ?? {}, bill.billDate);
+    return { purchase: bill, lines: done.lines, replayed: done.replayed, warning: closed && `${closed} Check with your accountant before cancelling this bill.` };
   });
 }
 

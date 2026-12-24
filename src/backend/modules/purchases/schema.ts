@@ -431,6 +431,7 @@ export const cancelResultSchema = z.object({
   purchase: purchaseViewSchema,
   lines: z.array(stockChangeSchema),
   replayed: z.boolean(),
+  warning: z.string().nullable(), // the bill's GST month is closed: cancel is still allowed
 });
 export type CancelResult = z.infer<typeof cancelResultSchema>;
 

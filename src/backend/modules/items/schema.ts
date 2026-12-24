@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSlab, SLAB_MESSAGE } from "@/backend/lib/gst-rates";
 import { atMostDecimals, PLAIN_DECIMAL, plainDecimal } from "@/backend/lib/numbers";
 
 // What the form submits: every field arrives as a string from an input.
@@ -35,6 +36,7 @@ export const itemSchema = z.object({
         .min(0, "GST rate cannot be negative")
         .max(100, "GST rate cannot be more than 100")
         .refine(atMostDecimals(2), "GST rate can have at most 2 decimals")
+        .refine(isSlab, SLAB_MESSAGE)
     ),
   salePrice: z
     .preprocess(
