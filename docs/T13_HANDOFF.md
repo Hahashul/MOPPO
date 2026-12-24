@@ -11,7 +11,7 @@
 4. Gross profit needs the cost saved on invoices.
 
 ## Not checked
-- Nothing was opened in a browser and no DB or e2e test ran. Layout, dark/light, motion, hints and the chart are unverified on screen.
+- No DB or e2e test ran. Owner, Admin and Staff pages were viewed in screenshots (dark, owner also light); motion, hints, hover and the date picker were not exercised.
 - `check:fast` (types, lint, unit) passed.
 
 ## Known limits
