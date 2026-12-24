@@ -166,7 +166,7 @@ export type AgeingRow = {
 export type AgeingTotals = Omit<AgeingRow, "contactId" | "contactName" | "statementHref">;
 
 export type StatementRow = {
-  date: string | null; type: "OPENING" | "INVOICE" | "BILL" | "RECEIPT" | "PAYMENT"; number: string | null; ref: string | null;
+  date: string | null; type: "OPENING" | "INVOICE" | "BILL" | "RECEIPT" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE"; number: string | null; ref: string | null;
   debit: DecimalText; credit: DecimalText; balance: DecimalText; href: string | null;
 };
 export type StatementTotals = { opening: DecimalText; debit: DecimalText; credit: DecimalText; closing: DecimalText };
@@ -201,7 +201,7 @@ export const BASIS = {
   receivables: (today: string) => `Open amounts of issued invoices, by invoice date, as of ${longDay(today)}.`,
   payables: (today: string) => `Open amounts of received bills, by bill date, as of ${longDay(today)}.`,
   statement: (r: Range, side: "RECEIVABLE" | "PAYABLE") =>
-    `Every ${side === "RECEIVABLE" ? "invoice and receipt" : "bill and payment"} dated ${span(r)}, with the balance carried from before.`,
+    `Every ${side === "RECEIVABLE" ? "invoice, receipt and note" : "bill and payment"} dated ${span(r)}, with the balance carried from before.`,
   valuation: () => "On hand times the item's current cost price.",
   movement: (r: Range) => `Stock lines dated ${span(r)}: opening, what came in, what went out, and closing.`,
   lowStock: () => "Active items at or below their reorder level now.",

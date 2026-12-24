@@ -292,13 +292,13 @@ const ageingAll = (side: "RECEIVED" | "PAID") =>
   once(async (client: Db, co: string, f: AgeingFilter): Promise<AgeingRow[]> => {
     const [aged, onAccount] = await Promise.all([openByAge(client, co, side, todayIst(), f.contactId), onAccountOf(client, co, side, f.contactId)]);
     const by = new Map(aged.map((a) => [a.contactId, a]));
-    for (const [id, a] of onAccount) if (a.gt(ZERO) && !by.has(id)) by.set(id, { contactId: id, b0_30: ZERO, b31_60: ZERO, b61_90: ZERO, b90plus: ZERO });
+    for (const [id, a] of onAccount) if (a.total.gt(ZERO) && !by.has(id)) by.set(id, { contactId: id, b0_30: ZERO, b31_60: ZERO, b61_90: ZERO, b90plus: ZERO });
     const names = new Map((await client.contact.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
     const label = side === "RECEIVED" ? "RECEIVABLE" : "PAYABLE";
     return [...by.values()]
       .map((b) => {
         const open = sumOf(BUCKETS.map((k) => b[k]));
-        const held = onAccount.get(b.contactId) ?? ZERO;
+        const held = onAccount.get(b.contactId)?.total ?? ZERO;
         const acc = held.gt(ZERO) ? held : ZERO;
         return {
           contactId: b.contactId, contactName: names.get(b.contactId) ?? "", b0_30: m2(b.b0_30), b31_60: m2(b.b31_60), b61_90: m2(b.b61_90), b90plus: m2(b.b90plus),
@@ -350,7 +350,11 @@ function entries(co: string, f: StatementFilter) {
         FROM "Sale" s WHERE s."companyId" = ${co} AND s."contactId" = ${f.contactId} AND s.status = 'ISSUED' AND s."invoiceDate" <= ${f.to}::date
         UNION ALL
         SELECT 'RECEIPT', p.id, p."paidOn", p.number, p.reference, 0::numeric, p.amount, p."createdAt"
-        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'RECEIVED' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date`
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'RECEIVED' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
+        UNION ALL
+        SELECT CASE WHEN n.kind = 'SALE_CREDIT' THEN 'CREDIT_NOTE' ELSE 'DEBIT_NOTE' END, n.id, n.date, n.number, NULL::text,
+          CASE WHEN n.kind = 'SALE_DEBIT' THEN n.total ELSE 0 END, CASE WHEN n.kind = 'SALE_CREDIT' THEN n.total ELSE 0 END, n."createdAt"
+        FROM "Note" n WHERE n."companyId" = ${co} AND n."contactId" = ${f.contactId} AND n.kind IN ('SALE_CREDIT', 'SALE_DEBIT') AND n.status = 'ACTIVE' AND n.date <= ${f.to}::date`
     : Prisma.sql`
         SELECT 'BILL' AS type, s.id, s."billDate" AS date, s.number, s."billNo" AS ref, 0::numeric AS debit, s.total AS credit, s."createdAt" AS at
         FROM "Purchase" s WHERE s."companyId" = ${co} AND s."supplierId" = ${f.contactId} AND s.status = 'RECEIVED' AND s."billDate" <= ${f.to}::date
@@ -373,8 +377,8 @@ const statementTotals = once(async (client: Db, co: string, f: StatementFilter):
   return { opening: m2(r.opening), debit: m2(r.debit), credit: m2(r.credit), closing: m2(dec(r.opening).plus(dec(r.moved))), n: r.n };
 });
 
-const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments" } as const;
-const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment" } as const;
+const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes" } as const;
+const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note" } as const;
 
 const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
   access: "report.full",

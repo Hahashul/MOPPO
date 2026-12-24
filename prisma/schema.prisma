@@ -142,6 +142,8 @@ model Company {
   recipeLines      RecipeLine[]
   productionOrders ProductionOrder[]
   productionLines  ProductionOrderLine[]
+  notes Note[]
+  noteLines NoteLine[]
 }
 
 // What is left of an erased company (docs/T12_PLAN.md section 13).
@@ -261,6 +263,7 @@ model Contact {
   purchases Purchase[]
   sales     Sale[]
   payments  Payment[]
+  notes Note[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -296,6 +299,7 @@ model Item {
   recipeLines      RecipeLine[]
   productionOrders ProductionOrder[]
   productionLines  ProductionOrderLine[]
+  noteLines NoteLine[]
 
   @@unique([companyId, sku])
   @@index([companyId, kindId])
@@ -423,6 +427,7 @@ model Purchase {
   updatedAt              DateTime            @updatedAt
   lines                  PurchaseLine[]
   allocations            PaymentAllocation[]
+  notes Note[]
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])
@@ -497,8 +502,10 @@ model PaymentAllocation {
   id          String    @id @default(cuid())
   companyId   String
   company     Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  paymentId   String
-  payment     Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  paymentId   String?
+  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  noteId      String?
+  note        Note?     @relation(fields: [noteId], references: [id], onDelete: Restrict)
   saleId      String?
   sale        Sale?     @relation(fields: [saleId], references: [id], onDelete: Restrict)
   purchaseId  String?
@@ -512,6 +519,7 @@ model PaymentAllocation {
   @@index([companyId, saleId])
   @@index([companyId, purchaseId])
   @@index([paymentId])
+  @@index([noteId])
 }
 
 // Next document number per company, type and financial year; shared with T09 invoices.
@@ -673,6 +681,7 @@ model Sale {
   updatedAt              DateTime            @updatedAt
   lines                  SaleLine[]
   allocations            PaymentAllocation[]
+  notes Note[]
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])
@@ -710,4 +719,106 @@ model AuthAttempt {
   key   String   @id
   count Int
   since DateTime
+}
+
+enum NoteKind {
+  SALE_CREDIT
+  SALE_DEBIT
+  PURCHASE_RETURN
+}
+
+enum NoteStatus {
+  ACTIVE
+  CANCELLED
+}
+
+// Why a line's goods are (or are not) back. SHORT is for supplier returns (batch 4).
+enum NoteCondition {
+  GOOD
+  DAMAGED
+  NO_GOODS
+  SHORT
+}
+
+// A credit or debit note on one invoice, or a supplier return on one bill. Party and
+// GST details are frozen from that document.
+model Note {
+  id                     String              @id @default(cuid())
+  companyId              String
+  company                Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  kind                   NoteKind
+  status                 NoteStatus          @default(ACTIVE)
+  number                 String // CN/2026-27/0001, DN/..., SR/...
+  date                   DateTime            @db.Date
+  contactId              String
+  contact                Contact             @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  saleId                 String?
+  sale                   Sale?               @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  purchaseId             String?
+  purchase               Purchase?           @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  partyName              String
+  partyGstin             String?
+  partyStateCode         String?
+  partyAddress           Json?
+  companyGstin           String?
+  companyStateCode       String?
+  companyGstRegistration GstRegistration?
+  supplyType             SaleSupplyType
+  subtotal               Decimal             @db.Decimal(14, 2)
+  cgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  sgst                   Decimal             @default(0) @db.Decimal(14, 2)
+  igst                   Decimal             @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal             @default(0) @db.Decimal(14, 2)
+  total                  Decimal             @db.Decimal(14, 2)
+  reason                 String
+  requestKey             String // NOTE_NEW:<requestId>
+  supplierNoteNo         String? // supplier returns (batch 4): their credit note and its GST month (YYYY-MM)
+  supplierNoteDate       DateTime?           @db.Date
+  gstMonth               String?
+  cancelledAt            DateTime?
+  cancelledById          String?
+  cancelReason           String?
+  version                Int                 @default(1)
+  createdById            String
+  source                 MovementSource      @default(USER)
+  agentId                String?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  lines                  NoteLine[]
+  allocations            PaymentAllocation[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, saleId])
+  @@index([companyId, purchaseId])
+  @@index([companyId, contactId, date])
+}
+
+// A frozen copy of the invoice line it corrects: an edit rewrites sale lines, so no id.
+model NoteLine {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  noteId         String
+  note           Note          @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  lineNo         Int
+  originalLineNo Int
+  itemId         String
+  item           Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName       String
+  hsn            String?
+  unitName       String
+  quantity       Decimal       @db.Decimal(14, 3)
+  unitPrice      Decimal       @db.Decimal(14, 2)
+  taxRate        Decimal       @db.Decimal(5, 2)
+  condition      NoteCondition
+  taxableAmount  Decimal       @db.Decimal(14, 2)
+  cgst           Decimal       @default(0) @db.Decimal(14, 2)
+  sgst           Decimal       @default(0) @db.Decimal(14, 2)
+  igst           Decimal       @default(0) @db.Decimal(14, 2)
+  lineTotal      Decimal       @db.Decimal(14, 2)
+  unitCost       Decimal?      @db.Decimal(14, 4)
+
+  @@unique([noteId, lineNo])
+  @@index([companyId, itemId])
 }

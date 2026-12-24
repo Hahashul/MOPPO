@@ -405,6 +405,9 @@ export async function deleteItem(
   if (await client.saleLine.count({ where: { itemId: id } })) {
     return { errors: ["This item is on sales invoices. Archive it instead."] };
   }
+  if (await client.noteLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is on credit or debit notes. Archive it instead."] };
+  }
   if (
     (await client.recipeLine.count({ where: { componentItemId: id } })) ||
     (await client.recipe.count({ where: { outputItemId: id } }))

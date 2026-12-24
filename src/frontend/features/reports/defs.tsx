@@ -394,7 +394,7 @@ function ageing(id: "receivables" | "payables"): Def {
   };
 }
 
-const TYPE_WORD: Record<StatementRow["type"], string> = { OPENING: "", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment" };
+const TYPE_WORD: Record<StatementRow["type"], string> = { OPENING: "", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note" };
 const balanceText = (t: string) => (t.startsWith("-") ? <>{money(t.slice(1))} <span className="font-normal text-muted-foreground">not yet matched</span></> : money(t));
 
 const statement: Def = {

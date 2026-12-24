@@ -12,7 +12,8 @@ import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
-import { openWithDue, paidOn, paymentSummary, paymentsOn, salesByPayment } from "@/backend/modules/payments/due";
+import { NOTE_REF } from "@/backend/modules/notes/schema";
+import { dueOf, NOTHING, openWithDue, payStateOf, paymentSummary, paymentsOn, salesByPayment, settledOn, type Settled } from "@/backend/modules/payments/due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
 import { writePayment } from "@/backend/modules/payments/service";
 import { currentCosts, getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
@@ -285,8 +286,11 @@ function lineRefusal(e: StockRefusal, i: number): SaleRefusal {
   return new SaleRefusal({ code, message: full, field, details: { [field]: full } });
 }
 
+const activeNoteNumbers = async (tx: StockTx, saleId: string) =>
+  (await tx.note.findMany({ where: { saleId, status: "ACTIVE" }, select: { number: true }, orderBy: { number: "asc" } })).map((n) => n.number);
+
 /** The stock the invoice holds now: its current generation (the original issue, or the latest edit). */
-function currentMovements(tx: StockTx, sale: { id: string; amendCount: number }) {
+export function currentMovements(tx: StockTx, sale: { id: string; amendCount: number }) {
   return tx.stockMovement.findMany({
     where:
       sale.amendCount === 0
@@ -358,32 +362,50 @@ const essence = (s: ReturnType<typeof snapshotOf>) =>
 
 // ---------- Reading an invoice ----------
 
-/** Due day, overdue and what money already on the invoice still allows. One rule for the view and the list. */
-function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | null; total: Decimal }, role: Role, paid: Decimal, company: { settings?: unknown }) {
+/** Due day, overdue and what money and notes on the invoice still allow. One rule for the view and the list. */
+function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | null; total: Decimal }, role: Role, settled: Settled, company: { settings?: unknown }) {
+  const due = dueOf(s.total, settled);
+  const noted = settled.notes > 0; // an invoice with an active note is not edited or cancelled
   const dueDay = dueDayOf(day(s.invoiceDate), s.dueDate ? day(s.dueDate) : null);
   const issued = s.status === "ISSUED";
   const closed = s.status === "CANCELLED" ? null : closedReason(company, day(s.invoiceDate));
   return {
     dueDay,
-    overdue: isOverdue({ dueDay, open: issued && paid.lt(s.total), today: todayIst() }),
+    overdue: isOverdue({ dueDay, open: issued && due.gt(0), today: todayIst() }),
     can: {
-      amend: issued && !closed && !(paid.gt(0) && paid.gte(s.total)), // a fully paid invoice is locked
-      cancel: issued && !closed && isManager(role) && paid.isZero(), // any payment blocks it
+      amend: issued && !closed && !noted && !(settled.paid.gt(0) && due.isZero()), // a fully paid invoice is locked
+      cancel: issued && !closed && !noted && isManager(role) && settled.paid.isZero(), // any payment blocks it
     },
   };
 }
 
-const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REVERSE]: "AMENDED_BACK", [REF.CANCEL]: "CANCELLED" } as const;
+const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REVERSE]: "AMENDED_BACK", [REF.CANCEL]: "CANCELLED", [NOTE_REF.NOTE]: "RETURNED", [NOTE_REF.NOTE_CANCEL]: "RETURN_CANCELLED" } as const;
 
 async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const s = await client.sale.findFirst({ where: { id }, include: withLines, relationLoadStrategy: "join" });
   if (!s) throw new SaleRefusal(refuse.notFound());
+  const notes = await client.note.findMany({ where: { saleId: s.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const originalLine = new Map(notes.flatMap((n) => n.lines.map((l) => [`${n.id}:${l.lineNo}`, l.originalLineNo] as const)));
+  const returned = new Map<number, Decimal>();
+  for (const n of notes) {
+    if (n.status !== "ACTIVE" || n.kind !== "SALE_CREDIT") continue;
+    for (const l of n.lines) returned.set(l.originalLineNo, (returned.get(l.originalLineNo) ?? ZERO).plus(l.quantity));
+  }
   const [moves, amendRows] = await Promise.all([
-    client.stockMovement.findMany({ where: { refId: s.id, refType: { in: Object.values(REF) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+
+    client.stockMovement.findMany({
+      where: {
+        OR: [
+          { refId: s.id, refType: { in: Object.values(REF) } },
+          { refId: { in: notes.map((n) => n.id) }, refType: { in: Object.values(NOTE_REF) } },
+        ],
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
     client.auditLog.findMany({ where: { entity: "Sale", entityId: s.id, action: "AMEND" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
   ]);
   const itemIds = unique([...s.lines.map((l) => l.itemId), ...moves.map((m) => m.itemId)]);
-  const userIds = unique([s.createdById, s.issuedById, s.cancelledById, s.amendedById, ...amendRows.map((a) => a.userId)].filter((u): u is string => !!u));
+  const userIds = unique([s.createdById, s.issuedById, s.cancelledById, s.amendedById, ...notes.flatMap((n) => [n.createdById, n.cancelledById]), ...amendRows.map((a) => a.userId)].filter((u): u is string => !!u));
   const draft = s.status === "DRAFT";
   const [company, items, users, wh] = await Promise.all([
     client.company.findUnique({ where: { id: s.companyId } }),
@@ -397,7 +419,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
   const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
-  const state = paymentState(s, role, new Decimal(pay.paid), company);
+  const settled = { paid: new Decimal(pay.paid), credited: new Decimal(pay.credited), debits: new Decimal(pay.debitNotes), notes: notes.filter((n) => n.status === "ACTIVE").length };
+  const state = paymentState(s, role, settled, company);
   const balances = wh
     ? await client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } })
     : [];
@@ -454,13 +477,17 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
         cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
         tracksStock: info.get(l.itemId)?.kind.tracksStock ?? false,
         wholeNumbers: info.get(l.itemId)?.unitRelation.wholeNumbers ?? false,
+        returned: text(returned.get(l.lineNo) ?? ZERO),
         onHand: draft && total ? text(have) : null,
         shortBy: draft && short ? text(short) : null,
       };
     }),
     stock: moves.map((m) => ({
-      lineNo: lineNoOfKey(m.idempotencyKey), itemId: m.itemId, itemName: info.get(m.itemId)?.name ?? "", unit: info.get(m.itemId)?.unitRelation.name ?? "",
+      lineNo: originalLine.get(`${m.refId}:${lineNoOfKey(m.idempotencyKey)}`) ?? lineNoOfKey(m.idempotencyKey), itemId: m.itemId, itemName: info.get(m.itemId)?.name ?? "", unit: info.get(m.itemId)?.unitRelation.name ?? "",
       kind: KIND_OF[m.refType as keyof typeof KIND_OF], quantity: text(m.quantity), createdAt: m.createdAt.toISOString(),
+    })),
+    notes: notes.map((n) => ({
+      id: n.id, number: n.number, kind: n.kind as "SALE_CREDIT" | "SALE_DEBIT", date: day(n.date), total: text(n.total), cancelled: n.status === "CANCELLED",
     })),
     history: [
       { event: "CREATED" as const, at: s.createdAt.toISOString(), by: by(s.createdById), detail: null },
@@ -471,7 +498,11 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       ...(s.cancelledAt
         ? [{ event: s.number ? ("CANCELLED" as const) : ("DISCARDED" as const), at: s.cancelledAt.toISOString(), by: by(s.cancelledById), detail: s.cancelReason }]
         : []),
-    ],
+      ...notes.flatMap((n) => [
+        { event: n.kind === "SALE_DEBIT" ? ("DEBIT_NOTE" as const) : ("CREDIT_NOTE" as const), at: n.createdAt.toISOString(), by: by(n.createdById), detail: n.number },
+        ...(n.cancelledAt ? [{ event: "NOTE_CANCELLED" as const, at: n.cancelledAt.toISOString(), by: by(n.cancelledById), detail: n.number }] : []),
+      ]),
+    ].sort((a, b) => a.at.localeCompare(b.at)),
     amended: s.amendCount > 0 && s.amendedAt ? { count: s.amendCount, at: s.amendedAt.toISOString(), by: by(s.amendedById), reason: s.amendReason } : null,
     cancelReason: s.cancelReason,
     createdBy: by(s.createdById),
@@ -485,6 +516,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       ...state.can,
       print: !draft,
       pay: s.status === "ISSUED",
+      correct: s.status === "ISSUED" && isManager(role),
     },
   };
 }
@@ -714,8 +746,10 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   // An edit keeps the invoice date, so this covers the old and the new one.
   const closed = closedReason(await loadCompany(tx, co, lock), day(cur.invoiceDate));
   if (closed) throw new SaleRefusal(refuse.monthClosed(closed));
-  const paid = (await paidOn(tx, co, "SALE", [cur.id])).get(cur.id);
-  if (paid?.gte(cur.total)) throw new SaleRefusal(refuse.fullyPaid());
+  const settled = (await settledOn(tx, co, "SALE", [cur.id])).get(cur.id);
+  if (settled?.notes) throw new SaleRefusal(refuse.hasNotes(await activeNoteNumbers(tx, cur.id)));
+  const paid = settled?.paid.gt(0) ? settled.paid : undefined;
+  if (paid && dueOf(cur.total, settled).isZero()) throw new SaleRefusal(refuse.fullyPaid());
   const contact = await loadContact(tx, co, v.contactId, lock);
   const same = contact.id === cur.contactId;
   if (!same && !contact.isActive) throw new SaleRefusal(refuse.contactArchived());
@@ -898,6 +932,8 @@ export async function cancelInvoice(ctx: Ctx, input: unknown): Promise<SaleResul
       const closed = closedReason(await loadCompany(tx, co, lock), day(cur.invoiceDate));
       if (closed) throw new SaleRefusal(refuse.monthClosed(closed));
       if (!dryRun && reason.length < 3) throw new SaleRefusal(refuse.reason());
+      const notes = await activeNoteNumbers(tx, id);
+      if (notes.length) throw new SaleRefusal(refuse.hasNotes(notes));
       const payments = await paymentsOn(tx, co, "SALE", id);
       if (payments.length) throw new SaleRefusal(refuse.hasPayments(payments.map((p) => p.number), "Take them off the invoice first."));
 
@@ -1001,21 +1037,21 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       client.sale.count({ where }),
     ]);
     const today = todayIst();
-    const [paidOf, company, phones] = await Promise.all([
-      paidOn(client, ctx.companyId, "SALE", rows.map((r) => r.id)),
+    const [settledOf, company, phones] = await Promise.all([
+      settledOn(client, ctx.companyId, "SALE", rows.map((r) => r.id)),
       loadCompany(client, ctx.companyId, false),
       client.contact.findMany({ where: { id: { in: unique(rows.map((r) => r.contactId)) } }, select: { id: true, phone: true } }),
     ]);
     const phoneOf = new Map(phones.map((c) => [c.id, c.phone]));
     return {
       rows: rows.map((r) => {
-        const paid = paidOf.get(r.id) ?? ZERO;
-        const state = paymentState(r, role, paid, company);
+        const settled = settledOf.get(r.id) ?? NOTHING;
+        const state = paymentState(r, role, settled, company);
         return {
           id: r.id, status: r.status, number: r.number, contactId: r.contactId, buyerName: r.buyerName,
           invoiceDate: day(r.invoiceDate), total: text(r.total), amended: r.amendCount > 0,
-          paid: text(paid), due: text(r.total.minus(paid)), ...state,
-          payment: r.status !== "ISSUED" ? null : paid.gte(r.total) ? ("paid" as const) : paid.gt(0) ? ("part" as const) : ("unpaid" as const),
+          paid: text(settled.paid), due: text(dueOf(r.total, settled)), ...state,
+          payment: r.status !== "ISSUED" ? null : payStateOf(r.total, settled),
           daysLate: state.overdue ? (dayDate(today).getTime() - dayDate(state.dueDay).getTime()) / 86_400_000 : 0,
           buyerPhone: phoneOf.get(r.contactId) || null,
         };

@@ -76,6 +76,16 @@ async function fill({ company, owner }: Co) {
     data: { companyId, direction: "RECEIVED", number: "QA-1", contactId: contact.id, contactName: "QA", amount: "1", mode: "CASH", paidOn: day, requestKey: "qa-pay", createdById },
   });
   await prisma.paymentAllocation.create({ data: { companyId, paymentId: payment.id, saleId: sale.id, amount: "1", createdById } });
+  const note = await prisma.note.create({
+    data: {
+      companyId, kind: "SALE_CREDIT", number: "QA-1", date: day, contactId: contact.id, saleId: sale.id, partyName: "QA",
+      supplyType: "INTRA", subtotal: "1", total: "1", reason: "QA", requestKey: "qa-note", createdById,
+    },
+  });
+  await prisma.noteLine.create({
+    data: { ...line, noteId: note.id, originalLineNo: 1, quantity: "1", unitPrice: "1", taxRate: "0", condition: "GOOD", taxableAmount: "1", lineTotal: "1" },
+  });
+  await prisma.paymentAllocation.create({ data: { companyId, noteId: note.id, saleId: sale.id, amount: "1", createdById } });
   const recipe = await prisma.recipe.create({ data: { companyId, outputItemId: item.id, outputQuantity: "1", requestKey: "qa-recipe", createdById } });
   await prisma.recipeLine.create({ data: { companyId, recipeId: recipe.id, lineNo: 1, componentItemId: item.id, quantity: "1" } });
   const order = await prisma.productionOrder.create({

@@ -302,8 +302,10 @@ export type OpenDocument = {
   billNo: string | null; // the supplier's own bill number
   date: string;
   total: DecimalText;
-  paid: DecimalText;
-  due: DecimalText;
+  paid: DecimalText; // by payments
+  credited: DecimalText; // by credit notes
+  debitNotes: DecimalText; // added by debit notes
+  due: DecimalText; // total + debitNotes - paid - credited
 };
 
 export type OpenDocuments = { contactId: string; contactName: string; documents: OpenDocument[] }; // oldest first, only those with something due
@@ -311,7 +313,8 @@ export type OpenDocuments = { contactId: string; contactName: string; documents:
 export type BalanceSide = {
   due: DecimalText; // total still owed on open documents
   openCount: number;
-  onAccount: DecimalText; // money not yet allocated
+  onAccount: DecimalText; // money and note credit not yet allocated
+  unusedCredit: DecimalText; // the part of onAccount that is from credit notes; the rest is unmatched payments
   net: DecimalText; // due less on account; negative: the contact is ahead
 };
 

@@ -18,6 +18,8 @@ export function wipeCompany(companyId: string): Promise<boolean> {
       // Children before parents: these point at each other or at Company with ON DELETE RESTRICT.
       const where = { where: { companyId } };
       await tx.paymentAllocation.deleteMany(where);
+      await tx.noteLine.deleteMany(where);
+      await tx.note.deleteMany(where);
       await tx.payment.deleteMany(where);
       await tx.saleLine.deleteMany(where);
       await tx.sale.deleteMany(where);

@@ -24,6 +24,7 @@ export const SALE_ERROR_CODES = [
   "DUE_BEFORE_INVOICE",
   "NUMBER_LIMIT",
   "FULLY_PAID",
+  "HAS_NOTES",
   "NOT_FOUND",
   "FORBIDDEN",
   "RETRY",
@@ -117,6 +118,9 @@ export const refuse = {
   }),
   monthClosed: (message: string): SaleError => ({ code: "MONTH_CLOSED", message, field: "invoiceDate" }),
   dueBeforeInvoice: (): SaleError => ({ code: "DUE_BEFORE_INVOICE", message: "The due date can't be before the invoice date.", field: "dueDate" }),
+  hasNotes: (numbers: string[]): SaleError => ({
+    code: "HAS_NOTES", message: `This invoice has ${numbers.join(", ")}, so it can't be edited or cancelled. Cancel the note first.`,
+  }),
   fullyPaid: (): SaleError => ({ code: "FULLY_PAID", message: "This invoice is fully paid, so it can't be edited. Take a payment off it first." }),
   numberLimit: (longPrefix: boolean): SaleError => ({
     code: "NUMBER_LIMIT",
@@ -273,7 +277,7 @@ export type AmendInput = z.input<typeof amendInput>;
 export const listSalesInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
   status: z.enum(["all", "DRAFT", "ISSUED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
-  payment: z.enum(["paid", "part", "unpaid"]).optional().catch(undefined), // issued invoices only
+  payment: z.enum(["paid", "part", "unpaid", "credited"]).optional().catch(undefined), // issued invoices only
   contactId: z.string().trim().max(40).optional().catch(undefined),
   from: z.string().trim().refine(isoDate).optional().catch(undefined), // invoice date, inclusive
   to: z.string().trim().refine(isoDate).optional().catch(undefined),
@@ -311,6 +315,7 @@ export type SaleLineView = Amounts & {
   taxRate: DecimalText;
   tracksStock: boolean; // the item's type now; false: "Service - no stock change"
   wholeNumbers: boolean; // the unit now; step the quantity by 1
+  returned: DecimalText; // quantity on active credit notes, "0" when none
   onHand: DecimalText | null; // drafts only, tracked items only
   shortBy: DecimalText | null; // drafts only: "0"-free, null when enough
 };
@@ -346,26 +351,29 @@ export type SaleView = {
   };
   totals: Totals;
   paid: DecimalText; // the active payments on it
-  due: DecimalText; // total less paid
+  credited: DecimalText; // taken off by credit notes
+  debitNotes: DecimalText; // added by debit notes
+  due: DecimalText; // total + debitNotes - paid - credited, never below 0
   payments: DocumentPayment[];
+  notes: { id: string; number: string; kind: "SALE_CREDIT" | "SALE_DEBIT"; date: string; total: DecimalText; cancelled: boolean }[];
   lines: SaleLineView[];
   stock: {
     lineNo: number;
     itemId: string;
     itemName: string;
-    kind: "SOLD" | "AMENDED_BACK" | "AMENDED_OUT" | "CANCELLED";
+    kind: "SOLD" | "AMENDED_BACK" | "AMENDED_OUT" | "CANCELLED" | "RETURNED" | "RETURN_CANCELLED";
     quantity: DecimalText; // signed, as in the ledger
     unit: string;
     createdAt: string;
   }[];
-  history: { event: "CREATED" | "ISSUED" | "AMENDED" | "CANCELLED" | "DISCARDED"; at: string; by: Person; detail: string | null }[];
+  history: { event: "CREATED" | "ISSUED" | "AMENDED" | "CANCELLED" | "DISCARDED" | "CREDIT_NOTE" | "DEBIT_NOTE" | "NOTE_CANCELLED"; at: string; by: Person; detail: string | null }[];
   amended: { count: number; at: string; by: Person; reason: string | null } | null; // null: never amended
   cancelReason: string | null;
   createdBy: Person;
   source: "USER" | "AGENT";
   agentId: string | null;
   companyComplete: boolean; // false: issuing is refused until Settings > Company is completed
-  can: { edit: boolean; issue: boolean; discard: boolean; amend: boolean; cancel: boolean; print: boolean; pay: boolean };
+  can: { edit: boolean; issue: boolean; discard: boolean; amend: boolean; cancel: boolean; print: boolean; pay: boolean; correct: boolean }; // correct: "Return or correct"
 };
 
 /** What a draft or an edit would be worth: the dry run of a save. */
@@ -447,11 +455,11 @@ export type SaleRow = {
   total: DecimalText;
   amended: boolean;
   paid: DecimalText; // the active payments on it; above 0 and below total: part-paid
-  due: DecimalText; // total less paid
+  due: DecimalText; // total + debit notes - paid - credited, never below 0
   dueDay: string; // the due date, else 30 days after the invoice date
   overdue: boolean; // issued, money still owed, past the due day
   can: { amend: boolean; cancel: boolean }; // the row menu: same rules as SaleView.can
-  payment: "paid" | "part" | "unpaid" | null; // null unless issued
+  payment: "paid" | "part" | "unpaid" | "credited" | null; // null unless issued; "credited": nothing due and no money paid
   daysLate: number; // days after dueDay, 0 when not overdue
   buyerPhone: string | null; // the customer's phone as saved now
 };

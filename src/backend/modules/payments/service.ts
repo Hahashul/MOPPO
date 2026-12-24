@@ -7,7 +7,7 @@ import { containsText } from "@/backend/lib/filters";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import type { StockTx } from "@/backend/modules/stock/service";
-import { onAccountOf, openDocuments, paidOn, type DocKind } from "./due";
+import { dueOf, onAccountOf, openDocuments, settledOn, type DocKind } from "./due";
 import {
   allocateInput,
   balanceInput,
@@ -124,7 +124,7 @@ async function checkSlices(
   tx: StockTx, co: string, d: Direction, contactId: string, paymentAmount: Decimal, held: { documentId: string; amount: Decimal }[],
   adds: AllocationInput[], docs: Map<string, DocRow>, paidDate: string
 ): Promise<Slice[]> {
-  const paid = await paidOn(tx, co, kindOf(d), [...docs.keys()]);
+  const settled = await settledOn(tx, co, kindOf(d), [...docs.keys()]);
   const seen = new Set(held.map((h) => h.documentId));
   const slices: Slice[] = [];
   adds.forEach((a, i) => {
@@ -137,7 +137,7 @@ async function checkSlices(
     if (doc.contactId !== contactId) throw new PaymentRefusal(refuse.wrongContact(i, d));
     if (!isOpen(d, doc.status)) throw new PaymentRefusal(refuse.notOpen(i, doc.number, d));
     if (paidDate < day(doc.date)) throw new PaymentRefusal(refuse.beforeDocument(i, doc.number, day(doc.date), d));
-    const due = doc.total.minus(paid.get(doc.id) ?? ZERO);
+    const due = dueOf(doc.total, settled.get(doc.id));
     if (amount.gt(due)) throw new PaymentRefusal(refuse.overDue(i, doc.number as string, due));
     slices.push({ documentId: doc.id, number: doc.number, amount, dueBefore: due });
   });
@@ -168,7 +168,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
   if (!p) throw new PaymentRefusal(refuse.notFound());
   seeSupplier(role, p.direction);
   const kind = kindOf(p.direction);
-  const paid = await paidOn(client, p.companyId, kind, unique(p.allocations.map(docIdOf)));
+  const settled = await settledOn(client, p.companyId, kind, unique(p.allocations.map(docIdOf)));
   const userIds = unique([p.createdById, p.cancelledById, ...p.allocations.map((a) => a.removedById)].filter((u): u is string => !!u));
   const users = await client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
   const names = new Map(users.map((u) => [u.id, u.name]));
@@ -182,7 +182,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
       const doc = (a.sale ?? a.purchase) as { number: string | null; total: Decimal };
       return {
         id: a.id, documentType: kind, documentId: docIdOf(a), documentNumber: doc.number, documentTotal: text(doc.total),
-        documentDue: text(doc.total.minus(paid.get(docIdOf(a)) ?? ZERO)), amount: text(a.amount), createdAt: a.createdAt.toISOString(),
+        documentDue: text(dueOf(doc.total, settled.get(docIdOf(a)))), amount: text(a.amount), createdAt: a.createdAt.toISOString(),
         removedAt: a.removedAt?.toISOString() ?? null, removedBy: a.removedAt ? by(a.removedById) : null,
       };
     });
@@ -353,7 +353,7 @@ export async function removeAllocation(ctx: Ctx, input: unknown): Promise<Paymen
       const a = activeOf(cur).find((x) => x.id === v.allocationId);
       if (!a) throw new PaymentRefusal(refuse.allocationNotFound());
       const doc = (await loadDocuments(tx, co, cur.direction, [docIdOf(a)], false)).get(docIdOf(a)) as DocRow;
-      const due = doc.total.minus((await paidOn(tx, co, kindOf(cur.direction), [doc.id])).get(doc.id) ?? ZERO);
+      const due = dueOf(doc.total, (await settledOn(tx, co, kindOf(cur.direction), [doc.id])).get(doc.id));
       return { cur, a, doc, due };
     };
 
@@ -399,10 +399,10 @@ export async function cancelPayment(ctx: Ctx, input: unknown): Promise<PaymentRe
     if (dryRun) {
       const { cur, held } = await work(client, false);
       const docs = await loadDocuments(client, co, cur.direction, unique(held.map(docIdOf)), false);
-      const paid = await paidOn(client, co, kindOf(cur.direction), [...docs.keys()]);
+      const settled = await settledOn(client, co, kindOf(cur.direction), [...docs.keys()]);
       const changes = held.map((a) => {
         const doc = docs.get(docIdOf(a)) as DocRow;
-        const due = doc.total.minus(paid.get(doc.id) ?? ZERO);
+        const due = dueOf(doc.total, settled.get(doc.id));
         return { documentId: doc.id, documentNumber: doc.number, amount: text(a.amount.neg()), dueBefore: text(due), dueAfter: text(due.plus(a.amount)) };
       });
       return { payment: await viewOf(client, role, id), preview: previewOf(ZERO, ZERO, changes), replayed: false };
@@ -490,7 +490,7 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
     const documents: OpenDocument[] = (await openDocuments(client, ctx.companyId, direction, contactId))
       .map((r) => ({
         documentId: r.id, documentType: kindOf(direction), number: r.number, billNo: r.billNo, date: day(r.date),
-        total: text(r.total), paid: text(r.paid), due: text(r.total.minus(r.paid)),
+        total: text(r.total), paid: text(r.paid), credited: text(r.credited), debitNotes: text(r.debits), due: text(dueOf(r.total, { ...r, notes: 0 })),
       }));
     return { contactId, contactName: contact.name, documents };
   });
@@ -498,9 +498,9 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
 
 async function sideOf(tx: StockTx, co: string, d: Direction, contactId: string): Promise<BalanceSide> {
   const [rows, onAccounts] = await Promise.all([openDocuments(tx, co, d, contactId), onAccountOf(tx, co, d, contactId)]);
-  const onAccount = onAccounts.get(contactId) ?? ZERO;
-  const due = sum(rows.map((r) => r.total.minus(r.paid)));
-  return { due: text(due), openCount: rows.length, onAccount: text(onAccount), net: text(netOf(due, onAccount)) };
+  const { total: onAccount, notes } = onAccounts.get(contactId) ?? { total: ZERO, notes: ZERO };
+  const due = sum(rows.map((r) => dueOf(r.total, { ...r, notes: 0 })));
+  return { due: text(due), openCount: rows.length, onAccount: text(onAccount), unusedCredit: text(notes), net: text(netOf(due, onAccount)) };
 }
 
 /** What a contact owes (receivable) and what we owe them (payable), worked out from the documents and payments, never stored. */

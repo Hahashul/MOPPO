@@ -578,8 +578,8 @@ describe("paid invoice lock", () => {
     const allocations = await prisma.paymentAllocation.findMany({ where: { saleId: id, removedAt: null } });
     expect(allocations).toHaveLength(2);
     for (const a of allocations) {
-      const p = await prisma.payment.findUniqueOrThrow({ where: { id: a.paymentId } });
-      const r = await removeAllocation(A.owner, { id: a.paymentId, allocationId: a.id, version: p.version, reason: "qa wrong" });
+      const p = await prisma.payment.findUniqueOrThrow({ where: { id: a.paymentId! } });
+      const r = await removeAllocation(A.owner, { id: a.paymentId!, allocationId: a.id, version: p.version, reason: "qa wrong" });
       expect(r.ok).toBe(true);
     }
     v = await now();
