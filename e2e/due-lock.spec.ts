@@ -45,6 +45,17 @@ test("due date shows as overdue; payments lock cancel, then edit", async ({ page
   const url = page.url();
   const number = (await page.getByText(NUMBER).first().innerText()).match(NUMBER)![0];
 
+  // The list row says the same.
+  const row = page.locator("tr").filter({ hasText: number });
+  const menu = async () => {
+    await page.goto("/sales");
+    await row.getByRole("button", { name: /^Actions for / }).click();
+  };
+  const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await menu();
+  await expect(row.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(menuItem("Cancel invoice")).toBeVisible();
+
   // Part paid: no cancel, and the page says why. Editing is still allowed.
   await receive(page, number, "100.00");
   await page.goto(url);
@@ -52,12 +63,21 @@ test("due date shows as overdue; payments lock cancel, then edit", async ({ page
   await expect(button(page, "Cancel invoice")).toHaveCount(0);
   await expect(button(page, "Edit invoice")).toBeVisible();
 
+  await menu();
+  await expect(menuItem("Edit invoice")).toBeVisible();
+  await expect(menuItem("Cancel invoice")).toHaveCount(0);
+
   // Fully paid: no edit either, not even by address, and nothing is overdue.
   await receive(page, number, "136.00");
   await page.goto(url);
   await expect(page.getByText("This invoice is fully paid, so it can't be edited.")).toBeVisible();
   await expect(button(page, "Edit invoice")).toHaveCount(0);
   await expect(page.getByText("Overdue", { exact: true })).toHaveCount(0);
+  await menu();
+  await expect(menuItem("Print")).toBeVisible();
+  await expect(menuItem("Edit invoice")).toHaveCount(0);
+  await expect(menuItem("Cancel invoice")).toHaveCount(0);
+  await expect(row.getByText("Overdue", { exact: true })).toHaveCount(0);
   await page.goto(`${url}/edit`);
   await expect(page).toHaveURL(url);
 });

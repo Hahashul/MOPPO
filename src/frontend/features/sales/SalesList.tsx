@@ -8,6 +8,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
+import { OverdueBadge } from "./OverdueBadge";
 import { SaleFilters, type SaleFilterValues } from "./SaleFilters";
 import { SaleRowMenu } from "./SaleRowMenu";
 import { StatusChip } from "./StatusChip";
@@ -33,7 +34,16 @@ const columns: RecordColumn<SaleRow>[] = [
   { key: "number", header: "Number", hideOnMobile: true, cell: (r) => r.number ?? "Draft" },
   { key: "invoiceDate", header: "Date", hideOnMobile: true, cell: (r) => formatDay(r.invoiceDate) },
   { key: "total", header: "Total", align: "right", cell: (r) => formatMoney(r.total) },
-  { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} /> },
+  {
+    key: "status",
+    header: "Status",
+    cell: (r) => (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <StatusChip status={r.status} />
+        {r.overdue && <OverdueBadge />}
+      </span>
+    ),
+  },
 ];
 
 const addInvoice = (
@@ -61,7 +71,7 @@ export function SalesList({ list, filters, customer }: Props) {
           rows={rows}
           getKey={(r) => r.id}
           rowHref={(r) => `/sales/${r.id}`}
-          menu={(r) => <SaleRowMenu row={r} canCancel={list.can.cancel} />}
+          menu={(r) => <SaleRowMenu row={r} />}
           empty={
             filtered ? (
               <EmptyState

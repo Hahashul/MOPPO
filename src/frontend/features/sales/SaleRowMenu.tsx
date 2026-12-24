@@ -7,7 +7,7 @@ import { RowMenu, type RowMenuItem } from "@/frontend/components/moppo/row-menu"
 import { CancelDialog } from "./CancelDialog";
 import { DiscardDialog } from "./sale-actions";
 
-export function SaleRowMenu({ row, canCancel }: { row: SaleRow; canCancel: boolean }) {
+export function SaleRowMenu({ row }: { row: SaleRow }) {
   const router = useRouter();
   const [discarding, setDiscarding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -16,9 +16,9 @@ export function SaleRowMenu({ row, canCancel }: { row: SaleRow; canCancel: boole
   if (row.status === "DRAFT") {
     items.push({ label: "Edit draft", href: `/sales/${row.id}/edit` }, { label: "Discard draft", destructive: true, onSelect: () => setDiscarding(true) });
   }
-  if (row.status === "ISSUED") items.push({ label: "Edit invoice", href: `/sales/${row.id}/edit` });
+  if (row.status === "ISSUED" && row.can.amend) items.push({ label: "Edit invoice", href: `/sales/${row.id}/edit` });
   if (row.status !== "DRAFT" && row.number) items.push({ label: "Print", href: `/sales/${row.id}/print` });
-  if (row.status === "ISSUED" && canCancel) items.push({ label: "Cancel invoice", destructive: true, onSelect: () => setCancelling(true) });
+  if (row.status === "ISSUED" && row.can.cancel) items.push({ label: "Cancel invoice", destructive: true, onSelect: () => setCancelling(true) });
 
   return (
     <>

@@ -10,9 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { searchCustomers } from "@/frontend/features/sales/lookups";
 import { searchSuppliers } from "@/frontend/features/payments/lookups";
-import { searchItems as searchSold } from "@/frontend/features/sales/lookups";
-import { searchItems as searchBought } from "@/frontend/features/purchases/lookups";
-import { searchParts, searchProducible } from "@/frontend/features/production/common";
+import { searchProducible } from "@/frontend/features/production/common";
+import { searchReportItemsAction } from "@/backend/modules/reports/actions";
 import { dateText } from "./format";
 import type { Query } from "./params";
 
@@ -53,12 +52,9 @@ const SIDES = [
   { value: "PAYABLE", label: "Supplier" },
 ];
 
-// No lookup lists every item, so this joins the four that exist: sold, bought, made and used as a part.
-// ponytail: an item with none of those four uses is not listed; needs a backend "all items" lookup if one turns up.
 async function searchAnyItem(q: string) {
-  const found = await Promise.all([searchSold(q), searchBought(q), searchProducible(q), searchParts(q)].map((p) => p.catch(() => [])));
-  const byId = new Map(found.flat().map((i) => [i.id, { id: i.id, name: i.name }]));
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const res = await searchReportItemsAction({ q, limit: 20 });
+  return res.ok ? res.data : [];
 }
 
 // A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
