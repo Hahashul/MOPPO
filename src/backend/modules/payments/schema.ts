@@ -315,7 +315,7 @@ export type BalanceSide = {
 };
 
 /** Receivable: customer invoices and receipts. Payable: supplier bills and payments. A contact of type BOTH has both. */
-export type ContactBalance = { contactId: string; contactName: string; type: "CUSTOMER" | "SUPPLIER" | "BOTH"; receivable: BalanceSide; payable: BalanceSide };
+export type ContactBalance = { contactId: string; contactName: string; type: "CUSTOMER" | "SUPPLIER" | "BOTH"; receivable: BalanceSide; payable: BalanceSide | null }; // payable null: the person may not see suppliers
 
 /** A person's payments on one invoice or bill, for its view. */
 export type DocumentPayment = { allocationId: string; paymentId: string; number: string; paidOn: string; mode: Mode; amount: DecimalText };

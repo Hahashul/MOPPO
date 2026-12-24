@@ -10,7 +10,7 @@ export type ItemFormValues = {
   unitId: string;
   taxRate: string;
   salePrice: string;
-  costPrice: string;
+  costPrice: string | null; // null: the person may not see costs
   reorderLevel: string;
 };
 

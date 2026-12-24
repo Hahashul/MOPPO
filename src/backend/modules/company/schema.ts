@@ -9,7 +9,7 @@ export { invalidFrom } from "@/backend/lib/result";
 
 // ---------- Errors ----------
 
-export const COMPANY_ERROR_CODES = ["INVALID_INPUT", "NOT_FOUND", "FORBIDDEN", "STALE", "RETRY"] as const;
+export const COMPANY_ERROR_CODES = ["INVALID_INPUT", "NOT_FOUND", "FORBIDDEN", "STALE", "NAME_MISMATCH", "RETRY"] as const;
 
 export type CompanyError = {
   code: (typeof COMPANY_ERROR_CODES)[number];
@@ -21,6 +21,8 @@ export type CompanyResult<T> = ServiceResult<T, CompanyError>;
 export class CompanyRefusal extends Refusal<CompanyError> {}
 
 export const refuse = {
+  nameMismatch: (): CompanyError => ({ code: "NAME_MISMATCH", field: "confirmName", message: "This doesn't match your company's name." }),
+  erased: (): CompanyError => ({ code: "NOT_FOUND", message: "This company has been erased and can't be restored." }),
   notFound: (): CompanyError => ({ code: "NOT_FOUND", message: "This company doesn't exist." }),
   stale: (): CompanyError => ({
     code: "STALE",
@@ -66,7 +68,10 @@ export const companyProfileSchema = z.object({
   invoiceFooter: z.string().nullable(), // printed at the foot of an invoice
   updatedAt: z.string(), // ISO; send it back with the next save, it is the version
   complete: z.boolean(), // enough to receive bills
-  can: z.object({ edit: z.boolean() }), // owner or admin
+  can: z.object({
+    edit: z.boolean(), // owner or admin
+    delete: z.boolean(), // owner
+  }),
 });
 export type CompanyProfile = z.infer<typeof companyProfileSchema>;
 
@@ -75,6 +80,14 @@ export const updateResultSchema = z.object({
   changed: z.boolean(), // false: the same values again, nothing was written
 });
 export type UpdateResult = z.infer<typeof updateResultSchema>;
+
+// ---------- Delete and restore (docs/T12_PLAN.md section 13) ----------
+
+export const deleteCompanyInput = z.object({ confirmName: z.string({ message: "Type your company's name." }) });
+export type DeleteCompanyInput = z.input<typeof deleteCompanyInput>;
+
+export type DeleteResult = { restoreUntil: string }; // ISO
+export type DeletedCompany = { name: string; deletedAt: string; restoreUntil: string }; // ISO dates
 
 // ---------- Input ----------
 

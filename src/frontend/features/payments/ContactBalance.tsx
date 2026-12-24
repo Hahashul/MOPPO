@@ -46,10 +46,10 @@ export function ContactBalance({ balance, contactId, className }: { balance: Bal
       </CardHeader>
       <CardContent className="space-y-4">
         {customer && <Side title={balance.type === "BOTH" ? "Customer" : null} side={balance.receivable} noun="invoices" />}
-        {supplier && <Side title={balance.type === "BOTH" ? "Supplier" : null} side={balance.payable} noun="bills" />}
+        {supplier && balance.payable && <Side title={balance.type === "BOTH" ? "Supplier" : null} side={balance.payable} noun="bills" />}
         <div className="flex flex-col gap-2">
           {customer && link("RECEIVED")}
-          {supplier && link("PAID")}
+          {supplier && balance.payable && link("PAID")}
         </div>
       </CardContent>
     </Card>

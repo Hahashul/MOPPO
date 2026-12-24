@@ -285,7 +285,7 @@ export const stockRowSchema = z.object({
   wholeNumbers: z.boolean(),
   onHand: decimalText,
   reorderLevel: decimalText,
-  costPrice: decimalText,
+  costPrice: decimalText.nullable(), // null: the person may not see costs
   lastMovementAt: z.string().nullable(),
   hasOpening: z.boolean(),
   isActive: z.boolean(),

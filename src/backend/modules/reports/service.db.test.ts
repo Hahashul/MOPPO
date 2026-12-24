@@ -349,7 +349,7 @@ describe("ageing and statements", () => {
     for (const c of contacts) {
       const b = ok(await contactBalance(L.owner, { contactId: c.id }));
       sum.recDue = sum.recDue.plus(b.receivable.due); sum.recOn = sum.recOn.plus(b.receivable.onAccount);
-      sum.payDue = sum.payDue.plus(b.payable.due); sum.payOn = sum.payOn.plus(b.payable.onAccount);
+      sum.payDue = sum.payDue.plus(b.payable!.due); sum.payOn = sum.payOn.plus(b.payable!.onAccount);
     }
     const [r4, r5] = [ok(await receivablesAgeing(L.owner, {})).totals, ok(await payablesAgeing(L.owner, {})).totals];
     expect([r4.open, r4.onAccount, r5.open, r5.onAccount]).toEqual([sum.recDue, sum.recOn, sum.payDue, sum.payOn].map((v) => v.toFixed(2)));
@@ -375,7 +375,7 @@ describe("ageing and statements", () => {
     expect(r.totals).toEqual({ opening: "0.00", debit: "600.00", credit: "2124.30", closing: "1524.30" });
     expect(r.rows[1].href).toMatch(/^\/purchases\//);
     const b = ok(await contactBalance(L.owner, { contactId: l.sz.id }));
-    expect(new Prisma.Decimal(r.totals.closing).equals(b.payable.net)).toBe(true); // the balance text drops trailing zeros
+    expect(new Prisma.Decimal(r.totals.closing).equals(b.payable!.net)).toBe(true); // the balance text drops trailing zeros
     const cs = ok(await statement(L.owner, { contactId: l.cs.id, from: "2026-04-01", to: "2026-12-31" }));
     expect(new Prisma.Decimal(cs.totals.closing).equals(ok(await contactBalance(L.owner, { contactId: l.cs.id })).receivable.net)).toBe(true);
   });

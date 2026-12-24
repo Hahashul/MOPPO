@@ -58,7 +58,7 @@ const toProfile = (c: Row, role: Role): CompanyProfile => ({
   invoiceFooter: setting(c.settings, "invoiceFooter"),
   updatedAt: c.updatedAt.toISOString(),
   complete: isProfileComplete(c),
-  can: { edit: isManager(role) },
+  can: { edit: isManager(role), delete: role === "OWNER" },
 });
 
 /** Any member can read the profile. */
