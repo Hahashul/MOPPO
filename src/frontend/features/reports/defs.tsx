@@ -7,14 +7,17 @@ import {
   salesRegisterAction, statementAction, stockMovementAction, stockValuationAction,
 } from "@/backend/modules/reports/actions";
 import type {
-  AgeingRow, AgeingTotals, GstMonth, LowStockRow, MovementRow, Page, ProductionRow, PurchaseRow, PurchaseTotals, ReportId, ReportResult,
-  SalesRow, SalesTotals, Statement, StatementRow, StatementTotals, ValuationRow,
+  AgeingChart, AgeingRow, AgeingTotals, ByMonth, GstMonth, LowStockRow, MovementChart, MovementRow, Page, ProductionChart, ProductionRow, PurchaseChart,
+  PurchaseRow, PurchaseTotals, ReportId, ReportResult, SalesChart, SalesRow, SalesTotals, Statement, StatementRow, StatementTotals, TopContact,
+  ValuationChart, ValuationRow,
 } from "@/backend/modules/reports/schema";
 import { Badge } from "@/frontend/components/ui/badge";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import type { FilterFields } from "./ReportFilters";
 import { dateText, isZero, money, moneyOrDash, monthDates, monthText, qty } from "./format";
 import { ReportTable, type Detail } from "./view";
+import { ReportChart } from "./Charts";
+import { fullMoney } from "./chart-format";
 
 export type Ctx = { today: string; fy: string; contact: { id: string; name: string; code: string | null; type: "CUSTOMER" | "SUPPLIER" | "BOTH" } | null };
 export type Mode = "screen" | "print";
@@ -30,6 +33,8 @@ export type View = {
   heading?: { title: string; caption: string };
   /** Under the table, above the basis line. */
   after?: ReactNode;
+  /** Above the totals strip: the report's charts, on screen only. */
+  chart?: ReactNode;
   /** The table of the page (screen) or of every row (print); `empty` fills a screen table with no rows. */
   table: (mode: Mode, empty: ReactNode) => ReactNode;
 };
@@ -51,6 +56,7 @@ export type Def = {
 /** Paged reports differ in their columns, their totals and nothing else. */
 function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
   load: (input: Record<string, unknown>) => Promise<ReportResult<D>>;
+  chart?: (d: D, input: Record<string, unknown>, c: Ctx) => ReactNode;
   columns: (rows: R[], c: Ctx) => RecordColumn<R>[];
   key: (r: R) => string;
   href?: (r: R) => string | null;
@@ -76,7 +82,7 @@ function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
       ok: true,
       data: {
         total: d.total, page: d.page, pageCount: d.pageCount, basis: d.basis,
-        strip: o.strip(d.totals), stripNote: o.stripNote, heading: o.heading?.(d, c), after: o.after?.(rows),
+        strip: o.strip(d.totals), stripNote: o.stripNote, heading: o.heading?.(d, c), after: o.after?.(rows), chart: o.chart?.(d, input, c),
         table: (mode, empty) => {
           const columns = o.columns(rows, c);
           return mode === "print" ? (
@@ -120,13 +126,61 @@ const totalColumn = <R extends { status: string; total: string }>(): RecordColum
 
 // ---------- registers ----------
 
+type SalesPage = Page<SalesRow, SalesTotals> & { chart: SalesChart };
+type PurchasePage = Page<PurchaseRow, PurchaseTotals> & { chart: PurchaseChart };
+type AgeingPage = Page<AgeingRow, AgeingTotals> & { chart: AgeingChart };
+type ValuationPage = Page<ValuationRow, { count: number; value: string }> & { chart: ValuationChart };
+type MovementPage = Page<MovementRow, { count: number }> & { chart: MovementChart };
+type ProductionPage = Page<ProductionRow, { orders: number; componentCost: string }> & { chart: ProductionChart };
+
+/** The period a chart's headline names: the filter's dates, or the defaults the service uses. */
+const span = (input: Record<string, unknown>, c: Ctx) => ({ from: String(input.from ?? c.fy), to: String(input.to ?? c.today) });
+const linkTo = (path: string, contactId: string, r: { from: string; to: string }) => `/reports/${path}?contact=${contactId}&from=${r.from}&to=${r.to}`;
+
+const REGISTER_WORDS = {
+  "sales-register": { month: "Sales by month", top: "Top customers by sales", noun: "customers", amount: "Sales (₹)" },
+  "purchase-register": { month: "Bills by month", top: "Top suppliers by bills", noun: "suppliers", amount: "Bills (₹)" },
+} as const;
+
+function registerCharts(
+  page: "sales-register" | "purchase-register",
+  c: { byMonth: ByMonth; top: TopContact[]; count: number },
+  r: { from: string; to: string },
+): ReactNode {
+  if (!c.byMonth.length) return null;
+  const w = REGISTER_WORDS[page];
+  const peak = c.byMonth.reduce((a, b) => (Number(b.total) > Number(a.total) ? b : a));
+  const period = `${dateText(r.from)} to ${dateText(r.to)}`;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <ReportChart
+        title={w.month}
+        label={`${w.month}, ${period}: highest ${monthText(peak.month)}, ${fullMoney(Number(peak.total))}`}
+        rows={c.byMonth.map((m) => ({ label: monthText(m.month), values: [Number(m.total)] }))}
+        series={[w.amount]}
+        format="money"
+      />
+      <ReportChart
+        title={w.top}
+        label={`${w.top}, ${period}`}
+        rows={c.top.map((t) => ({ label: t.name, values: [Number(t.total)], href: linkTo(page, t.contactId, r) }))}
+        series={[w.amount]}
+        horizontal
+        format="money"
+        note={c.count > c.top.length ? `Top ${c.top.length} of ${c.count} ${w.noun}.` : undefined}
+      />
+    </div>
+  );
+}
+
 const salesRegister: Def = {
   id: "sales-register", title: "Sales register", landscape: true,
   caption: () => "Invoices issued, with tax.",
   fields: (c) => ({ range: { from: c.fy, to: c.today }, contact: { kind: "customer", selected: null }, cancelled: true }),
   empty: { icon: ReceiptTextIcon, title: "No invoices in this period.", description: "Try a wider range." },
-  run: paged<SalesRow, SalesTotals>({
+  run: paged<SalesRow, SalesTotals, SalesPage>({
     load: (i) => salesRegisterAction(i),
+    chart: (d, input, c) => registerCharts("sales-register", { byMonth: d.chart.byMonth, top: d.chart.topCustomers, count: d.chart.customerCount }, span(input, c)),
     key: (r) => r.saleId,
     href: (r) => r.href,
     columns: (rows) => [
@@ -149,8 +203,9 @@ const purchaseRegister: Def = {
   caption: () => "Bills received, with tax.",
   fields: (c) => ({ range: { from: c.fy, to: c.today }, contact: { kind: "supplier", selected: null }, cancelled: true }),
   empty: { icon: ReceiptTextIcon, title: "No bills in this period.", description: "Try a wider range." },
-  run: paged<PurchaseRow, PurchaseTotals>({
+  run: paged<PurchaseRow, PurchaseTotals, PurchasePage>({
     load: (i) => purchaseRegisterAction(i),
+    chart: (d, input, c) => registerCharts("purchase-register", { byMonth: d.chart.byMonth, top: d.chart.topSuppliers, count: d.chart.supplierCount }, span(input, c)),
     key: (r) => r.purchaseId,
     href: (r) => r.href,
     columns: (rows) => [
@@ -199,7 +254,7 @@ const gstSummary: Def = {
   caption: () => "Tax by month, for your accountant.",
   fields: (c) => ({ range: { from: c.fy, to: c.today } }),
   empty: { icon: BarChart3Icon, title: "No sales or bills in this period.", description: "Try a wider range." },
-  run: async (input) => {
+  run: async (input, _all, c) => {
     const res = await gstSummaryAction(input);
     if (!res.ok) return res;
     const { rows, totals, basis, note } = res.data;
@@ -221,10 +276,21 @@ const gstSummary: Def = {
       },
     ];
     const foot = Object.fromEntries(gstColumns.slice(1).map((c) => [c.key, money(totals[c.key as keyof typeof totals])]));
+    const r = span(input, c);
+    const chart = rows.length ? (
+      <ReportChart
+        title="Tax collected and claimable by month"
+        label={`Tax collected and claimable by month, ${dateText(r.from)} to ${dateText(r.to)}`}
+        rows={rows.map((m) => ({ label: monthText(m.month), values: [Number(m.outTax), Number(m.inTaxClaimable)] }))}
+        series={["Output tax", "Input tax, claimable"]}
+        format="money"
+      />
+    ) : null;
     return {
       ok: true,
       data: {
         total: none ? 0 : rows.length, page: 1, pageCount: 1, basis, note,
+        chart,
         strip: [
           { label: "Sales value (₹)", value: money(totals.outTaxable) }, { label: "Bills of supply", value: money(totals.billOfSupplyValue) },
           { label: "Purchase value", value: money(totals.inTaxable) }, { label: "Net payable", value: money(totals.netPayable) },
@@ -256,8 +322,37 @@ function ageing(id: "receivables" | "payables"): Def {
     caption: (c) => `As of ${dateText(c.today)}. Buckets count days from the ${rec ? "invoice" : "bill"} date.`,
     fields: () => ({ contact: { kind: rec ? "customer" : "supplier", selected: null } }),
     empty: { icon: ReceiptTextIcon, title: rec ? "No open invoices." : "No open bills.", description: "Money received on account is listed here when there is some." },
-    run: paged<AgeingRow, AgeingTotals>({
+    run: paged<AgeingRow, AgeingTotals, AgeingPage>({
       load: (i) => (rec ? receivablesAgeingAction(i) : payablesAgeingAction(i)),
+      chart: (d) => {
+        const b = d.chart.buckets;
+        const top = d.chart.topContacts;
+        const debtors = rec ? "Biggest debtors" : "Biggest creditors";
+        return (
+          <div className="grid gap-4 md:grid-cols-2">
+            <ReportChart
+              title="Open amount by age"
+              label="Open amount by age"
+              rows={[
+                { label: "0 to 30 days", values: [Number(b.b0_30)] },
+                { label: "31 to 60 days", values: [Number(b.b31_60)] },
+                { label: "61 to 90 days", values: [Number(b.b61_90)] },
+                { label: "Over 90 days", values: [Number(b.b90plus)] },
+              ]}
+              series={["Open (₹)"]}
+              format="money"
+            />
+            <ReportChart
+              title={debtors}
+              label={`${debtors}`}
+              rows={top.map((t) => ({ label: t.contactName, values: [Number(t.open)], href: t.statementHref }))}
+              series={["Open (₹)"]}
+              horizontal
+              format="money"
+            />
+          </div>
+        );
+      },
       key: (r) => r.contactId,
       href: (r) => r.statementHref,
       columns: () => [
@@ -322,8 +417,22 @@ const stockValuation: Def = {
   caption: () => "Stock on hand, what moved, and what is below its reorder level.",
   fields: () => ({ search: true, valuation: true }),
   empty: { icon: WarehouseIcon, title: "No stock on hand.", description: "Add opening stock to see its value.", action: { label: "Add opening stock", href: "/stock/opening" } },
-  run: paged<ValuationRow, { count: number; value: string }>({
+  run: paged<ValuationRow, { count: number; value: string }, ValuationPage>({
     load: (i) => stockValuationAction(i),
+    chart: (d) => {
+      const c = d.chart;
+      return (
+        <ReportChart
+          title="Stock value by type"
+          label={`Stock value by type, ${c.byKind.length} types, total ${fullMoney(Number(d.totals.value))}`}
+          rows={c.byKind.map((k) => ({ label: k.kindName, values: [Number(k.value)], href: k.kindId ? `/reports/stock?tab=valuation&kind=${k.kindId}` : undefined }))}
+          series={["Value (₹)"]}
+          horizontal
+          format="money"
+          note={c.noCostCount > 0 ? `Items with no cost set count as ₹0 (${c.noCostCount} items).` : undefined}
+        />
+      );
+    },
     key: (r) => r.itemId,
     href: (r) => r.href,
     columns: () => [
@@ -342,10 +451,24 @@ const stockValuation: Def = {
 const stockMovement: Def = {
   id: "stock-movement", title: "Stock movement", landscape: true,
   caption: () => "Stock on hand, what moved, and what is below its reorder level.",
-  fields: (c) => ({ range: { from: c.fy, to: c.today }, search: true }),
+  fields: (c) => ({ range: { from: c.fy, to: c.today }, search: true, item: { kind: "stock", selected: null } }),
   empty: { icon: WarehouseIcon, title: "No stock moved in this period.", description: "Try a wider range." },
-  run: paged<MovementRow, { count: number }>({
+  run: paged<MovementRow, { count: number }, MovementPage>({
     load: (i) => stockMovementAction(i),
+    chart: (d) => {
+      const series = d.chart.series;
+      return (
+        <ReportChart
+          title="Stock in and out by month"
+          label={series ? `Stock in and out by month, in ${series.unit}` : "Stock in and out by month"}
+          rows={series ? series.points.map((p) => ({ label: monthText(p.month), values: [Number(p.in), Number(p.out)] })) : []}
+          series={["In", "Out"]}
+          format="qty"
+          unit={series?.unit}
+          empty="Pick one item to see its movement over time. Totals are not added across units."
+        />
+      );
+    },
     key: (r) => r.itemId,
     href: (r) => r.href,
     columns: () => [
@@ -386,10 +509,24 @@ const lowStock: Def = {
 const production: Def = {
   id: "production", title: "Production output", landscape: false,
   caption: () => "What was made, by recipe.",
-  fields: (c) => ({ range: { from: c.fy, to: c.today } }),
+  fields: (c) => ({ range: { from: c.fy, to: c.today }, item: { kind: "producible", selected: null } }),
   empty: { icon: FactoryIcon, title: "No production completed in this period.", description: "Try a wider range." },
-  run: paged<ProductionRow, { orders: number; componentCost: string }>({
+  run: paged<ProductionRow, { orders: number; componentCost: string }, ProductionPage>({
     load: (i) => productionOutputAction(i),
+    chart: (d) => {
+      const months = d.chart.byMonth;
+      const byQty = months.some((m) => m.quantity !== null);
+      return (
+        <ReportChart
+          title={byQty ? "Quantity made by month" : "Orders by month"}
+          label={byQty ? `Quantity made by month, in ${d.rows[0]?.unit ?? "units"}` : "Orders by month"}
+          rows={months.map((m) => ({ label: monthText(m.month), values: [byQty ? Number(m.quantity ?? 0) : m.orders] }))}
+          series={[byQty ? "Quantity made" : "Orders"]}
+          format={byQty ? "qty" : "count"}
+          unit={d.rows[0]?.unit}
+        />
+      );
+    },
     key: (r) => r.recipeId,
     href: (r) => r.href,
     columns: () => [

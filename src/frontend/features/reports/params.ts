@@ -21,13 +21,13 @@ export function toInput(report: ReportId, sp: Query, page?: number): Record<stri
     case "statement":
       return clean({ ...range, contactId: sp.contact, side: sp.side, page });
     case "stock-valuation":
-      return clean({ q: sp.q, status: sp.status, includeZero: sp.zero === "1" ? true : undefined, page });
+      return clean({ q: sp.q, status: sp.status, includeZero: sp.zero === "1" ? true : undefined, kindId: sp.kind, page });
     case "stock-movement":
-      return clean({ ...range, q: sp.q, page });
+      return clean({ ...range, q: sp.q, itemId: sp.item, page });
     case "low-stock":
       return clean({ q: sp.q, page });
     case "production":
-      return clean({ ...range, page });
+      return clean({ ...range, outputItemId: sp.item, page });
   }
 }
 

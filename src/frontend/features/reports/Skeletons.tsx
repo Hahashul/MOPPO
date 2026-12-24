@@ -19,6 +19,14 @@ export function ReportSkeleton({ columns = 7, tabs = false }: { columns?: number
             <Skeleton className="h-14 w-52 max-w-full" />
           </div>
           <div className="mb-4 rounded-lg border bg-card p-4">
+            <Skeleton className="mb-4 h-4 w-40" />
+            <div className="flex h-[200px] items-end gap-3 sm:h-[240px]">
+              {[60, 85, 45, 70].map((h) => (
+                <Skeleton key={h} className="flex-1 rounded-b-none" style={{ height: `${h}%` }} />
+              ))}
+            </div>
+          </div>
+          <div className="mb-4 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap gap-6">
               <Skeleton className="h-4 w-24" />
               <Skeleton className="h-4 w-28" />

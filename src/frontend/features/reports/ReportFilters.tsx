@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { searchCustomers } from "@/frontend/features/sales/lookups";
 import { searchSuppliers } from "@/frontend/features/payments/lookups";
+import { searchItems } from "@/frontend/features/sales/lookups";
+import { searchProducible } from "@/frontend/features/production/common";
 import { dateText } from "./format";
 import type { Query } from "./params";
 
@@ -26,6 +28,8 @@ export type FilterFields = {
   valuation?: boolean;
   /** Statement of a Customer & supplier contact. */
   side?: boolean;
+  /** Movement: one item (its chart needs one). Production: the item made. */
+  item?: { kind: "stock" | "producible"; selected: Picked | null };
 };
 
 type Props = {
@@ -37,7 +41,7 @@ type Props = {
   error?: { field?: string; message: string } | null;
 };
 
-const FILTER_KEYS = ["from", "to", "contact", "cancelled", "q", "status", "zero", "side"];
+const FILTER_KEYS = ["from", "to", "contact", "cancelled", "q", "status", "zero", "side", "item", "kind"];
 const STATUSES = [
   { value: "active", label: "Active" },
   { value: "archived", label: "Archived" },
@@ -129,6 +133,7 @@ export function ReportFilters({ values, fields, count, error }: Props) {
   const pathname = usePathname();
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState<Picked | null>(fields.contact?.selected ?? null);
+  const [itemPicked, setItemPicked] = useState<Picked | null>(fields.item?.selected ?? null);
 
   function go(patch: Record<string, string>) {
     const next = new URLSearchParams();
@@ -168,6 +173,24 @@ export function ReportFilters({ values, fields, count, error }: Props) {
             placeholder="All contacts"
             aria-labelledby="rf-contact"
             showClear={Boolean(values.contact)}
+            className="w-full"
+          />
+        </div>
+      )}
+      {fields.item && (
+        <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
+          <span id="rf-item">Item</span>
+          <SearchCombobox
+            value={values.item ? itemPicked : null}
+            onChange={(s) => {
+              setItemPicked(s);
+              go({ item: s?.id ?? "" });
+            }}
+            search={fields.item.kind === "stock" ? searchItems : searchProducible}
+            empty={() => "No items match."}
+            placeholder="Pick an item"
+            aria-labelledby="rf-item"
+            showClear={Boolean(values.item)}
             className="w-full"
           />
         </div>

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { SearchXIcon } from "lucide-react";
 import { getSession } from "@/backend/auth/session";
 import { getContact } from "@/backend/modules/contacts/service";
+import { getItem } from "@/backend/modules/items/service";
 import { fyStart, type ReportError, type ReportId } from "@/backend/modules/reports/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { EmptyState } from "@/frontend/components/moppo/empty-state";
@@ -63,6 +64,8 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
 
   const fields = def.fields(ctx);
   if (fields.contact) fields.contact.selected = picked && { id: picked.id, name: picked.name };
+  const item = sp.item && fields.item ? await getItem(session.companyId, sp.item).catch(() => null) : null;
+  if (fields.item) fields.item.selected = item && { id: item.id, name: item.name };
   const values: Query = { ...sp };
   delete values.page;
   const tabParam = sp.tab ? `?tab=${sp.tab}` : "";
@@ -77,7 +80,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
   const view = res.ok ? res.data : null;
   const dateError = !res.ok ? fieldError(res.error) : null;
   const heading = view?.heading;
-  const filtered = Boolean(sp.contact || sp.q || sp.status || sp.zero || sp.cancelled === "0");
+  const filtered = Boolean(sp.contact || sp.q || sp.status || sp.zero || sp.cancelled === "0" || sp.kind);
   const count = view ? `${view.total.toLocaleString("en-IN")} ${view.total === 1 ? "row" : "rows"}` : "";
   const query = filterQuery({ ...sp, contact: contactId ?? sp.contact });
 
@@ -130,6 +133,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
           <ReportFilters values={values} fields={fields} count={count} error={dateError} />
           {view ? (
             <>
+              {view.chart}
               <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
               {view.table("screen", empty)}
               {view.after}
