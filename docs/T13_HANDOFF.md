@@ -17,3 +17,7 @@
 ## Known limits
 - Figures roll when they change, not on first arrival.
 - `loading.tsx` always shows the owner's Money skeleton for owners.
+
+## Colours
+- Chart tokens `--chart-1..4` in `globals.css` = sales violet, collected teal, customers blue, stock amber; meaning picked through `features/reports/chart-colors.ts`.
+- `main` (Reports layout fixes) is merged into t13. The "Customer groups & pricing" menu row is removed from `nav.ts`.
