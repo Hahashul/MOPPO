@@ -39,17 +39,21 @@ export function TrendLine({ points, colour, active, draw }: { points: Point[]; c
   );
 }
 
-export function Hint({ term, text }: { term: string; text: string }) {
+export function Hint({ terms }: { terms: [term: string, text: string][] }) {
   return (
     <Popover.Root>
-      <Popover.Trigger openOnHover aria-label={`What is ${term}?`} className="relative z-10 rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Popover.Trigger openOnHover aria-label={`What is ${terms.map(([term]) => term).join(" and ")}?`} className="relative z-10 rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Info className="size-3.5" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} className="z-50">
           <Popover.Popup className="max-w-60 rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md">
-            <span className="font-medium">{term}: </span>
-            {text}
+            {terms.map(([term, text]) => (
+              <p key={term}>
+                <span className="font-medium">{term}: </span>
+                {text}
+              </p>
+            ))}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -64,7 +68,7 @@ export function BarRows({ rows, draw }: { rows: { key: string; name: string; amo
     <ul className="space-y-1">
       {rows.map((r) => (
         <li key={r.key}>
-          <Link href={r.href} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-3 rounded-md px-1 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+          <Link href={r.href} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_6rem] items-center gap-3 rounded-md px-1 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
             <span className="truncate">{r.name}</span>
             <span aria-hidden="true">
               <span
@@ -72,7 +76,7 @@ export function BarRows({ rows, draw }: { rows: { key: string; name: string; amo
                 style={{ width: `${(Number(r.amount) / max) * 100}%` }}
               />
             </span>
-            <span className="tabular-nums" title={rupees(r.amount)}>{wholeRupees(r.amount)}</span>
+            <span className="text-right tabular-nums" title={rupees(r.amount)}>{wholeRupees(r.amount)}</span>
           </Link>
         </li>
       ))}

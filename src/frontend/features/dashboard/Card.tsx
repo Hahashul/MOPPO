@@ -55,7 +55,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
       return figure(`${plural(d.count, "invoice")}, ${rupees(d.total)}`, (
         <>
           <Figure count={d.count} />
-          <p className="tabular-nums">{plural(d.count, "invoice")}, {wholeRupees(d.total)}</p>
+          <p className="tabular-nums">{d.count === 1 ? "invoice" : "invoices"}, {wholeRupees(d.total)}</p>
           {d.count === 0 ? note("Nothing in this period") : change(d.change)}
           <TrendLine points={d.points} colour="var(--chart-1)" active={null} draw={draw} />
         </>
@@ -230,7 +230,7 @@ export function DashboardCardView(props: Props) {
             <h2 className="text-[13px] leading-[18px] font-medium">
               {headingLink ? <Link href={cardHref(def.id, board.range)} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{def.title}</Link> : def.title}
             </h2>
-            {HINTS[def.id]?.map(([term, text]) => <Hint key={term} term={term} text={text} />)}
+            {HINTS[def.id] && <Hint terms={HINTS[def.id]!} />}
           </div>
           <span className="shrink-0 text-xs leading-4 text-muted-foreground">{period}</span>
         </header>
