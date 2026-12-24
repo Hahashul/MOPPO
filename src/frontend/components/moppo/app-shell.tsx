@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Role } from "@prisma/client";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -49,7 +50,7 @@ import { cn } from "cn";
 import { ChevronDownIcon, ChevronRightIcon, HouseIcon, LogOutIcon, SettingsIcon, UserIcon } from "lucide-react";
 import { logoutAction } from "@/backend/modules/auth/actions";
 import { RecordNameProvider, useRecordName } from "@/frontend/components/moppo/record-name";
-import { NAV, NAV_GROUPS_COOKIE, type NavGroup, type NavLink } from "@/frontend/components/moppo/nav";
+import { NAV, NAV_GROUPS_COOKIE, navFor, type NavGroup, type NavLink } from "@/frontend/components/moppo/nav";
 
 // Full width: 18px icons. Icon rail (collapsed): 20px icons in a 44px button.
 const NAV_BUTTON =
@@ -207,7 +208,7 @@ function NavGroupItem({ group, open, onOpenChange }: { group: NavGroup; open: bo
   );
 }
 
-export function AppSidebar({ openGroups, companyName }: { openGroups: string[]; companyName: string }) {
+export function AppSidebar({ openGroups, companyName, role }: { openGroups: string[]; companyName: string; role: Role }) {
   const pathname = usePathname();
   // The page's group is open on the first paint and on every navigation; a hand-closed group stays closed until then.
   const [open, setOpen] = useState(() => withPageGroup(openGroups, pathname));
@@ -237,7 +238,7 @@ export function AppSidebar({ openGroups, companyName }: { openGroups: string[]; 
           <SidebarGroup>
             <nav aria-label="Main">
               <SidebarMenu className="group-data-[collapsible=icon]:items-center">
-                {NAV.map((entry) =>
+                {navFor(role).map((entry) =>
                   isGroup(entry) ? (
                     <NavGroupItem
                       key={entry.id}
@@ -277,6 +278,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   company: "Company",
   "custom-fields": "Custom fields",
   "item-setup": "Item types and units",
+  team: "Team & roles",
   profile: "Profile",
   edit: "Edit",
   reports: "Reports",
@@ -325,9 +327,10 @@ function computeBreadcrumbs(pathname: string, recordName: string | null, side: s
 
 interface TopBarProps {
   user: { name: string; email: string };
+  role: Role;
 }
 
-export function TopBar({ user }: TopBarProps) {
+export function TopBar({ user, role }: TopBarProps) {
   const pathname = usePathname();
   const logoutForm = useRef<HTMLFormElement>(null);
   const crumbs = computeBreadcrumbs(pathname, useRecordName(), useSearchParams().get("side"));
@@ -396,9 +399,11 @@ export function TopBar({ user }: TopBarProps) {
             <DropdownMenuItem render={<Link href="/profile" />}>
               <UserIcon /> Profile
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/settings" />}>
-              <SettingsIcon /> Settings
-            </DropdownMenuItem>
+            {role !== "STAFF" && (
+              <DropdownMenuItem render={<Link href="/settings" />}>
+                <SettingsIcon /> Settings
+              </DropdownMenuItem>
+            )}
             <ThemeMenu />
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => logoutForm.current?.requestSubmit()}>
@@ -412,18 +417,19 @@ export function TopBar({ user }: TopBarProps) {
   );
 }
 
-export function AppShell({ children, user, companyName, openGroups }: {
+export function AppShell({ children, user, role, companyName, openGroups }: {
   children: React.ReactNode;
   user: { name: string; email: string };
+  role: Role;
   companyName: string;
   openGroups: string[];
 }) {
   return (
     <SidebarProvider style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}>
       <RecordNameProvider>
-        <AppSidebar openGroups={openGroups} companyName={companyName} />
+        <AppSidebar openGroups={openGroups} companyName={companyName} role={role} />
         <SidebarInset>
-          <TopBar user={user} />
+          <TopBar user={user} role={role} />
           <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8">
             {children}
           </div>

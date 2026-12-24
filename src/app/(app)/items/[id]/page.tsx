@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { listRecordActivity } from "@/backend/database/audit";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { listKinds } from "@/backend/modules/item-setup/service";
@@ -13,10 +14,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   if (!session) redirect("/login");
 
   const [item, kinds, fields, activity] = await Promise.all([
-    getItem(session.companyId, id),
+    getItem(session.companyId, id, canSeeCosts(session.role)),
     listKinds(session.companyId, { includeHidden: true }),
     listFields(session.companyId, "ITEM"),
-    listRecordActivity(session.companyId, "Item", id),
+    listRecordActivity(session.companyId, "Item", id, 10, canSeeCosts(session.role)),
   ]);
   if (!item) notFound();
 

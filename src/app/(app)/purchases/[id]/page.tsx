@@ -1,8 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { getPurchaseAction } from "@/backend/modules/purchases/actions";
 import { PurchaseViewPage } from "@/frontend/features/purchases/PurchaseViewPage";
+import { managerOnly } from "../manager-only";
 
 export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
+  await managerOnly();
   const { id } = await params;
   const bill = await getPurchaseAction(id);
   if (!bill.ok) {

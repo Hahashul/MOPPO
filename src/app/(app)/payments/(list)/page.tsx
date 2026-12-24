@@ -11,7 +11,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const direction = sp.direction === "PAID" ? "PAID" : "RECEIVED";
+  const manager = session.role !== "STAFF";
+  const direction = manager && sp.direction === "PAID" ? "PAID" : "RECEIVED";
   const sort = sp.sort === "oldest" || sp.sort === "amount_desc" ? sp.sort : "newest";
   const filters = { direction, q: sp.q ?? "", from: sp.from ?? "", to: sp.to ?? "", sort } as const;
 
@@ -30,5 +31,5 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
     );
   }
 
-  return <PaymentsList list={result.data} filters={filters} />;
+  return <PaymentsList list={result.data} filters={filters} manager={manager} />;
 }

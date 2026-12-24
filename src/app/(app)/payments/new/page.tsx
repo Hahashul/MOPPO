@@ -12,6 +12,7 @@ export default async function NewPaymentPage({ searchParams }: { searchParams: S
   if (!session) redirect("/login");
 
   const direction = sp.direction === "paid" ? "PAID" : "RECEIVED";
+  if (direction === "PAID" && session.role === "STAFF") redirect("/payments");
   const contact = sp.contact ? await getContact(session.companyId, sp.contact) : null;
 
   return (

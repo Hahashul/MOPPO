@@ -20,7 +20,7 @@ type Item = {
   name: string;
   unit: string;
   salePrice: { toString(): string };
-  costPrice: { toString(): string };
+  costPrice: { toString(): string } | null; // null: the person may not see costs
   reorderLevel: { toString(): string };
   onHand: string;
   isActive: boolean;
@@ -58,7 +58,9 @@ export function ItemsList({ items, total, page, pageCount, fields, kinds, canMan
       .filter((f) => f.showInList)
       .map((f) => ({ key: `cf-${f.key}`, header: f.label, hideOnMobile: true, cell: (i: Item) => customCell(f, i.customFields) })),
     { key: "salePrice", header: "Selling price", align: "right", cell: (i) => formatMoney(i.salePrice) },
-    { key: "costPrice", header: "Cost price", align: "right", hideOnMobile: true, cell: (i) => formatMoney(i.costPrice) },
+    ...(canManage
+      ? [{ key: "costPrice", header: "Cost price", align: "right" as const, hideOnMobile: true, cell: (i: Item) => formatMoney(i.costPrice!) }]
+      : []),
     {
       key: "onHand",
       header: "On hand",

@@ -11,6 +11,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Se
   const sp = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.role === "STAFF") redirect("/dashboard");
 
   const status = sp.status === "DRAFT" || sp.status === "RECEIVED" || sp.status === "CANCELLED" ? sp.status : "all";
   const sort = sp.sort === "oldest" || sp.sort === "total_desc" ? sp.sort : "newest";

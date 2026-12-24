@@ -23,7 +23,7 @@ type Item = {
   unit: string;
   taxRate: { toString(): string };
   salePrice: { toString(): string };
-  costPrice: { toString(): string };
+  costPrice: { toString(): string } | null; // null: the person may not see costs
   reorderLevel: { toString(): string };
   onHand: string;
   customFields: unknown;
@@ -115,7 +115,7 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
               <DetailList
                 items={[
                   { label: "Selling price", value: formatMoney(item.salePrice) },
-                  { label: "Cost price", value: formatMoney(item.costPrice) },
+                  ...(item.costPrice === null ? [] : [{ label: "Cost price", value: formatMoney(item.costPrice) }]),
                   { label: "GST rate", value: `${item.taxRate.toString()}%` },
                   {
                     label: "On hand",

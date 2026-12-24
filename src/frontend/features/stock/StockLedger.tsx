@@ -24,10 +24,14 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
 };
 
 /** What the line was. One from a purchase bill (or its cancellation) opens the bill. */
-function entry(l: Line) {
+function entry(l: Line, manager: boolean) {
   return (
     <>
-      {l.purchaseNumber || l.productionNumber ? (
+      {l.purchaseNumber && !manager ? (
+        <>
+          {l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"} <span className="block text-xs">{l.purchaseNumber}</span>
+        </>
+      ) : l.purchaseNumber || l.productionNumber ? (
         <Link
           href={l.productionNumber ? `/production/orders/${l.refId}` : `/purchases/${l.refId}`}
           className="inline-block rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -63,7 +67,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
           <span className="block">{formatDay(l.createdAt)}</span>
           <span className="block text-xs font-normal text-muted-foreground">{formatTime(l.createdAt)}</span>
           {/* Phones hide the Entry column. */}
-          <span className="block text-xs font-normal text-muted-foreground sm:hidden">{entry(l)}</span>
+          <span className="block text-xs font-normal text-muted-foreground sm:hidden">{entry(l, can.reverse)}</span>
         </>
       ),
     },
@@ -71,7 +75,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
       key: "entry",
       header: "Entry",
       hideOnMobile: true,
-      cell: entry,
+      cell: (l) => entry(l, can.reverse),
     },
     { key: "quantity", header: "Quantity", align: "right", cell: (l) => `${formatSigned(l.quantity)} ${unit}` },
     { key: "balance", header: "Balance", align: "right", cell: (l) => `${l.balance} ${unit}` },

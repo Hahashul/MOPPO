@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { DEFAULT_SORT, listHref, toSortKey } from "@/frontend/components/moppo/list-sort";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { listKinds } from "@/backend/modules/item-setup/service";
@@ -20,7 +21,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Search
   const sort = toSortKey(sp.sort);
 
   const [result, kinds, fields] = await Promise.all([
-    listItems(session.companyId, { q, kindId: kind, status, sort, page: Number(sp.page) || 1 }),
+    listItems(session.companyId, { q, kindId: kind, status, sort, page: Number(sp.page) || 1 }, canSeeCosts(session.role)),
     listKinds(session.companyId, { includeHidden: true }),
     listFields(session.companyId, "ITEM"),
   ]);

@@ -18,6 +18,8 @@ export type RowMenuItem = {
   onSelect?: () => void;
   /** Delete: red, after a separator. */
   destructive?: boolean;
+  /** Set: the entry is off and says why. */
+  disabledReason?: string | null;
 };
 
 /** The ⋯ menu in a RecordTable row. */
@@ -46,7 +48,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
       >
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuContent align="end" className={items.some((i) => i.disabledReason) ? "w-64" : "w-40"}>
         {items.map((item) => (
           <Fragment key={item.label}>
             {item.destructive && <DropdownMenuSeparator />}
@@ -54,8 +56,11 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
               variant={item.destructive ? "destructive" : "default"}
               onClick={item.onSelect && (() => (chosen.current = item.onSelect!))}
               render={item.href ? <Link href={item.href} /> : undefined}
+              disabled={Boolean(item.disabledReason)}
+              className={item.disabledReason ? "flex-col items-start" : undefined}
             >
               {item.label}
+              {item.disabledReason && <span className="text-xs">{item.disabledReason}</span>}
             </DropdownMenuItem>
           </Fragment>
         ))}

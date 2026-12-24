@@ -31,7 +31,7 @@ function CancelledNote({ order }: { order: OrderView }) {
   );
 }
 
-export function OrderViewPage({ order, check }: { order: OrderView; check: CompletionPreview | null }) {
+export function OrderViewPage({ order, check, showCosts }: { order: OrderView; check: CompletionPreview | null; showCosts: boolean }) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -95,7 +95,7 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
                   <TableHead className="text-right">{draft ? "Needed" : "Used"}</TableHead>
                   {draft && <TableHead className="text-right">On hand</TableHead>}
                   {draft && <TableHead className="text-right">Short by</TableHead>}
-                  <TableHead className="text-right">{draft ? "Estimated cost" : "Cost"}</TableHead>
+                  {showCosts && <TableHead className="text-right">{draft ? "Estimated cost" : "Cost"}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody className="tabular-nums">
@@ -124,18 +124,22 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
                         </TableCell>
                       )}
                       {draft && <TableCell className={`text-right ${short ? "text-destructive" : ""}`}>{short ? `${qty(s.shortBy)} ${s.unit}` : "—"}</TableCell>}
-                      <TableCell className="text-right">{l.lineCost && !order.costExcludes.includes(l.itemName) ? formatMoney(l.lineCost) : "—"}</TableCell>
+                      {showCosts && <TableCell className="text-right">{l.lineCost && !order.costExcludes.includes(l.itemName) ? formatMoney(l.lineCost) : "—"}</TableCell>}
                     </TableRow>
                   );
                 })}
               </TableBody>
             </Table>
-            <p className="flex justify-between gap-3 text-sm tabular-nums">
-              <span>{draft ? "Estimated cost of parts" : "Total cost of parts"}</span>
-              <span>{total && !unknownCost ? formatMoney(total) : "—"}</span>
-            </p>
-            {costNote && <p className="text-xs text-warning">{costNote}</p>}
-            <p className="text-xs text-muted-foreground">Item cost prices are not changed by this order.</p>
+            {showCosts && (
+              <>
+                <p className="flex justify-between gap-3 text-sm tabular-nums">
+                  <span>{draft ? "Estimated cost of parts" : "Total cost of parts"}</span>
+                  <span>{total && !unknownCost ? formatMoney(total) : "—"}</span>
+                </p>
+                {costNote && <p className="text-xs text-warning">{costNote}</p>}
+                <p className="text-xs text-muted-foreground">Item cost prices are not changed by this order.</p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -156,10 +160,10 @@ export function OrderViewPage({ order, check }: { order: OrderView; check: Compl
                     ),
                   },
                   { label: "Quantity", value: `${qty(order.quantity)} ${order.outputUnitName}` },
-                  { label: `Cost per ${order.outputUnitName}`, value: made?.unitCost && !unknownCost ? formatMoney(made.unitCost) : null },
+                  ...(showCosts ? [{ label: `Cost per ${order.outputUnitName}`, value: made?.unitCost && !unknownCost ? formatMoney(made.unitCost) : null }] : []),
                 ]}
               />
-              {draft && <p className="mt-3 text-xs text-muted-foreground">The final cost is worked out when the order is completed.</p>}
+              {showCosts && draft && <p className="mt-3 text-xs text-muted-foreground">The final cost is worked out when the order is completed.</p>}
               {costNote && <p className="mt-3 text-xs text-warning">{costNote}</p>}
             </CardContent>
           </Card>

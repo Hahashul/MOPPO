@@ -1,14 +1,20 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ChevronRightIcon } from "lucide-react";
+import { getSession } from "@/backend/auth/session";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
-import { SETTINGS_NAV } from "@/frontend/components/moppo/nav";
+import { settingsFor } from "@/frontend/components/moppo/nav";
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  if (session.role === "STAFF") redirect("/dashboard");
+
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" />
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-        {SETTINGS_NAV.map(({ href, label, icon: Icon, disabled }) => (
+        {settingsFor(session.role).map(({ href, label, icon: Icon, disabled }) => (
           <li key={href}>
             {disabled ? (
               <div aria-disabled="true" className="flex h-12 items-center gap-3 px-4 text-sm text-muted-foreground opacity-50">

@@ -163,9 +163,11 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
           <FormField label="Selling price" id="salePrice" hint="Amount in ₹, up to 2 decimals.">
             <Input id="salePrice" value={values.salePrice} onChange={(e) => set("salePrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
           </FormField>
-          <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 2 decimals.">
-            <Input id="costPrice" value={values.costPrice ?? ""} onChange={(e) => set("costPrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
-          </FormField>
+          {values.costPrice !== null && (
+            <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 2 decimals.">
+              <Input id="costPrice" value={values.costPrice ?? ""} onChange={(e) => set("costPrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
+            </FormField>
+          )}
           <FormField
             label="GST rate (%)"
             required

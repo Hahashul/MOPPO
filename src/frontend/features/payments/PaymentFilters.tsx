@@ -16,12 +16,13 @@ const SORTS = [
   { value: "amount_desc", label: "Highest amount" },
 ];
 
-export function PaymentFilters({ filters, count }: { filters: PaymentFilterValues; count: string }) {
+export function PaymentFilters({ filters, count, manager }: { filters: PaymentFilterValues; count: string; manager: boolean }) {
   return (
     <ListFilters
       q={filters.q}
       searchLabel="Search number, contact or reference"
-      tabs={{ param: "direction", value: filters.direction, label: "Direction", options: TABS }}
+      // Staff only have customer payments, so there is nothing to switch.
+      tabs={manager ? { param: "direction", value: filters.direction, label: "Direction", options: TABS } : undefined}
       sort={filters.sort}
       sorts={SORTS}
       defaultSort="newest"

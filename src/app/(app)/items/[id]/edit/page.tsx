@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { getItem } from "@/backend/modules/items/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { listKinds, listUnits } from "@/backend/modules/item-setup/service";
@@ -18,7 +19,7 @@ export default async function EditItemPage({
   if (!session) redirect("/login");
 
   const [item, fields, allKinds, allUnits] = await Promise.all([
-    getItem(session.companyId, id),
+    getItem(session.companyId, id, canSeeCosts(session.role)),
     listFields(session.companyId, "ITEM"),
     listKinds(session.companyId, { includeHidden: true }),
     listUnits(session.companyId, { includeHidden: true }),
@@ -52,7 +53,7 @@ export default async function EditItemPage({
           unitId: item.unitId,
           taxRate: String(item.taxRate),
           salePrice: String(item.salePrice),
-          costPrice: String(item.costPrice),
+          costPrice: session.role === "STAFF" ? null : String(item.costPrice),
           reorderLevel: String(item.reorderLevel),
         }}
         initialCustom={initialCustom}

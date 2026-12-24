@@ -15,15 +15,16 @@ import {
   WarehouseIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { Role } from "@prisma/client";
 
-export type NavLink = { href: string; label: string; icon: LucideIcon; disabled?: boolean };
+export type NavLink = { href: string; label: string; icon: LucideIcon; disabled?: boolean; for?: "manager" | "owner" };
 export type NavGroup = { id: string; label: string; icon: LucideIcon; children: NavLink[] };
 
 export const SETTINGS_NAV: NavLink[] = [
-  { href: "/settings/company", label: "Company", icon: Building2Icon },
-  { href: "/settings/custom-fields", label: "Custom fields", icon: SettingsIcon },
-  { href: "/settings/item-setup", label: "Item types and units", icon: PackageIcon },
-  { href: "/settings/team", label: "Team & roles", icon: UsersIcon, disabled: true },
+  { href: "/settings/company", label: "Company", icon: Building2Icon, for: "manager" },
+  { href: "/settings/custom-fields", label: "Custom fields", icon: SettingsIcon, for: "manager" },
+  { href: "/settings/item-setup", label: "Item types and units", icon: PackageIcon, for: "manager" },
+  { href: "/settings/team", label: "Team & roles", icon: UsersIcon, for: "owner" },
 ];
 
 export const NAV: (NavLink | NavGroup)[] = [
@@ -43,7 +44,7 @@ export const NAV: (NavLink | NavGroup)[] = [
     id: "buying",
     label: "Buying",
     icon: ShoppingCartIcon,
-    children: [{ href: "/purchases", label: "Purchases", icon: FileInputIcon }],
+    children: [{ href: "/purchases", label: "Purchases", icon: FileInputIcon, for: "manager" }],
   },
   {
     id: "selling",
@@ -59,6 +60,19 @@ export const NAV: (NavLink | NavGroup)[] = [
   { href: "/reports", label: "Reports", icon: BarChartIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon, children: SETTINGS_NAV },
 ];
+
+const may = (role: Role, link: NavLink) => !link.for || (link.for === "owner" ? role === "OWNER" : role !== "STAFF");
+
+export const settingsFor = (role: Role) => SETTINGS_NAV.filter((c) => may(role, c));
+
+/** The menu this role may see; a group left with no pages is dropped. */
+export function navFor(role: Role): (NavLink | NavGroup)[] {
+  return NAV.flatMap<NavLink | NavGroup>((e) => {
+    if (!("children" in e)) return may(role, e) ? [e] : [];
+    const children = e.children.filter((c) => may(role, c));
+    return children.length ? [{ ...e, children }] : [];
+  });
+}
 
 /** Open group ids, comma-separated; read by the (app) layout so the first paint is right. */
 export const NAV_GROUPS_COOKIE = "moppo_nav_groups";

@@ -36,8 +36,8 @@ type Props = {
   contact: Contact;
   fields: CustomFieldDef[];
   activity: RecordActivity[];
-  bills: PurchaseList;
-  summary: SupplierSummary;
+  /** null: the person may not see purchases. */
+  purchases: { bills: PurchaseList; summary: SupplierSummary } | null;
   balance: Balance;
   canManage: boolean;
 };
@@ -46,12 +46,12 @@ function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, bills, summary, balance, canManage }: Props) {
+export function ContactView({ contact, fields, activity, purchases, balance, canManage }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
   // A customer has no bills, unless they were a supplier before.
-  const hasBillsSection = contact.type !== "CUSTOMER" || bills.total > 0;
+  const hasBillsSection = purchases !== null && (contact.type !== "CUSTOMER" || purchases.bills.total > 0);
 
   return (
     <div className="space-y-6">
@@ -87,11 +87,11 @@ export function ContactView({ contact, fields, activity, bills, summary, balance
 
       {/* Source order is the phone order: Balance, Summary, the details, then activity. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr]">
-        <ContactBalance className="lg:col-start-2 lg:row-start-1" balance={balance} contactId={contact.id} />
+        {(contact.type !== "SUPPLIER" || balance.payable) && <ContactBalance className="lg:col-start-2 lg:row-start-1" balance={balance} contactId={contact.id} />}
         <ContactSummary
           className="lg:col-start-2 lg:row-start-2"
           contactId={contact.id}
-          bills={hasBillsSection ? { ...summary, any: bills.total > 0 } : null}
+          bills={hasBillsSection ? { ...purchases.summary, any: purchases.bills.total > 0 } : null}
           canAddBill={contact.isActive && contact.type !== "CUSTOMER"}
           creditLimit={contact.type !== "SUPPLIER" && Number(contact.creditLimit.toString()) > 0 ? formatRupees(contact.creditLimit) : null}
         />
@@ -140,7 +140,7 @@ export function ContactView({ contact, fields, activity, bills, summary, balance
               </CardContent>
             </Card>
           )}
-          {hasBillsSection && <SupplierBills supplierId={contact.id} bills={bills} />}
+          {hasBillsSection && <SupplierBills supplierId={contact.id} bills={purchases.bills} />}
         </div>
 
         <div className="lg:col-start-2 lg:row-start-3 lg:self-start">

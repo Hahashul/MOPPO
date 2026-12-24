@@ -3,10 +3,12 @@ import { getCompanyProfileAction } from "@/backend/modules/company/actions";
 import { getPurchaseAction } from "@/backend/modules/purchases/actions";
 import { PurchaseForm } from "@/frontend/features/purchases/PurchaseForm";
 import { indiaToday } from "@/frontend/features/stock/format";
+import { managerOnly } from "../../manager-only";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ receive?: string }> };
 
 export default async function EditPurchasePage({ params, searchParams }: Props) {
+  await managerOnly();
   const { id } = await params;
   const [bill, company, { receive }] = await Promise.all([getPurchaseAction(id), getCompanyProfileAction(), searchParams]);
   if (!bill.ok) {

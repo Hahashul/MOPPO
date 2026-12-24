@@ -12,7 +12,7 @@ import { formatDay } from "@/frontend/features/stock/format";
 import { DIRECTION, modeLabel } from "./labels";
 import { PaymentFilters, type PaymentFilterValues } from "./PaymentFilters";
 
-type Props = { list: PaymentList; filters: PaymentFilterValues };
+type Props = { list: PaymentList; filters: PaymentFilterValues; manager: boolean };
 
 const columns: RecordColumn<PaymentRow>[] = [
   {
@@ -45,7 +45,7 @@ const columns: RecordColumn<PaymentRow>[] = [
   { key: "left", header: "On account", align: "right", hideOnMobile: true, cell: (r) => (r.status === "CANCELLED" ? "—" : formatMoney(r.onAccount)) },
 ];
 
-export function PaymentsList({ list, filters }: Props) {
+export function PaymentsList({ list, filters, manager }: Props) {
   const { rows, total, page, pageCount } = list;
   const d = DIRECTION[filters.direction];
   const params = { ...filters, direction: filters.direction === "RECEIVED" ? "" : filters.direction, sort: filters.sort === "newest" ? "" : filters.sort };
@@ -58,9 +58,9 @@ export function PaymentsList({ list, filters }: Props) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" caption="Money received from customers and paid to suppliers." action={record} />
+      <PageHeader title="Payments" caption={manager ? "Money received from customers and paid to suppliers." : "Money received from customers."} action={record} />
       <div className="has-data-pending:[&_tbody]:opacity-50">
-        <PaymentFilters filters={filters} count={`${total} ${total === 1 ? d.noun : `${d.noun}s`}`} />
+        <PaymentFilters filters={filters} manager={manager} count={`${total} ${total === 1 ? d.noun : `${d.noun}s`}`} />
         <RecordTable
           columns={columns}
           rows={rows}
