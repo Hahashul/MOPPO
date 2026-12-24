@@ -9,6 +9,7 @@ import { onAccountOf, openByAge } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { lookupInput } from "@/backend/modules/sales/schema";
 import {
+  counted,
   ageingInput, BASIC_REPORTS, BASIS, BUCKETS, EXPORT_BATCH, exportInput, GST_NOTE, invalidFrom, istEnd, istStart,
   lowStockInput, MAX_EXPORT_ROWS, monthsOf, movementInput, productionInput, rangeInput, rangeOf, REPORT_IDS, REPORT_PAGE_SIZE, type ReportItemOption,
   refuse, registerInput, ReportRefusal, statementInput, valuationInput,
@@ -179,7 +180,7 @@ const salesDef: Def<RegisterFilter, SalesRow, SalesTotals, SalesChart> = {
   basis: (f) => BASIS.sales(f),
   headers: ["Date", "Invoice", "Buyer", "Buyer GSTIN", "Supply", "Taxable value", "CGST", "SGST", "IGST", "Total", "Status"],
   cells: (r) => [r.date, r.number, r.buyerName, r.buyerGstin ?? "", SUPPLY_WORD[r.supplyType], r.taxable, r.cgst, r.sgst, r.igst, r.total, STATUS_WORD[r.status]],
-  totalCells: (t) => ["Total", `${t.count} invoices`, "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.total, ""],
+  totalCells: (t) => ["Total", counted(t.count, "invoice"), "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.total, ""],
   file: (f) => `sales-register_${f.from}_${f.to}.csv`,
 };
 
@@ -218,7 +219,7 @@ const purchaseDef: Def<RegisterFilter, PurchaseRow, PurchaseTotals, PurchaseChar
   basis: (f) => BASIS.purchases(f),
   headers: ["Date", "Our number", "Supplier bill no", "Supplier", "Supplier GSTIN", "Supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Total", "Status"],
   cells: (r) => [r.date, r.number, r.billNo, r.supplierName, r.supplierGstin ?? "", SUPPLY_WORD[r.supplyType], r.taxable, r.cgst, r.sgst, r.igst, r.roundOff, r.total, STATUS_WORD[r.status]],
-  totalCells: (t) => ["Total", `${t.count} bills`, "", "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.roundOff, t.total, ""],
+  totalCells: (t) => ["Total", counted(t.count, "bill"), "", "", "", "", t.taxable, t.cgst, t.sgst, t.igst, t.roundOff, t.total, ""],
   file: (f) => `purchase-register_${f.from}_${f.to}.csv`,
 };
 
@@ -476,7 +477,7 @@ const valuationDef: Def<ValuationFilter, ValuationRow, { count: number; value: s
   basis: () => BASIS.valuation(),
   headers: ["Item", "SKU", "Type", "Unit", "On hand", "Cost price", "Value", "Note"],
   cells: (r) => [r.name, r.sku, r.kindName, r.unit, r.onHand, r.costPrice, r.value, r.noCost ? "No cost price" : ""],
-  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", "", t.value, ""],
+  totalCells: (t) => ["Total", counted(t.count, "item"), "", "", "", "", t.value, ""],
   file: (_f, today) => `stock-valuation_${today}.csv`,
 };
 
@@ -521,7 +522,7 @@ const movementDef: Def<MovementFilter, MovementRow, { count: number }, MovementC
   basis: (f) => BASIS.movement(f),
   headers: ["Item", "SKU", "Unit", "Opening", "In", "Out", "Closing"],
   cells: (r) => [r.name, r.sku, r.unit, r.opening, r.in, r.out, r.closing],
-  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", ""],
+  totalCells: (t) => ["Total", counted(t.count, "item"), "", "", "", ""],
   file: (f) => `stock-movement_${f.from}_${f.to}.csv`,
 };
 
@@ -545,7 +546,7 @@ const lowStockDef: Def<LowFilter, LowStockRow, { count: number }> = {
   basis: () => BASIS.lowStock(),
   headers: ["Item", "SKU", "Unit", "On hand", "Reorder level", "Short by"],
   cells: (r) => [r.name, r.sku, r.unit, r.onHand, r.reorderLevel, r.shortBy],
-  totalCells: (t) => ["Total", `${t.count} items`, "", "", "", ""],
+  totalCells: (t) => ["Total", counted(t.count, "item"), "", "", "", ""],
   file: (_f, today) => `low-stock_${today}.csv`,
 };
 

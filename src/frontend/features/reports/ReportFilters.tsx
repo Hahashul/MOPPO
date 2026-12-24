@@ -58,7 +58,7 @@ async function searchAnyItem(q: string) {
 }
 
 // A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
-function DateField({ label, value, onChange, caption, error }: { label: string; value: string; onChange: (v: string) => void; caption?: string; error?: string }) {
+function DateField({ label, value, onChange, invalid }: { label: string; value: string; onChange: (v: string) => void; invalid?: boolean }) {
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
   if (seen !== value) {
@@ -66,28 +66,21 @@ function DateField({ label, value, onChange, caption, error }: { label: string; 
     setText(value);
   }
   return (
-    <div className="grid gap-1.5">
-      <label className="grid gap-1.5 text-[13px] font-medium">
-        {label}
-        <Input
-          type="date"
-          className="h-9 w-full sm:w-36"
-          value={text}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => {
-            const next = e.target.value;
-            setText(next);
-            if (!next || next >= "2000") onChange(next);
-          }}
-        />
-      </label>
-      {caption && !error && <p className="max-w-[16rem] text-xs text-muted-foreground">{caption}</p>}
-      {error && (
-        <p role="alert" className="flex max-w-[16rem] items-start gap-1 text-xs text-destructive">
-          <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" /> {error}
-        </p>
-      )}
-    </div>
+    <label className="grid gap-1.5 text-[13px] font-medium">
+      {label}
+      <Input
+        type="date"
+        className="h-9 w-full sm:w-36"
+        value={text}
+        aria-invalid={invalid || undefined}
+        aria-describedby="rf-range-note"
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          if (!next || next >= "2000") onChange(next);
+        }}
+      />
+    </label>
   );
 }
 
@@ -117,7 +110,7 @@ function ChoiceSelect({ label, value, options, onChange, width }: { label: strin
     <div className={`grid gap-1.5 text-[13px] font-medium ${width}`}>
       <span id={`rf-${label}`}>{label}</span>
       <Select value={value} onValueChange={(v) => onChange(v ?? "")}>
-        <SelectTrigger aria-labelledby={`rf-${label}`} className="h-9 w-full">
+        <SelectTrigger aria-labelledby={`rf-${label}`} className="w-full data-[size=default]:h-9">
           <SelectValue>{(v: string) => names[v] ?? ""}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -156,76 +149,89 @@ export function ReportFilters({ values, fields, count, error }: Props) {
   const showCancelled = values.cancelled !== "0";
 
   return (
-    <div className="mb-4 flex flex-wrap items-end gap-3">
-      <span data-pending={pending ? "" : undefined} className="hidden" />
-      {range && (
-        <div className="grid w-full grid-cols-2 items-start gap-3 sm:flex sm:w-auto">
-          <DateField label="From" value={values.from ?? range.from} onChange={(from) => go({ from })} caption={`Starts ${dateText(range.from)}, the Indian financial year.`} />
-          <DateField label="To" value={values.to ?? range.to} onChange={(to) => go({ to })} error={toError} />
-        </div>
-      )}
-      {fields.contact && (
-        <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
-          <span id="rf-contact">Contact</span>
-          <SearchCombobox
-            value={values.contact ? picked : null}
-            onChange={(s) => {
-              setPicked(s);
-              go({ contact: s?.id ?? "" });
-            }}
-            search={fields.contact.kind === "customer" ? searchCustomers : searchSuppliers}
-            empty={() => (fields.contact?.kind === "customer" ? "No customers match." : "No suppliers match.")}
-            placeholder="All contacts"
-            aria-labelledby="rf-contact"
-            showClear={Boolean(values.contact)}
-            className="w-full"
-          />
-        </div>
-      )}
-      {fields.item && (
-        <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
-          <span id="rf-item">Item</span>
-          <SearchCombobox
-            value={values.item ? itemPicked : null}
-            onChange={(s) => {
-              setItemPicked(s);
-              go({ item: s?.id ?? "" });
-            }}
-            search={fields.item.kind === "stock" ? searchAnyItem : searchProducible}
-            empty={() => "No items match."}
-            placeholder="Pick an item"
-            aria-labelledby="rf-item"
-            showClear={Boolean(values.item)}
-            className="w-full"
-          />
-        </div>
-      )}
-      {fields.search && <SearchField value={values.q ?? ""} onChange={(q) => go({ q })} />}
-      {fields.valuation && (
-        <>
-          <ChoiceSelect label="Status" value={values.status ?? "active"} options={STATUSES} onChange={(status) => go({ status: status === "active" ? "" : status })} width="w-full sm:w-40" />
-          <label className="flex h-9 items-center gap-2 text-sm">
-            <Checkbox checked={values.zero === "1"} onCheckedChange={(c) => go({ zero: c === true ? "1" : "" })} />
-            Include zero stock
-          </label>
-        </>
-      )}
-      {fields.side && <ChoiceSelect label="Side" value={values.side ?? "RECEIVABLE"} options={SIDES} onChange={(side) => go({ side })} width="w-full sm:w-40" />}
-      {fields.cancelled && (
-        <label className="flex h-9 items-center gap-2 text-sm">
-          <Checkbox checked={showCancelled} onCheckedChange={(c) => go({ cancelled: c === true ? "" : "0" })} />
-          Show cancelled
-        </label>
-      )}
-      <div className="ml-auto flex h-9 items-center gap-3 text-sm text-muted-foreground">
-        {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-        <span aria-live="polite">{count}</span>
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={clear}>
-            Clear filters
-          </Button>
+    <div className="mb-4 space-y-1.5">
+      <div className="flex flex-wrap items-end gap-3">
+        <span data-pending={pending ? "" : undefined} className="hidden" />
+        {range && (
+          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+            <DateField label="From" value={values.from ?? range.from} onChange={(from) => go({ from })} />
+            <DateField label="To" value={values.to ?? range.to} onChange={(to) => go({ to })} invalid={Boolean(toError)} />
+          </div>
         )}
+        {fields.contact && (
+          <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
+            <span id="rf-contact">Contact</span>
+            <SearchCombobox
+              value={values.contact ? picked : null}
+              onChange={(s) => {
+                setPicked(s);
+                go({ contact: s?.id ?? "" });
+              }}
+              search={fields.contact.kind === "customer" ? searchCustomers : searchSuppliers}
+              empty={() => (fields.contact?.kind === "customer" ? "No customers match." : "No suppliers match.")}
+              placeholder="All contacts"
+              aria-labelledby="rf-contact"
+              showClear={Boolean(values.contact)}
+              className="h-9 w-full"
+            />
+          </div>
+        )}
+        {fields.item && (
+          <div className="grid w-full gap-1.5 text-[13px] font-medium sm:w-52">
+            <span id="rf-item">Item</span>
+            <SearchCombobox
+              value={values.item ? itemPicked : null}
+              onChange={(s) => {
+                setItemPicked(s);
+                go({ item: s?.id ?? "" });
+              }}
+              search={fields.item.kind === "stock" ? searchAnyItem : searchProducible}
+              empty={() => "No items match."}
+              placeholder="Pick an item"
+              aria-labelledby="rf-item"
+              showClear={Boolean(values.item)}
+              className="h-9 w-full"
+            />
+          </div>
+        )}
+        {fields.search && <SearchField value={values.q ?? ""} onChange={(q) => go({ q })} />}
+        {fields.valuation && (
+          <>
+            <ChoiceSelect label="Status" value={values.status ?? "active"} options={STATUSES} onChange={(status) => go({ status: status === "active" ? "" : status })} width="w-full sm:w-40" />
+            <label className="flex h-9 items-center gap-2 text-sm">
+              <Checkbox checked={values.zero === "1"} onCheckedChange={(c) => go({ zero: c === true ? "1" : "" })} />
+              Include zero stock
+            </label>
+          </>
+        )}
+        {fields.side && <ChoiceSelect label="Side" value={values.side ?? "RECEIVABLE"} options={SIDES} onChange={(side) => go({ side })} width="w-full sm:w-40" />}
+        {fields.cancelled && (
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <Checkbox checked={showCancelled} onCheckedChange={(c) => go({ cancelled: c === true ? "" : "0" })} />
+            Show cancelled
+          </label>
+        )}
+        <div className="ml-auto flex h-9 items-center gap-3 text-sm text-muted-foreground">
+          {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
+          <span aria-live="polite">{count}</span>
+          {filtered && (
+            <Button variant="ghost" size="sm" onClick={clear}>
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
+      {/* Under the bar, so a note or an error never moves a control. */}
+      {range && toError && (
+        <p id="rf-range-note" role="alert" className="flex items-start gap-1 text-xs text-destructive">
+          <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" /> {toError}
+        </p>
+      )}
+      {range && !toError && (
+        <p id="rf-range-note" className="text-xs text-muted-foreground">
+          From starts {dateText(range.from)}, the Indian financial year.
+        </p>
+      )}
     </div>
   );
 }

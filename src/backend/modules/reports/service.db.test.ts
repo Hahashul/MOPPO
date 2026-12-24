@@ -538,7 +538,7 @@ describe("charts", () => {
     expect(k.chart.byKind[8]).toMatchObject({ kindId: null, count: 2 });
     expect(dsum(k.chart.byKind.map((x) => x.value))).toBe(k.totals.value); // 550
     expect(k.chart.byKind.reduce((a, x) => a + x.count, 0)).toBe(k.totals.count);
-    await prisma.stockBalance.deleteMany({ where: { companyId: K.company.id } }); // balances without lines: stock:check would report them
+    await prisma.stockBalance.deleteMany({ where: { companyId: K.company.id } }); // balances with no lines would fail `stock:check`
   });
   it("R8: one item's monthly in and out tie to the row; no chart without an item; quantities only", async () => {
     const range = { from: "2026-04-10", to: "2026-05-31" };
