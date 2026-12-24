@@ -36,6 +36,7 @@ describe("dates on India's clock", () => {
 describe("csv", () => {
   it("quotes commas, quotes and line breaks", () => {
     expect(csvCell("Rao, Sons")).toBe('"Rao, Sons"');
+    expect(csvCell("Rao; Sons")).toBe('"Rao; Sons"');
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell("a\nb")).toBe('"a\nb"');
     expect(csvCell("plain")).toBe("plain");

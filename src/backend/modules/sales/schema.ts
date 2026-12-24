@@ -1,3 +1,4 @@
+import { isoDate } from "@/backend/lib/date";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { lineTax } from "@/backend/lib/gst";
@@ -189,9 +190,6 @@ const percent = z
       c.addIssue({ code: "custom", message: SLAB_MESSAGE });
     }
   });
-
-export const isoDate = (v: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 
 const stateCode = z.string().trim().regex(/^\d{2}$/, "Choose the buyer's state.").optional();
 // Optional due date: "" clears it. Not before the invoice date: the service checks that (it sees both dates).

@@ -1,3 +1,4 @@
+import { isoDate } from "@/backend/lib/date";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { roundOffFor } from "@/backend/lib/money";
@@ -170,8 +171,6 @@ const percent = (message: string) =>
       }
     });
 
-const isoDate = (v: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 const dateText = (message: string) => z.string().trim().default("").refine((v) => v === "" || isoDate(v), message);
 
 // ---------- Write inputs ----------

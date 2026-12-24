@@ -1,3 +1,4 @@
+import { isoDate } from "@/backend/lib/date";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { round2 } from "@/backend/lib/money";
@@ -151,8 +152,6 @@ export const netOf = (due: Decimal, onAccount: Decimal) => due.minus(onAccount);
 const id = (message: string) => z.string({ message }).trim().min(1, message).max(40, message);
 const version = z.number({ message: "Send the version you loaded." }).int().min(1);
 const dryRun = z.boolean().default(false);
-const isoDate = (v: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 
 export const allocationInput = z.object({
   documentId: id("Choose an invoice or bill."), // a sale id for a receipt, a purchase id for a payment
