@@ -43,7 +43,7 @@ export function Hub({ available }: { available: ReportId[] }) {
             <h2 id={`hub-${s.title}`} className="text-[15px] font-medium">
               {s.title}
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               {cards.map((c) => (
                 <Link
                   key={c.href}
