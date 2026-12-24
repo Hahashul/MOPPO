@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 export const signupSchema = z.object({
-  name: z.string().trim().min(2, "Enter your name"),
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  companyName: z.string().trim().min(2, "Enter your company name"),
+  name: z.string().trim().min(2, "Enter your name").max(80, "Name is too long"),
+  email: z.string().trim().toLowerCase().max(254, "Email is too long").email("Enter a valid email"),
+  // 72: bcrypt ignores anything after that.
+  password: z.string().min(8, "Password must be at least 8 characters").max(72, "Password must be 72 characters or fewer"),
+  companyName: z.string().trim().min(2, "Enter your company name").max(120, "Company name is too long"),
 });
 
 export const loginSchema = z.object({

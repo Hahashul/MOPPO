@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { ipLimit, succeeded, takeAttempt, TOO_MANY } from "@/backend/auth/attempts";
 import { NO_PASSWORD_HASH } from "@/backend/auth/link";
 import { requireSession } from "@/backend/auth/permissions";
 import { writeAudit } from "@/backend/database/audit";
@@ -31,6 +32,8 @@ export async function signupAction(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { name, email, password, companyName } = parsed.data;
+  // Signups per address, taken email or not: it stops one caller probing which emails exist.
+  if (!(await takeAttempt(await ipLimit("signup", 10)))) return { error: TOO_MANY };
   const passwordHash = await bcrypt.hash(password, 12);
 
   let created;
@@ -73,6 +76,9 @@ export async function loginAction(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { email, password } = parsed.data;
+  // Counted the same for unknown emails, so the limit says nothing about who exists.
+  const limits = [{ key: `login:${email.slice(0, 254)}`, max: 10 }, ...(await ipLimit("login", 30))];
+  if (!(await takeAttempt(limits))) return { error: TOO_MANY };
 
   const user = await prisma.user.findUnique({
     where: { email },
@@ -83,6 +89,8 @@ export async function loginAction(
   if (!user || !ok || !user.isActive || user.memberships.length === 0) {
     return { error: GENERIC_AUTH_ERROR };
   }
+
+  await succeeded(limits);
 
   // Said only after the right password, so it tells a stranger nothing.
   const [member] = user.memberships;
@@ -139,9 +147,12 @@ export async function changePasswordAction(
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     const { currentPassword, newPassword } = parsed.data;
 
+    const limits = [{ key: `password:${s.userId}`, max: 10 }];
+    if (!(await takeAttempt(limits))) return { error: TOO_MANY };
     if (!(await bcrypt.compare(currentPassword, s.user.passwordHash))) {
       return { error: "Current password is incorrect." };
     }
+    await succeeded(limits);
     const passwordHash = await bcrypt.hash(newPassword, 12);
     const user = await prisma.$transaction(async (tx) => {
       const u = await tx.user.update({

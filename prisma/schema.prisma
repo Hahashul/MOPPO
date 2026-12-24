@@ -704,3 +704,10 @@ model SaleLine {
   @@unique([saleId, lineNo])
   @@index([companyId, itemId])
 }
+
+// Wrong-password counters. One row per email, IP address or user; it expires after the window.
+model AuthAttempt {
+  key   String   @id
+  count Int
+  since DateTime
+}
