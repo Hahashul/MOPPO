@@ -62,3 +62,19 @@ Status: open, 24 Dec 2026. Accountant's name and date of answers: ____
 | 22 | Are the two purchase points in `T07_PLAN.md` section 14 (a) and (b) right: rounding GST per line, and GST in stock cost by registration type? | | |
 | 23 | Are the months and the input tax split in the GST summary report right? (`T11_PLAN.md`, risk 1) | | |
 | 24 | Is it right to keep extra money "on account", and to enter a bounced cheque as a cancelled payment? (`T10_PLAN.md`, risk 1) | | |
+
+## From the fix plan (planned, not built yet)
+
+Sources and defaults are in `FIX_PLAN.md`.
+
+| # | Question | Yes / No | Note |
+|---|---|---|---|
+| 25 | We plan to lock an invoice after the 10th of the next month, or sooner once the owner marks the month as filed. After that only a credit or debit note changes it. Is that right, also if the business files quarterly? Should received bills be locked the same way? | | |
+| 26 | Is 18% the right rate today for each LED product sold: bulbs (HSN 8539), fittings and panels (9405), drivers and parts? Please write the rate beside each. (Online sources disagree on bulbs.) | | |
+| 27 | When a registered customer returns goods, must we get proof that they reversed their input tax before we reduce our GST? If yes, what proof? | | |
+| 28 | Goods sent back or received short: is it right that the supplier issues the GST credit note, and our own document only claims the money until it arrives? Is it right to reduce our input tax in the month of the supplier's credit note? | | |
+| 29 | Which document should travel with goods going back to a supplier: a delivery challan, or something else? | | |
+| 30 | Inside Maharashtra, is an e-way bill still not needed up to ₹1,00,000, tax included? | | |
+| 31 | Is it fine to value made goods at material cost only (no labour or electricity), with the cost of rejected pieces carried by the good ones? | | |
+| 32 | Is the business outside e-invoicing, also after the changes reported for 1 January 2027? | | |
+| 33 | Is input tax to be reversed on goods that are scrapped, lost or given as free samples? (Moppo does not do this.) | | |
