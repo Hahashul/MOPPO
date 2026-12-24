@@ -53,6 +53,8 @@ export type Def = {
   run: (input: Record<string, unknown>, all: boolean, c: Ctx) => Promise<ReportResult<View>>;
 };
 
+const TIGHT = "[&_td]:px-1.5 [&_th]:px-1.5 [&_td]:text-[13px] [&_th]:text-xs [&_th]:whitespace-normal";
+
 /** Paged reports differ in their columns, their totals and nothing else. */
 function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
   load: (input: Record<string, unknown>) => Promise<ReportResult<D>>;
@@ -88,7 +90,10 @@ function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
           return mode === "print" ? (
             <ReportTable print columns={columns} rows={rows} getKey={o.key} foot={o.foot?.(d.totals, d.total)} />
           ) : (
-            <RecordTable columns={columns} rows={rows} getKey={o.key} rowHref={o.href} empty={empty} />
+            // Tighter cells, so the Total column stays on screen at 1280.
+            <div className={TIGHT}>
+              <RecordTable columns={columns} rows={rows} getKey={o.key} rowHref={o.href} empty={empty} />
+            </div>
           );
         },
       },
@@ -267,7 +272,7 @@ const gstSummary: Def = {
           const d = monthDates(r.month);
           const q = `from=${d.from}&to=${d.to}`;
           return (
-            <span className="flex gap-3 whitespace-nowrap">
+            <span className="flex flex-col whitespace-nowrap">
               <Link className="text-primary hover:underline" href={`/reports/sales-register?${q}`}>Sales</Link>
               <Link className="text-primary hover:underline" href={`/reports/purchase-register?${q}`}>Purchases</Link>
             </span>
@@ -276,6 +281,10 @@ const gstSummary: Def = {
       },
     ];
     const foot = Object.fromEntries(gstColumns.slice(1).map((c) => [c.key, money(totals[c.key as keyof typeof totals])]));
+    // On screen an all-zero "Not claimable" block is left out, so input tax fits at 1280. Print and CSV keep it.
+    const noNc = [totals.ncCgst, totals.ncSgst, totals.ncIgst].every(isZero);
+    const screenColumns = noNc ? columns.filter((col) => !col.key.startsWith("nc")) : columns;
+    const screenGroups = noNc ? GST_GROUPS.filter((g) => g.label !== "Not claimable") : GST_GROUPS;
     const r = span(input, c);
     const chart = rows.length ? (
       <ReportChart
@@ -299,14 +308,16 @@ const gstSummary: Def = {
           none && mode === "screen" ? (
             <div className="rounded-lg border bg-card">{empty}</div>
           ) : (
-            <ReportTable
-              print={mode === "print"}
-              columns={mode === "print" ? columns.slice(0, -1) : columns}
-              rows={rows}
-              getKey={(r) => r.month}
-              groups={mode === "print" ? GST_GROUPS.slice(0, -1) : GST_GROUPS}
-              foot={{ month: "Total", ...foot }}
-            />
+            <div className={mode === "print" ? undefined : TIGHT}>
+              <ReportTable
+                print={mode === "print"}
+                columns={mode === "print" ? columns.slice(0, -1) : screenColumns}
+                rows={rows}
+                getKey={(r) => r.month}
+                groups={mode === "print" ? GST_GROUPS.slice(0, -1) : screenGroups}
+                foot={{ month: "Total", ...foot }}
+              />
+            </div>
           ),
       },
     };
