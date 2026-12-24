@@ -1,47 +1,39 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
-import { listContacts } from "@/backend/modules/contacts/service";
-import { listItems } from "@/backend/modules/items/service";
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
+import type { DashboardQuery } from "@/backend/modules/dashboard/schema";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { Button } from "@/frontend/components/ui/button";
+import { DashboardBody } from "@/frontend/features/dashboard/DashboardBody";
+import { sampleDashboard } from "@/frontend/features/dashboard/sample";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<DashboardQuery & { sample?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [contacts, items] = await Promise.all([
-    listContacts(session.companyId, {}),
-    listItems(session.companyId, {}),
-  ]);
-
-  const stats = [
-    { href: "/contacts", title: "Contacts", value: contacts.total, caption: "Active contacts" },
-    { href: "/items", title: "Items", value: items.total, caption: "Active items" },
-  ];
+  const q = await searchParams;
+  const view = session.role === "OWNER" && q.view === "work" ? "work" : "money";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  // SAMPLE DATA: replace with getDashboard() when the backend has it (and add the Suspense skeleton).
+  // ?sample=new shows the new-company page.
+  const board = sampleDashboard(session.role, view, q, today, q.sample === "new");
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        {stats.map((s) => (
-          <Link
-            key={s.href}
-            href={s.href}
-            className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Card className="h-full transition-colors duration-120 hover:bg-muted">
-              <CardHeader>
-                <CardTitle>{s.title}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold text-foreground tabular-nums">{s.value}</p>
-                <p className="text-sm text-muted-foreground">{s.caption}</p>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
+      <PageHeader
+        title="Dashboard"
+        action={
+          <>
+            <Button variant="outline" nativeButton={false} render={<Link href="/contacts/new" />}>Add contact</Button>
+            <Button variant="outline" nativeButton={false} render={<Link href="/payments/new" />}>Record payment</Button>
+            <Button nativeButton={false} render={<Link href="/sales/new" />}>New invoice</Button>
+          </>
+        }
+      />
+      <p role="note" className="rounded-md border border-dashed border-warning px-3 py-2 text-sm text-warning">
+        Sample figures, not real data. These are not your company&apos;s numbers.
+      </p>
+      <DashboardBody key={`${session.companyId}-${view}`} board={board} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { axisMoney, fullCount, fullMoney, fullQty } from "./chart-format";
 
 export type ChartRow = { label: string; values: number[]; href?: string };
-type ShapeProps = { x?: number; y?: number; width?: number; height?: number; fill?: string; payload?: { label?: string; href?: string } };
+type ShapeProps = { index?: number; x?: number; y?: number; width?: number; height?: number; fill?: string; payload?: { label?: string; href?: string } };
 
 type Props = {
   title: string;
@@ -21,6 +21,13 @@ type Props = {
   /** Muted text in the chart's place when there is nothing to draw. */
   empty?: string;
   note?: string;
+  /** Chart only: no frame, title or legend. The caller draws its own heading (dashboard). */
+  bare?: boolean;
+  tall?: boolean;
+  drawIn?: boolean;
+  /** Which column is pointed at; the others fade. */
+  active?: number | null;
+  onActive?: (index: number | null) => void;
 };
 
 // A bar that opens a page is a focusable element: Tab to it, Enter to open it.
@@ -43,7 +50,7 @@ function DrillBar({ x = 0, y = 0, width = 0, height = 0, fill, payload, onOpen }
 }
 
 /** A report chart: the bars, a headline for screen readers, and the same numbers as a hidden table. */
-export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note }: Props) {
+export function ReportChart({ title, label, rows, series, horizontal, format, unit, empty, note, bare, tall, drawIn, active, onActive }: Props) {
   const router = useRouter();
   const keys = series.map((_, i) => `s${i}`);
   const config: ChartConfig = Object.fromEntries(series.map((name, i) => [keys[i], { label: name, color: `var(--chart-${i + 1})` }]));
@@ -53,15 +60,21 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
   const clip = (s: string) => (s.length > 16 ? `${s.slice(0, 15)}…` : s);
 
   return (
-    <section className="min-w-0 rounded-lg border bg-card p-4">
-      <h2 className="mb-3 text-sm font-medium">{format === "qty" && unit ? `${title} (${unit})` : title}</h2>
+    <section className={cn("min-w-0", !bare && "rounded-lg border bg-card p-4")}>
+      {!bare && <h2 className="mb-3 text-sm font-medium">{format === "qty" && unit ? `${title} (${unit})` : title}</h2>}
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
         <div className="space-y-2">
           <div role="img" aria-label={label}>
-            <ChartContainer config={config} className="h-[200px] sm:h-[240px]">
-              <BarChart data={data} layout={horizontal ? "vertical" : "horizontal"} margin={horizontal ? { left: 0, right: 96 } : { top: 8, right: 8, left: 0 }}>
+            <ChartContainer config={config} className={tall ? "aspect-auto h-[280px] w-full" : "h-[200px] sm:h-[240px]"}>
+              <BarChart
+                data={data}
+                layout={horizontal ? "vertical" : "horizontal"}
+                margin={horizontal ? { left: 0, right: 96 } : { top: 8, right: 8, left: 0 }}
+                onMouseMove={(s) => onActive?.(s.activeTooltipIndex == null ? null : Number(s.activeTooltipIndex))}
+                onMouseLeave={() => onActive?.(null)}
+              >
                 {horizontal ? (
                   <>
                     <XAxis type="number" tickFormatter={axis} tickLine={false} axisLine={false} />
@@ -90,16 +103,21 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
                     ) : null
                   }
                 />
-                {series.length > 1 && <Legend itemSorter="dataKey" formatter={(v) => <span className="text-foreground">{v}</span>} />}
+                {!bare && series.length > 1 && <Legend itemSorter="dataKey" formatter={(v) => <span className="text-foreground">{v}</span>} />}
                 {keys.map((k) => (
                   <Bar
                     key={k}
                     dataKey={k}
                     name={series[keys.indexOf(k)]}
                     fill={`var(--color-${k})`}
-                    isAnimationActive={false}
+                    isAnimationActive={drawIn ? "auto" : false}
+                    animationDuration={500}
                     radius={horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0]}
-                    shape={(p: ShapeProps) => <DrillBar {...p} onOpen={(href) => router.push(href)} />}
+                    shape={(p: ShapeProps) => (
+                      <g opacity={active == null || active === p.index ? 1 : 0.4}>
+                        <DrillBar {...p} onOpen={(href) => router.push(href)} />
+                      </g>
+                    )}
                   >
                     {horizontal && <LabelList dataKey={k} position="right" formatter={(v) => full(Number(v))} className="fill-foreground" />}
                   </Bar>

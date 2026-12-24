@@ -184,3 +184,19 @@
     display: none !important;
   }
 }
+
+/* Dashboard: the trend line is uncovered left to right, bars grow from the left. */
+@keyframes reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
