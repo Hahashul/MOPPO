@@ -4,15 +4,17 @@ Design, 24 Dec 2026. Docs only, checked against the code at commit `699c41d`. No
 
 Read with: `T12_PLAN.md` (who sees what), `T11_CONTRACT.md` (what each figure means), `T11_SCREENS.md` section 12 (charts), `UI_HANDOFF.md` (looks).
 
-## 0. Questions for the owner (3)
+## 0. Question for the owner (1)
 
-Each has a default, so "defaults are fine" is enough to start.
+| Question | Default | If you say otherwise |
+|---|---|---|
+| **May we add one small open source library, NumberFlow?** It makes the digits of a figure roll to the new number. Free for commercial use (MIT), about 6.5 KB, loaded on the dashboard only. It would be the app's first animation library. | **Yes.** It is the most visible part of the new look, and the only thing to install. | "No": figures fade to the new number. Everything else in section 13 stays the same. |
 
-| # | Question | Default | If you say otherwise |
-|---|---|---|---|
-| 1 | **Show gross profit?** Moppo doesn't save what an item cost on the day it was sold, so profit on past invoices can't be worked out. For T11 you chose to leave profit out. | **Yes, from release day on.** Each new invoice saves its cost. The card says "Gross profit", which is sales before GST minus the cost of the goods. Rent, salaries and other expenses are not in it. | "Not yet": the card is left out and nothing else changes. Costs can still be saved from now, so the history is there later. |
-| 2 | **Can an owner also open the Admin dashboard?** In a small shop the owner does everything and also needs low stock and unfinished orders. | **Yes.** Owners get a small switch, "Money" and "Work". Money opens first. | "No": owners see only the money cards. |
-| 3 | **Should an admin see the users?** You asked for users on the Admin dashboard. In T12 you decided that only an owner sees the team. | **No users card.** The T12 decision stands. | "Yes": one card with the number of people per role, without names or emails. |
+**Decided 24 Dec 2026** (defaults taken)
+
+1. Gross profit is shown, counting from release day. Each new invoice saves its cost. Rent, salaries and other expenses are not in it.
+2. An owner can also open the Admin dashboard, with a "Money" and "Work" switch. Money opens first.
+3. An admin gets no users card. Only an owner sees the team, as decided in T12.
 
 ## 1. The idea
 
@@ -22,7 +24,7 @@ One page, one layout, one list of cards. A role decides which cards fill the lay
 - **Admin:** what needs doing in the business? 7 cards.
 - **Staff:** what do I need to do today? 5 cards and the quick actions.
 
-**What makes it feel good.** Large figures that line up, wide spacing, one chart that gets the room it needs, and nothing moving. No gradients, glow, count-up numbers, coloured card backgrounds or decorative icons. Every figure opens the records behind it.
+**What makes it feel good.** Large figures that line up, wide spacing, one chart that gets the room it needs, and short, quiet motion when the page opens or the dates change (section 13). No gradients, glow, bounce, coloured card backgrounds or decorative icons. Every figure opens the records behind it.
 
 **What makes it universal.** A card for something the business doesn't do is not shown. A shop with no recipes never sees production.
 
@@ -88,6 +90,8 @@ Staff get a list in the main place, not a chart: it is what they open all day, a
 
 ## 4. Look
 
+Motion, hover and the finer points of the look are in section 13.
+
 Existing tokens and components only: `Card`, `Skeleton`, `Tabs`, `Badge`, `ReportChart`, `RecordTable`, `EmptyState`.
 
 **Figure card**
@@ -105,9 +109,11 @@ __/\__/\/\___                  trend line, 40px high
 - **Only real history gets a trend line.** Moppo doesn't store what was overdue or low last week, so "now" cards have none.
 - **Change from the period before:** plain muted text, no arrows, no green or red. When the earlier period has nothing: "Nothing in the period before".
 - **Late:** only the words "oldest 42 days late" and "1 late" use `--destructive`. The amount stays in the normal text colour.
-- **Links:** the whole card is one link, with the hover background of today's cards and the normal focus ring. A card with rows or bars has a link in its heading and one per row, so links are never nested.
+- **Links:** the whole card is one link, with the hover in section 13 and the normal focus ring. A card with rows or bars has a link in its heading and one per row, so links are never nested.
 
 **Main chart.** `ReportChart` with two series: Sales blue, Collected orange. 280px high (one new height setting). The heading shows both totals as links, for example "Sales ₹4,20,000" and "Collected ₹3,10,000". Its bars don't open anything: one position holds two different kinds of record.
+
+**Bars in Top customers and Stock value.** Plain HTML rows: name, bar, amount. Each row is a normal link. They need no chart library, so only the main chart loads Recharts.
 
 **Dark mode.** The same tokens. Nothing on this page needs its own dark colour.
 
@@ -127,12 +133,10 @@ One picker for the page, kept in the address (`?range=month`, or `?from=...&to=.
 - The caption always names the dates compared, for example "1 to 24 Nov".
 - The chart shows days for ranges up to 31 days and months for longer ones.
 - **Under 7 days** the chart and trend lines show the 14 days up to the end date, with the caption "Last 14 days". The figures still follow the chosen range.
-- Changing the range keeps the old figures on screen, dimmed, until the new ones arrive. This is how the report filters behave today.
+- Changing the range keeps the old figures on screen, dimmed, until the new ones arrive. This is how the report filters behave today. Section 13 says how the new ones come in.
 - Bad dates in the address fall back to This month.
 
 ## 6. Gross profit
-
-Applies only if question 1 is a yes.
 
 - **What is missing.** Stock lines written by an invoice have an empty `unitCost`. The column exists, so no migration is needed. From release on, issuing an invoice writes the item's cost at that moment, found the same way production finds it. Past invoices are not filled in: today's cost would be a guess.
 - **Editing an invoice.** An item already on the invoice keeps the cost first saved. An added item gets its current cost.
@@ -144,7 +148,7 @@ Applies only if question 1 is a yes.
 
 ## 7. Empty, loading, error
 
-**A new company** (no invoice, draft included). Row 1 shows ₹0 and 0 with a flat grey line. The main card becomes "Start here", with three links: "Add your items", "Add a customer", "Make your first invoice". No ticks and no progress bar. It goes away for good with the first invoice.
+**A new company** (no invoice, draft included). Row 1 shows ₹0 and 0 with a flat grey line. The main card becomes "Start here", with three links: "Add your items", "Add a customer", "Make your first invoice". Section 13.4 has its look and text. No ticks and no progress bar. It goes away for good with the first invoice.
 
 | Card | Nothing to show |
 |---|---|
@@ -243,11 +247,12 @@ T12 goes live first. T13 commits stay separate from T12 commits.
 
 | Task | Who | Needs |
 |---|---|---|
-| B1 `dashboard/schema.ts` and `cards.ts`: types and the card list | Backend | Owner's answers |
+| B1 `dashboard/schema.ts` and `cards.ts`: types and the card list | Backend | Owner's go-ahead |
 | B2 Loaders, `getDashboard`, action; `due` and `mine` list filters; tests | Backend | B1 |
-| B3 Save cost on invoices, gross profit, wider cost test (only if question 1 is a yes) | Backend | T12 live |
+| B3 Save cost on invoices, gross profit, wider cost test | Backend | T12 live |
 | F1 Page, grid, figure card, trend line, date picker, skeletons | Frontend | B1 |
 | F2 Main chart, list cards, empty and error states, Money and Work switch; filter chips on the sales and purchase lists | Frontend | B1 |
+| F3 Motion, linked day, new-company card (section 13) | Frontend | F1, F2, answer in section 0 |
 | V1 Browser tests for three roles, light and dark at 1280 and 1440 | Tester | all above |
 | S1 Check of section 10 | Security | V1 |
 
@@ -260,6 +265,7 @@ Frontend can build F1 and F2 on sample data until B2 lands.
 4. A new company: every role, every empty state, light and dark.
 5. Range edges: 1 April, 31 March, a 31-day month against a 30-day one, today against yesterday.
 6. One loader made to fail: the other cards still show.
+7. The motion checks in section 13.5.
 
 **Time estimate.** Working time for our coding agents. T11 is the yardstick: from its contract to both the service and screen commits took about 75 minutes, with the two running side by side.
 
@@ -267,9 +273,11 @@ Frontend can build F1 and F2 on sample data until B2 lands.
 |---|---|
 | Backend, without gross profit | 45 to 60 minutes |
 | Gross profit (B3) | 20 to 30 minutes |
-| Frontend | 60 to 75 minutes, alongside Backend |
+| Frontend, without section 13 | 60 to 75 minutes, alongside Backend |
+| Section 13 (F3) | 30 to 40 minutes more for Frontend |
 | Browser tests, security check, fixes | 45 to 60 minutes |
-| **Total from go-ahead** | **about 2 to 2.5 hours**, plus the owner's review |
+| Motion checks | 10 to 15 minutes more |
+| **Total from go-ahead** | **about 2.5 to 3.25 hours**, plus the owner's review. Section 13 is 40 to 55 minutes of it. |
 
 ## 12. Not in this version
 
@@ -279,4 +287,117 @@ Frontend can build F1 and F2 on sample data until B2 lands.
 - Staff rankings or one person's figures shown to another.
 - Phone layout.
 
-**Docs to correct once approved** (Architect): `PROJECT_BRIEF.md` lists role-based dashboards and trends under V2 and D14 as not built, though the due date is in the code. `T11_PLAN.md` decision 7 says no profit. `UI_HANDOFF.md` needs the 28/36 size and the three header buttons.
+**Docs to correct once approved** (Architect): `PROJECT_BRIEF.md` lists role-based dashboards and trends under V2 and D14 as not built, though the due date is in the code. `T11_PLAN.md` decision 7 says no profit. `UI_HANDOFF.md` needs the 28/36 size, the three header buttons, and the dashboard as the exception to "no animation library" and to the page entry row of its motion table.
+
+## 13. Premium look and motion
+
+The dashboard is the main page, so it gets more care than any other. This section is an exception for this page only; other screens keep the motion table in `UI_HANDOFF.md`, and reports keep still charts.
+
+### 13.1 Libraries
+
+Versions, dates and licences were read from npm and GitHub on 24 Dec 2026. Sizes are minified and gzipped, measured on the latest version with React left out. None of these has been run inside Moppo yet.
+
+| Library | What it would do | Licence | Latest release | Size | Fits our stack | Verdict |
+|---|---|---|---|---|---|---|
+| [Recharts](https://github.com/recharts/recharts) | Main chart and its draw-in | MIT | 3.11.3, Nov 2026 | 147 KB | Yes, installed (3.8.0) through the shadcn chart kit | **Keep** |
+| [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | Card entrance and fades | MIT | 1.5.0, Dec 2026 | CSS only, no JavaScript | Yes, installed (1.4.0); made for Tailwind v4 | **Keep** |
+| [NumberFlow](https://github.com/barvian/number-flow) (`@number-flow/react`) | Rolling digits | MIT | 0.6.2, Jul 2026 | 6.5 KB | Accepts React 19; needs neither Tailwind nor shadcn; prints ₹12,34,567 correctly | **Add, if the owner agrees** |
+| [Motion](https://github.com/motiondivision/motion) (formerly Framer Motion) | Entrance, hover, transitions | MIT | 15.0.3, Dec 2026 | 35 to 51 KB | Accepts React 19 | **No.** CSS does all we need here |
+| [Magic UI](https://github.com/magicuidesign/magicui) | Animated components to copy in | MIT | Copied, not installed; active this week | Its number ticker needs Motion | Its docs name Tailwind v4 and React 19 | **No.** We would add Motion for effects we can write in a few lines of CSS |
+
+- **Nothing better than Recharts is worth the change.** uPlot and Lightweight Charts are other chart libraries we could use, but we would have to rebuild the look, the tooltips and the report charts we already have.
+- **Also ruled out:** Tremor's npm package accepts only React 18. react-countup has had no release since March 2024. React Bits may be used in a product but its components may not be redistributed, which is a poor fit for a public repository.
+- No upgrade of the two installed libraries is needed.
+
+### 13.2 What moves
+
+All motion uses `cubic-bezier(0.16,1,0.3,1)`, the page entry curve the app already has. Nothing bounces, loops or moves by itself after the page has settled.
+
+| Moment | What happens | Time |
+|---|---|---|
+| **Page opens** | Card frames are there at once. The content of each card fades in and rises 8px, one card after another in page order. Replaces the normal page entry here. | 240ms each, 40ms apart; the eighth card is done after 520ms |
+| **Figures** (row 1) | Digits roll up from zero, together with their card | 600ms |
+| **Trend lines** | Revealed from left to right | 500ms |
+| **Main chart** | Columns grow from the baseline once the chart has loaded | 500ms |
+| **Bars** in Top customers and Stock value | Grow from the left | 400ms |
+| **Pointer on a linked card** | Card lifts 2px and its border gets darker (lighter in dark mode). No shadow. | 120ms |
+| **Pointer on a row** | Background fade, as in tables | 120ms |
+| **Dates change** | "Range" cards dim to 60%. When the data arrives, digits roll to the new figure, columns move to their new height, and trend lines, bars and lists fade over. "Now" cards don't react. | Dim 120ms, digits 400ms, columns 300ms, fades 200ms |
+| **Money or Work chosen** | The new cards fade in together, without rise or roll | 160ms |
+| **Skeleton to content** | Same frame, same height. The content comes in as in "Page opens". | as above |
+
+**Per card**
+
+| Card | Roll | Line or bars | Hover lift |
+|---|---|---|---|
+| Sales, Collected, My invoices | ✓ | Trend line reveal | ✓ |
+| Overdue, Bills to pay, Draft invoices, Orders to finish, My drafts | ✓ | — | ✓ |
+| Gross profit | ✓ | — | — (opens nothing) |
+| Sales and collections | — | Columns grow | — |
+| Top customers, Stock value | — | Bars grow | Rows only |
+| To receive and to pay | — | — | Each half has the row hover |
+| Low stock, Invoices to chase, My recent invoices | — | — | Rows only |
+
+**Rules**
+
+1. **The full opening plays once**, on the first visit after the app loads. Coming back to the dashboard later shows the normal 160ms page entry, so it doesn't tire someone who opens it thirty times a day.
+2. **Never a false ₹0.** After a refresh the real figure is already in the page, so it fades in and does not roll. Digits roll from zero only when the page opens from inside the app with the data ready.
+3. **Nothing waits for motion.** Links and buttons work from the first moment, also while a card is still fading in.
+4. **Reduced motion:** everything appears at once, with no stagger, roll, draw-in or lift. The rule in `globals.css` shortens durations but not delays, so the stagger must be switched off with `motion-reduce:animate-none`. NumberFlow and Recharts follow the setting themselves; for Recharts use `isAnimationActive="auto"`, not `true`.
+5. **Screen readers** get the finished sentence from section 7. The rolling digits are hidden from them.
+6. **Printing** shows the finished state.
+
+**Notes for Frontend**
+
+- Animate only `opacity` and `transform`. The one exception is the trend line, revealed with `clip-path`; it is 40px high.
+- Use backwards fill for the entrance (`fill-mode-backwards`), so no transform stays on the card afterwards.
+- The link stays still and the frame inside it lifts. Otherwise the card slips away from a pointer on its lower edge and flickers.
+- Card ids are the React keys, so a date change updates cards and doesn't replay the opening.
+- The "already played" flag is set in the browser only, never during server rendering, where all users would share it.
+- Give the rolling figure a fixed height of 36px. NumberFlow sets its own line height and padding.
+- `ReportChart` gets one prop for the draw-in, off by default.
+
+**Speed limits**
+
+- At most 15 KB of new JavaScript for the dashboard, NumberFlow included and Recharts not.
+- Recharts loads after the page, with `next/dynamic` and `ssr: false` inside a client component. Its 280px space is kept free. Staff have no main chart, so they never load it.
+- NumberFlow is loaded on the dashboard only.
+- With the browser's processor slowed four times, a click during the opening gets a response within 200ms. If it doesn't, the roll goes first, then the stagger.
+
+### 13.3 Visual direction
+
+**In one line:** a well-set page of figures, not a wall of widgets.
+
+- **Spacing.** 20px inside every card, 16px between cards, 24px between rows. Label, figure and caption sit close together (4px); the trend line stands 16px below them. Empty space inside a card is fine: don't fill it.
+- **Hero card.** The main chart, by size alone: 8 of 12 columns and 280px of chart. Its two totals are set at 20/28, weight 600, each with a small square in its column colour. They replace the legend. Grid lines are thin and horizontal only.
+- **Figures.** 28/36, weight 600, letter spacing -0.01em, digits of equal width. The figure is the darkest thing in the card; label and caption are muted. No icons beside figures.
+- **Light mode.** White cards, thin border, no shadow. Blue is sales, orange is collected, everywhere on the page. Red is only for late. New invoice is the only solid button.
+- **Dark mode.** Card and page differ by the existing surface tokens and border. The chart colours are already lighter there. No glow and no pure white blocks.
+- **Signature detail: one day, lit everywhere.** Point at a day in the main chart and the same day gets a small dot on the Sales and Collected trend lines above, while the other columns fade to 40%. It turns three drawings into one picture of the business. It is instant, works in both modes, and needs no library. The keyboard and screen readers use the chart's hidden table.
+
+### 13.4 A new company
+
+The first screen a new customer sees. It keeps the full layout, so it looks like a dashboard on day one.
+
+- **Row 1:** ₹0 and 0 in the normal large type, without a roll. The flat grey line is revealed once.
+- **Main card, left half:** the heading "Start here" and three large rows, each a link with a thin line between them.
+
+| | Title | Text |
+|---|---|---|
+| 1 | **Add your items** | What you sell, with price and GST rate |
+| 2 | **Add a customer** | Name, address, and GSTIN if they have one |
+| 3 | **Make your first invoice** | Save a draft, then issue it when it is right |
+
+- **Main card, right half:** the outline of the chart that will come: baseline and empty columns in the border colour, with "Your sales and collections will show here." No sample figures, which could be taken for real ones. The outline is hidden from screen readers. Staff see "Your invoices will show here." and three empty list rows instead.
+- **Motion:** the three rows fade in as cards do, 40ms apart. The row under the pointer gets the row hover and its arrow moves 2px.
+- **Other cards** show their texts from section 7, in full height.
+- No illustration, confetti or welcome pop-up. A row the person may not use is left out.
+
+### 13.5 Checks
+
+1. Reduced motion on: every card is complete at once, with no staggered delay.
+2. A linked card opens when clicked within the first 100ms.
+3. Refresh never shows ₹0 for a figure that isn't zero.
+4. Date change: no card changes height and the opening doesn't replay. Several quick changes end on the last one chosen.
+5. The speed limits above, measured on a production build. Recharts is absent from the Staff page.
+6. Light and dark at 1280 and 1440, new company included.
