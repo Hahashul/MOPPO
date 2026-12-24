@@ -12,7 +12,7 @@ import { dateText } from "@/frontend/features/reports/format";
 const RANGES = [["today", "Today"], ["month", "This month"], ["last-month", "Last month"], ["year", "This year"], ["custom", "Custom"]] as const;
 
 /** The Money/Work switch (owner) and the date picker. Both live in the address. */
-export function Controls({ board, chosen, go }: { board: Dashboard; chosen: { view: Dashboard["view"]; range: RangeKey }; go: (change: DashboardQuery) => void }) {
+export function Controls({ board, chosen, go, refused }: { refused: boolean; board: Dashboard; chosen: { view: Dashboard["view"]; range: RangeKey }; go: (change: DashboardQuery) => void }) {
   const [custom, setCustom] = useState(board.range.key === "custom");
   const { range, previous } = board;
   const span = (d: { from: string; to: string }) => (d.from === d.to ? dateText(d.from) : `${dateText(d.from)} to ${dateText(d.to)}`);
@@ -57,6 +57,11 @@ export function Controls({ board, chosen, go }: { board: Dashboard; chosen: { vi
         )}
       </div>
       <ReloadArea skeleton={<Skeleton className="h-4 w-80" />}>
+        {refused && (
+          <p role="alert" className="mb-1 text-sm text-destructive">
+            That date range isn&apos;t valid, so this shows This month. Use real dates, From on or before To, at most two years apart.
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">{span(range)}, compared with {span(previous)}</p>
       </ReloadArea>
     </div>

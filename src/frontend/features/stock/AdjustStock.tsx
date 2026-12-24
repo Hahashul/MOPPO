@@ -130,10 +130,11 @@ function AdjustStockDialog({
     sending.current = true;
     setSaveError(null);
     startSave(async () => {
-      const res = await adjustStockAction({ itemId: item?.id ?? "", direction, quantity, note, requestId });
-      if (!res.ok) {
+      // The same requestId goes again, so a retry cannot adjust twice.
+      const res = await adjustStockAction({ itemId: item?.id ?? "", direction, quantity, note, requestId }).catch(() => null);
+      if (!res?.ok) {
         sending.current = false;
-        setSaveError(res.error);
+        setSaveError(res?.error ?? { code: "RETRY", message: "Not saved. Try again." });
         return;
       }
       onClose();

@@ -32,7 +32,8 @@ export function ReverseLine({ movementId, itemName, label }: { movementId: strin
   function reverse() {
     setError(null);
     startTransition(async () => {
-      const res = await reverseMovementAction({ movementId });
+      const res = await reverseMovementAction({ movementId }).catch(() => null);
+      if (!res) return setError("Not saved. Try again.");
       if (!res.ok) {
         setError(res.error.message);
         return;

@@ -51,7 +51,7 @@ function useRecordActions({ id, name, noun, isActive, action, deleteAction }: Ta
   function remove() {
     setDeleteError(null);
     startDelete(async () => {
-      const res = await deleteAction(id);
+      const res = await deleteAction(id).catch(() => ({ errors: ["Not saved. Try again."] }));
       if ("errors" in res) {
         // A guard refusal: keep the record and say why in the dialog.
         setDeleteError(res.errors[0]);

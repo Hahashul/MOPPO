@@ -49,19 +49,23 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
   function submit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const res =
-        mode === "create"
-          ? await createContactAction(values, custom)
-          : await updateContactAction(contactId!, values, custom);
-      if ("errors" in res) {
-        setErrors(res.errors);
-        // One id: a new error replaces the last, and a save clears it.
-        if (res.errors.length > 0) toast.error(res.errors[0], { id: "contact-form" });
-        return;
+      try {
+        const res =
+          mode === "create"
+            ? await createContactAction(values, custom)
+            : await updateContactAction(contactId!, values, custom);
+        if ("errors" in res) {
+          setErrors(res.errors);
+          // One id: a new error replaces the last, and a save clears it.
+          if (res.errors.length > 0) toast.error(res.errors[0], { id: "contact-form" });
+          return;
+        }
+        setErrors([]);
+        toast.success(mode === "create" ? "Contact added." : "Contact saved.", { id: "contact-form" });
+        router.push(`/contacts/${res.id}`);
+      } catch {
+        toast.error("Not saved. Try again.", { id: "contact-form" });
       }
-      setErrors([]);
-      toast.success(mode === "create" ? "Contact added." : "Contact saved.", { id: "contact-form" });
-      router.push(`/contacts/${res.id}`);
     });
   }
 

@@ -7,7 +7,8 @@ import { NAV_GROUPS_COOKIE, parseOpenGroups } from "@/frontend/components/moppo/
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  const saved = (await cookies()).get(NAV_GROUPS_COOKIE)?.value;
+  const jar = await cookies();
+  const saved = jar.get(NAV_GROUPS_COOKIE)?.value;
 
   return (
     <AppShell
@@ -15,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       role={session.role}
       companyName={session.companyName}
       openGroups={parseOpenGroups(saved)}
+      sidebarOpen={jar.get("sidebar_state")?.value !== "false"}
     >
       {children}
     </AppShell>

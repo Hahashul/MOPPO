@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 type Result = { ok: true } | { error: string };
 
-const OFFLINE = "Could not save. Check your connection and try again.";
+const OFFLINE = "Not saved. Try again.";
 
 /**
  * A settings list that feels instant: the server rows are copied into local
@@ -43,7 +43,7 @@ export function useOptimisticList<T extends { id: string }>(rows: T[]) {
   /** Slower change (add, edit): wait for the server, then pull the saved rows back. */
   function submit(save: () => Promise<Result>, success: string, onDone?: () => void) {
     startTransition(async () => {
-      const res = await save();
+      const res = await save().catch(() => ({ error: OFFLINE }));
       if ("error" in res) {
         setError(res.error);
         toast.error(res.error);

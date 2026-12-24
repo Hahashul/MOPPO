@@ -37,7 +37,8 @@ export default async function RootLayout({
       <body className="min-h-full flex flex-col">
         <ThemeProvider initial={theme}>
           <TooltipProvider>{children}</TooltipProvider>
-          <Toaster />
+          {/* The middle of the top bar holds no buttons. */}
+          <Toaster position="top-center" offset={{ top: 2 }} />
         </ThemeProvider>
       </body>
     </html>

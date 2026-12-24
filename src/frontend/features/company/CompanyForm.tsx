@@ -177,13 +177,16 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
         const { code, message, field } = res.error;
         if (code === "STALE") setStale(true);
         else if (code === "FORBIDDEN") toast.error("Only owners and admins can change company details.", { id: "company-form" });
-        else if (code === "RETRY") toast.error("Couldn't save. Check your connection and try again.", { id: "company-form" });
+        else if (code === "RETRY") toast.error("Not saved. Try again.", { id: "company-form" });
         else if (code === "INVALID_INPUT" && (FIELDS as readonly string[]).includes(field ?? "")) {
-          setErrors({ [field!]: message });
+          // The state and GSTIN clash is one problem with two fields.
+          const clash = field === "gstin" && message.includes("but the state is");
+          setErrors({ [field!]: message, ...(clash ? { stateCode: message } : {}) });
+          toast.error("Not saved. Check the marked fields.", { id: "company-form" });
           document.getElementById(field!)?.focus();
         } else toast.error(message, { id: "company-form" });
       } catch {
-        toast.error("Couldn't save. Check your connection and try again.", { id: "company-form" });
+        toast.error("Not saved. Try again.", { id: "company-form" });
       } finally {
         sending.current = false;
       }

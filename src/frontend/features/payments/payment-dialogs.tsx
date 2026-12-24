@@ -64,8 +64,11 @@ function useChange(onClose: () => void, done: string) {
           return setError(failMessage(res.error));
         }
         toast.success(done);
-        onClose();
-        router.refresh();
+        // One transition: the dialog closes as the new status appears.
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } catch {
         sending.current = false;
         setError(NOT_SAVED);

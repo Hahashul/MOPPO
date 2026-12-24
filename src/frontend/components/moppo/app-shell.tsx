@@ -431,15 +431,16 @@ export function TopBar({ user, role }: TopBarProps) {
   );
 }
 
-export function AppShell({ children, user, role, companyName, openGroups }: {
+export function AppShell({ children, user, role, companyName, openGroups, sidebarOpen }: {
   children: React.ReactNode;
   user: { name: string; email: string };
   role: Role;
   companyName: string;
   openGroups: string[];
+  sidebarOpen: boolean;
 }) {
   return (
-    <SidebarProvider style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}>
+    <SidebarProvider defaultOpen={sidebarOpen} style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}>
       <RecordNameProvider>
         <AppSidebar openGroups={openGroups} companyName={companyName} role={role} />
         <SidebarInset>

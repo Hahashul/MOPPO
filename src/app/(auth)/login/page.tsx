@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/backend/auth/session";
 import { longDay } from "@/frontend/features/company/dates";
 import { LoginForm } from "@/frontend/features/auth/LoginForm";
 
@@ -6,6 +8,7 @@ type SearchParams = Promise<{ saved?: string; deleted?: string }>;
 export const metadata = { title: "Log in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: SearchParams }) {
+  if (await getSession()) redirect("/dashboard");
   const { saved, deleted } = await searchParams;
   // The address only carries a date, never a company name.
   const until = deleted && !Number.isNaN(Date.parse(deleted)) ? longDay(deleted) : null;

@@ -7,7 +7,7 @@ import { searchComponentItemsAction, searchProducibleItemsAction } from "@/backe
 import type { ItemOption } from "@/backend/modules/production/schema";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/frontend/components/ui/input-group";
 
-export const NOT_SAVED = "Couldn't save. Check your connection and try again.";
+export const NOT_SAVED = "Not saved. Try again.";
 
 /** The service's own sentence, except for a dropped or busy connection. */
 export const failMessage = (error: { code: string; message: string }) => (error.code === "RETRY" ? NOT_SAVED : error.message);

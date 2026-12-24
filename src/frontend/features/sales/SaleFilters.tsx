@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FilterChip, ListFilters } from "@/frontend/components/moppo/list-filters";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
+import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { searchCustomers } from "./lookups";
 
@@ -85,7 +86,13 @@ export function SaleFilters({ filters, customer, count }: Props) {
           <div className="flex flex-wrap items-center gap-3">
             <DateFilter label="From" value={values.from} onChange={(from) => set({ from })} />
             <DateFilter label="To" value={values.to} onChange={(to) => set({ to })} />
-            {values.due && <FilterChip label="Overdue" onRemove={() => set({ due: "" })} />}
+            {values.due ? (
+              <FilterChip label="Overdue" onRemove={() => set({ due: "" })} />
+            ) : (
+              <Button variant="outline" onClick={() => set({ due: "overdue" })}>
+                Overdue
+              </Button>
+            )}
             {values.mine && <FilterChip label="Only mine" onRemove={() => set({ mine: "" })} />}
           </div>
         ),

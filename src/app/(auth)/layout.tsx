@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import { ContactRoundIcon, FactoryIcon, ReceiptIndianRupeeIcon } from "lucide-react";
-import { getSession } from "@/backend/auth/session";
 
 const COVERS = [
   { icon: ContactRoundIcon, label: "Contacts and items" },
@@ -8,10 +6,7 @@ const COVERS = [
   { icon: ReceiptIndianRupeeIcon, label: "GST billing and payments" },
 ];
 
-export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (session) redirect("/dashboard");
-
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       {/* pb-24 keeps the bottom-left corner clear for the Next.js dev button. */}

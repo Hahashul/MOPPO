@@ -102,19 +102,23 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
       return;
     }
     startTransition(async () => {
-      const res =
-        mode === "create"
-          ? await createItemAction(values, custom)
-          : await updateItemAction(itemId!, values, custom);
-      if ("errors" in res) {
-        setErrors(res.errors);
-        // One id: a new error replaces the last, and a save clears it.
-        if (res.errors.length > 0) toast.error(res.errors[0], { id: "item-form" });
-        return;
+      try {
+        const res =
+          mode === "create"
+            ? await createItemAction(values, custom)
+            : await updateItemAction(itemId!, values, custom);
+        if ("errors" in res) {
+          setErrors(res.errors);
+          // One id: a new error replaces the last, and a save clears it.
+          if (res.errors.length > 0) toast.error(res.errors[0], { id: "item-form" });
+          return;
+        }
+        setErrors([]);
+        toast.success(mode === "create" ? "Item added." : "Item saved.", { id: "item-form" });
+        router.push(`/items/${res.id}`);
+      } catch {
+        toast.error("Not saved. Try again.", { id: "item-form" });
       }
-      setErrors([]);
-      toast.success(mode === "create" ? "Item added." : "Item saved.", { id: "item-form" });
-      router.push(`/items/${res.id}`);
     });
   }
 

@@ -77,7 +77,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
     }
     case "gross-profit": {
       const d = card.data;
-      if (d.amount === null) return figure("Not known yet", <><p className="h-9 text-[28px] leading-9 font-semibold">Not known yet</p>{note("Shows after your next invoice with a cost")}</>);
+      if (d.amount === null) return figure("Not known yet", <><p className="text-xl leading-7 font-semibold">Not known yet</p>{note("Shows after your next invoice with a cost")}</>);
       const missing = d.invoices - d.covered;
       return figure(`${rupees(d.amount)}, margin ${d.marginPercent}%`, (
         <>

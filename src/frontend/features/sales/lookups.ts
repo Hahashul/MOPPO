@@ -11,7 +11,7 @@ export async function searchItems(q: string) {
   return res.ok ? res.data : [];
 }
 
-export const NOT_SAVED = "Couldn't save. Check your connection and try again.";
+export const NOT_SAVED = "Not saved. Try again.";
 
 /** The service's own sentence, except for a dropped or busy connection. */
 export const failMessage = (error: { code: string; message: string }) => (error.code === "RETRY" ? NOT_SAVED : error.message);

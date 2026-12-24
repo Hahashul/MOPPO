@@ -65,7 +65,7 @@ export function DashboardBody({ board }: { board: Dashboard }) {
       </p>
       </Slide>
       </ReloadArea>
-      <Controls board={board} chosen={chosen} go={go} />
+      <Controls board={board} chosen={chosen} go={go} refused={board.range.key !== "custom" && (params.has("from") || params.has("to"))} />
       <div className="space-y-6" aria-busy={pending}>
         {/* Money/Work changes which cards there are: show the new view's shape. */}
         {chosen.view !== board.view ? <CardsSkeleton role={board.role} view={chosen.view} /> : ROWS.map((places) => {

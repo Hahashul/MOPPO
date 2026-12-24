@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Warehouse } from "lucide-react";
+import { ArrowLeft, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 import { openingStockAction } from "@/backend/modules/stock/actions";
 import type { StockList } from "@/backend/modules/stock/schema";
@@ -62,8 +62,9 @@ export function OpeningStock({ list, filters }: Props) {
     }));
     setFormError(null);
     startSave(async () => {
-      const res = await openingStockAction({ rows: payload });
+      const res = await openingStockAction({ rows: payload }).catch(() => null);
       sending.current = false;
+      if (!res) return setFormError("Not saved. Try again.");
       if (!res.ok) {
         // details: row index -> message (refusals); field "rows.<i>.<name>" (bad input).
         const byRow: Record<string, string> = {};
@@ -143,7 +144,15 @@ export function OpeningStock({ list, filters }: Props) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Opening stock" caption="Rows left blank are skipped." />
+      <PageHeader
+        title="Opening stock"
+        caption="Rows left blank are skipped."
+        action={
+          <Button variant="outline" nativeButton={false} render={<Link href="/stock" />}>
+            <ArrowLeft className="size-4" /> Back to Stock
+          </Button>
+        }
+      />
       <div className="has-data-pending:[&_tbody]:opacity-50">
         <ListFilters q={q} searchLabel="Search name or SKU" sort={sort} count={`${total} ${total === 1 ? "item" : "items"}`} />
         <RecordTable

@@ -92,7 +92,7 @@ export function OrderViewPage({ order, check, showCosts }: { order: OrderView; c
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={PIN_ITEM}>Item</TableHead>
-                  <TableHead className="text-right">{draft ? "Needed" : "Used"}</TableHead>
+                  <TableHead className="text-right">{draft ? "Needed" : order.completedAt ? "Used" : "Planned"}</TableHead>
                   {draft && <TableHead className="text-right">On hand</TableHead>}
                   {draft && <TableHead className="text-right">Short by</TableHead>}
                   {showCosts && <TableHead className="text-right">{draft ? "Estimated cost" : "Cost"}</TableHead>}
