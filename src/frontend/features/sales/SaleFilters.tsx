@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ListFilters } from "@/frontend/components/moppo/list-filters";
+import { FilterChip, ListFilters } from "@/frontend/components/moppo/list-filters";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { Input } from "@/frontend/components/ui/input";
 import { searchCustomers } from "./lookups";
 
-export type SaleFilterValues = { q: string; status: string; customer: string; from: string; to: string; sort: string };
+export type SaleFilterValues = { q: string; status: string; customer: string; from: string; to: string; sort: string; due: string; mine: string };
 
 const STATUS_TABS = [
   { value: "all", label: "All" },
@@ -65,7 +65,7 @@ export function SaleFilters({ filters, customer, count }: Props) {
       defaultSort="newest"
       count={count}
       extra={{
-        values: { customer: filters.customer, from: filters.from, to: filters.to },
+        values: { customer: filters.customer, from: filters.from, to: filters.to, due: filters.due, mine: filters.mine },
         before: (values, set) => (
           <SearchCombobox
             value={values.customer ? (customer?.id === values.customer ? customer : picked) : null}
@@ -85,6 +85,8 @@ export function SaleFilters({ filters, customer, count }: Props) {
           <div className="flex flex-wrap items-center gap-3">
             <DateFilter label="From" value={values.from} onChange={(from) => set({ from })} />
             <DateFilter label="To" value={values.to} onChange={(to) => set({ to })} />
+            {values.due && <FilterChip label="Overdue" onRemove={() => set({ due: "" })} />}
+            {values.mine && <FilterChip label="Only mine" onRemove={() => set({ mine: "" })} />}
           </div>
         ),
       }}

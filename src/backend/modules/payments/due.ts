@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { DEFAULT_DUE_DAYS } from "@/backend/lib/due";
 import type { StockTx } from "@/backend/modules/stock/service";
 import type { Direction, DocumentPayment, Mode } from "./schema";
 
@@ -66,6 +67,21 @@ export async function openDocuments(tx: StockTx, co: string, d: Direction, conta
   return tx.$queryRaw<OpenDoc[]>`
     SELECT s.id, s.number, ${o.billNo} AS "billNo", ${o.who} AS "contactId", ${o.date} AS date, s.total, COALESCE(a.paid, 0) AS paid
     ${o.from} ORDER BY ${o.date}, s.number, s.id`;
+}
+
+export type DueDoc = { id: string; number: string; name: string; dueDay: string; owed: Decimal };
+
+/**
+ * Open invoices or bills that fall due on or before `upTo` (YYYY-MM-DD), the longest waiting first. The due day is the
+ * one in lib/due.ts. The dashboard figures and the `due` list filters both read this, so they always agree.
+ */
+export async function openWithDue(tx: StockTx, co: string, d: Direction, upTo: string): Promise<DueDoc[]> {
+  const o = openSource(co, d);
+  const due = Prisma.sql`COALESCE(s."dueDate", ${o.date} + ${DEFAULT_DUE_DAYS}::int)`;
+  const name = Prisma.raw(d === "RECEIVED" ? `s."buyerName"` : `s."supplierName"`);
+  return tx.$queryRaw<DueDoc[]>`
+    SELECT s.id, s.number, ${name} AS name, to_char(${due}, 'YYYY-MM-DD') AS "dueDay", s.total - COALESCE(a.paid, 0) AS owed
+    ${o.from} AND ${due} <= ${upTo}::date ORDER BY ${due}, s.number, s.id`;
 }
 
 /** What is still owed per contact, split by days since the document date as of `today` (ageing: 0 to 30, 31 to 60, 61 to 90, over 90; a future date counts as the first). */

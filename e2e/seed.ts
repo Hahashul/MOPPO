@@ -16,8 +16,10 @@ export async function seedE2e() {
   const tag = `qa${Date.now()}`;
   const ownerPassword = randomBytes(12).toString("base64url");
   const staffPassword = randomBytes(12).toString("base64url");
+  const adminPassword = randomBytes(12).toString("base64url");
   const ownerEmail = `${tag}-owner@e2e.moppo.test`;
   const staffEmail = `${tag}-staff@e2e.moppo.test`;
+  const adminEmail = `${tag}-admin@e2e.moppo.test`;
   const compPassword = randomBytes(12).toString("base64url");
   const compEmail = `${tag}-comp@e2e.moppo.test`;
 
@@ -30,6 +32,7 @@ export async function seedE2e() {
     await seedItemSetup(tx, c.id);
     for (const [role, email, password] of [
       ["OWNER", ownerEmail, ownerPassword],
+      ["ADMIN", adminEmail, adminPassword],
       ["STAFF", staffEmail, staffPassword],
     ] as const) {
       const user = await tx.user.create({ data: { name: `QA ${role}`, email, passwordHash: await bcrypt.hash(password, 10) } });
@@ -75,6 +78,8 @@ export async function seedE2e() {
     E2E_OWNER_PASSWORD: ownerPassword,
     E2E_STAFF_EMAIL: staffEmail,
     E2E_STAFF_PASSWORD: staffPassword,
+    E2E_ADMIN_EMAIL: adminEmail,
+    E2E_ADMIN_PASSWORD: adminPassword,
     E2E_COMP_EMAIL: compEmail,
     E2E_COMP_PASSWORD: compPassword,
   });

@@ -11,10 +11,10 @@ import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
-import { paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { openWithDue, paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
 import { writePayment } from "@/backend/modules/payments/service";
-import { getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
+import { currentCosts, getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
   amendInput,
@@ -73,6 +73,7 @@ const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Rol
 const text = (d: Decimal) => d.toString();
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const dayDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
+const dayBefore = (s: string) => day(new Date(dayDate(s).getTime() - 86_400_000));
 const unique = <T>(xs: T[]) => [...new Set(xs)];
 const lockClause = (lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE") => (lock ? Prisma.raw(`FOR ${mode}`) : Prisma.empty);
 const ZERO = new Decimal(0);
@@ -637,12 +638,13 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
 
       const moves: MovementLine[] = [];
       const moveLine: number[] = []; // moves[k] is invoice line moveLine[k]
+      const costs = await currentCosts(tx, co, prep.lines.map((l) => l.itemId)); // saved for gross profit
       prep.lines.forEach((l, i) => {
         if (!(prep.items.get(l.itemId) as ItemRow).tracksStock) return;
         moveLine.push(i);
         moves.push({
           itemId: l.itemId, quantity: l.quantity.neg(), type: "SALE_OUT", refType: REF.SALE, refId: cur.id,
-          idempotencyKey: keys.stockOut(cur.id, i + 1), note: `Invoice to ${prep.buyer.name}`,
+          idempotencyKey: keys.stockOut(cur.id, i + 1), note: `Invoice to ${prep.buyer.name}`, unitCost: costs.get(l.itemId) ?? null,
         });
       });
       await postMovements(tx, ctx, moves, { dryRun }).catch((e) => {
@@ -822,12 +824,15 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       }));
       const out: MovementLine[] = [];
       const outLine: number[] = [];
+      // An item already on the invoice keeps the cost first saved (none before this was saved); an added one gets today's.
+      const kept = new Map(a.old.map((m) => [m.itemId, m.unitCost]));
+      const costs = await currentCosts(tx, co, a.prep.lines.map((l) => l.itemId).filter((id) => !kept.has(id)));
       a.prep.lines.forEach((l, i) => {
         if (!(a.prep.items.get(l.itemId) as ItemRow).tracksStock) return;
         outLine.push(i);
         out.push({
           itemId: l.itemId, quantity: l.quantity.neg(), type: "SALE_OUT", refType: REF.AMEND, refId: cur.id,
-          idempotencyKey: keys.amendOut(cur.id, newNo, i + 1), note,
+          idempotencyKey: keys.amendOut(cur.id, newNo, i + 1), note, unitCost: kept.has(l.itemId) ? kept.get(l.itemId) : (costs.get(l.itemId) ?? null),
         });
       });
       // Reversals first: the running balance is checked in order, so stock that comes back can be sold again.
@@ -962,7 +967,10 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
   const f = listSalesInput.parse(input ?? {}); // lenient: bad values fall back to defaults
   return run(ctx, "sale.read", async (ctx, client, role) => {
     const q = f.q;
+    const late = f.due ? await openWithDue(client, ctx.companyId, "RECEIVED", dayBefore(todayIst())) : null;
     const where: Prisma.SaleWhereInput = {
+      ...(late ? { id: { in: late.map((d) => d.id) } } : {}),
+      ...(f.mine ? { createdById: ctx.userId } : {}),
       ...(f.status === "all" ? {} : { status: f.status }),
       ...(f.contactId ? { contactId: f.contactId } : {}),
       ...(f.from || f.to ? { invoiceDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),

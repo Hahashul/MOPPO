@@ -1,0 +1,153 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { prisma } from "@/backend/database/db";
+import type { Ctx } from "@/backend/lib/ctx";
+import { todayIst } from "@/backend/modules/payments/schema";
+import { listPurchases } from "@/backend/modules/purchases/service";
+import * as reports from "@/backend/modules/reports/service";
+import { amendInvoice, issueInvoice, listSales, saveSaleDraft } from "@/backend/modules/sales/service";
+import { postAdjustment } from "@/backend/modules/stock/service";
+import { addDays } from "./range";
+import type { CardData, CardId, Dashboard } from "./schema";
+import { getDashboard } from "./service";
+
+vi.mock("@/backend/modules/reports/service", async (original) => {
+  const real = await original<typeof import("@/backend/modules/reports/service")>();
+  return { ...real, stockValuation: vi.fn(real.stockValuation) };
+});
+
+// Runs against the Neon test branch only (test/db-setup.ts). Test data is named QA.
+
+const tag = `qa${Date.now()}`;
+const today = todayIst();
+const old = addDays(today, -40); // past the default due days, so overdue
+const SUPPLIER = `QA SECRETSUPPLIER ${tag}`;
+
+async function makeCompany(label: string) {
+  const company = await prisma.company.create({ data: { name: `QA ${label} ${tag}`, gstRegistration: "REGULAR", stateCode: "27", taxId: "27AAAAA0000A1Z5" } });
+  const member = async (who: string, role: "OWNER" | "ADMIN" | "STAFF"): Promise<Ctx> => {
+    const user = await prisma.user.create({ data: { name: `QA ${who}`, email: `${tag}-${label}-${who}@moppo.test`, passwordHash: "x" } });
+    await prisma.membership.create({ data: { userId: user.id, companyId: company.id, role } });
+    return { companyId: company.id, userId: user.id, source: "USER" };
+  };
+  await prisma.warehouse.create({ data: { companyId: company.id, name: "Main Store", isDefault: true } });
+  return { company, owner: await member("owner", "OWNER"), admin: await member("admin", "ADMIN"), staff: await member("staff", "STAFF") };
+}
+type Co = Awaited<ReturnType<typeof makeCompany>>;
+
+let A: Co;
+let B: Co; // a new company with nothing in it
+let costed: string;
+let first: { id: string; version: number; contactId: string };
+
+const ok = <T>(r: { ok: true; data: T } | { ok: false; error: { code: string; message: string } }): T => {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.data;
+};
+const board = async (ctx: Ctx, view?: string) => ok(await getDashboard(ctx, view ? { view } : {}));
+const ids = (b: Dashboard) => b.cards.map((c) => c.id);
+const card = <K extends CardId>(b: Dashboard, id: K) => {
+  const c = b.cards.find((x) => x.id === id);
+  if (!c?.ok) throw new Error(`card ${id} missing or failed`);
+  return c.data as CardData[K];
+};
+
+async function draft(ctx: Ctx, contactId: string, itemId: string, quantity: string, invoiceDate = today) {
+  const r = ok(await saveSaleDraft(ctx, { contactId, invoiceDate, lines: [{ itemId, quantity }], requestId: randomUUID(), note: "" }));
+  return r.sale!;
+}
+async function issue(ctx: Ctx, contactId: string, itemId: string, quantity: string, invoiceDate = today) {
+  const s = await draft(ctx, contactId, itemId, quantity, invoiceDate);
+  return ok(await issueInvoice(ctx, { id: s.id, version: s.version })).sale;
+}
+
+beforeAll(async () => {
+  [A, B] = [await makeCompany("dash-a"), await makeCompany("dash-b")];
+  const co = A.company.id;
+  const kind = await prisma.itemKind.create({ data: { companyId: co, name: "Product", tracksStock: true, canSell: true, canBuy: true } });
+  const unit = await prisma.unit.create({ data: { companyId: co, name: "Piece", wholeNumbers: true } });
+  const item = (name: string, costPrice: string) =>
+    prisma.item.create({
+      data: { companyId: co, kindId: kind.id, unitId: unit.id, unit: "Piece", sku: `QA-${name}`, name: `QA ${name} ${tag}`, hsn: "9405", taxRate: "18", salePrice: "100", costPrice, reorderLevel: "100" },
+    });
+  costed = (await item("costed", "40")).id;
+  const free = (await item("nocost", "0")).id;
+  for (const id of [costed, free]) ok(await postAdjustment(A.owner, { itemId: id, direction: "IN", quantity: "20", note: "qa start", requestId: randomUUID() }));
+  const customer = await prisma.contact.create({ data: { companyId: co, type: "CUSTOMER", name: `QA customer ${tag}`, taxId: "27AAAAA0000A1Z5" } });
+  const supplier = await prisma.contact.create({ data: { companyId: co, type: "SUPPLIER", name: SUPPLIER } });
+  await prisma.purchase.create({
+    data: {
+      companyId: co, status: "RECEIVED", number: "QP/1", supplierId: supplier.id, supplierName: SUPPLIER, billNo: "B1", billDate: new Date(old), supplyType: "INTRA",
+      subtotal: "7777.77", cgst: "0", sgst: "0", igst: "0", roundOff: "0", total: "7777.77", companyGstRegistration: "REGULAR", requestKey: `p-${tag}`, createdById: A.owner.userId,
+    },
+  });
+  const s = await issue(A.owner, customer.id, costed, "2"); // 236.00, cost 80
+  first = { id: s.id, version: s.version, contactId: customer.id };
+  await issue(A.owner, customer.id, free, "1"); // 118.00, no cost: left out of profit
+  await issue(A.staff, customer.id, costed, "1"); // 118.00, cost 40
+  await issue(A.owner, customer.id, costed, "1", old); // 118.00, overdue
+  await draft(A.owner, customer.id, costed, "1");
+  await draft(A.staff, customer.id, costed, "1");
+});
+
+describe("getDashboard", () => {
+  it("shows each role its own cards, all loaded", async () => {
+    const [owner, work, admin, staff] = [await board(A.owner), await board(A.owner, "work"), await board(A.admin), await board(A.staff, "work")];
+    expect(ids(owner)).toEqual(["overdue", "sales", "collected", "gross-profit", "sales-collections", "top-customers", "receive-pay", "stock-value"]);
+    expect(ids(admin)).toEqual(["overdue", "bills-to-pay", "draft-invoices", "sales-collections", "low-stock", "chase"]);
+    expect(ids(work)).toEqual(ids(admin));
+    expect(ids(staff)).toEqual(["my-invoices", "my-drafts", "my-recent", "low-stock"]);
+    for (const b of [owner, work, admin, staff]) expect(b.cards.filter((c) => !c.ok)).toEqual([]);
+  });
+
+  it("never gives staff cost, margin, supplier or company totals", async () => {
+    const staff = await board(A.staff);
+    const text = JSON.stringify(staff);
+    expect(text).not.toContain("SECRETSUPPLIER");
+    expect(text).not.toContain("7777");
+    expect(text).not.toContain("472.00"); // the company's sales today
+    expect(text).not.toMatch(/"\w*(cost|margin|profit)\w*":/i); // no such field
+    expect(card(staff, "my-invoices")).toMatchObject({ count: 1, total: "118.00" });
+    expect(card(staff, "my-drafts").count).toBe(1);
+    expect(card(staff, "my-recent").rows).toHaveLength(2);
+  });
+
+  it("figures equal the pages they open", async () => {
+    const owner = await board(A.owner);
+    const register = ok(await reports.salesRegister(A.owner, { from: owner.range.from, to: owner.range.to }));
+    expect(card(owner, "sales").total).toBe("472.00");
+    expect(register.totals.total).toBe("472.00");
+    const overdue = ok(await listSales(A.owner, { due: "overdue" }));
+    expect(card(owner, "overdue")).toMatchObject({ count: overdue.total, amount: "118.00" });
+    expect(overdue.total).toBe(1);
+    expect(ok(await listSales(A.staff, { mine: "1" })).total).toBe(2);
+    expect(ok(await listPurchases(A.admin, { due: "overdue" })).total).toBe(1);
+    expect(card(await board(A.admin), "bills-to-pay")).toMatchObject({ count: 1, late: 1, amount: "7777.77" });
+    expect(owner.headline.map((p) => p.text).join("")).toContain("₹472");
+  });
+
+  it("works profit from the cost saved on the invoice, not today's cost", async () => {
+    const before = card(await board(A.owner), "gross-profit");
+    expect(before).toMatchObject({ amount: "180.00", marginPercent: 60, covered: 2, invoices: 3 });
+    await prisma.item.update({ where: { id: costed }, data: { costPrice: "90" } });
+    expect(card(await board(A.owner), "gross-profit").amount).toBe("180.00");
+    // Amended to 3 pieces: sales 300, the first-saved cost 40 each.
+    ok(await amendInvoice(A.owner, { ...first, reason: "qa more", note: "", lines: [{ itemId: costed, quantity: "3" }] }));
+    expect(card(await board(A.owner), "gross-profit")).toMatchObject({ amount: "240.00", covered: 2, invoices: 3 });
+  });
+
+  it("a card that fails leaves the others", async () => {
+    vi.mocked(reports.stockValuation).mockRejectedValueOnce(new Error("qa boom"));
+    const owner = await board(A.owner);
+    expect(owner.cards.filter((c) => !c.ok).map((c) => c.id)).toEqual(["stock-value"]);
+  });
+
+  it("another company sees none of it", async () => {
+    const b = await board(B.owner);
+    expect(b.isNew).toBe(true);
+    expect(card(b, "sales").total).toBe("0.00");
+    expect(card(b, "overdue").count).toBe(0);
+    expect(JSON.stringify(b)).not.toContain(SUPPLIER);
+    expect(card(await board(B.staff), "my-recent").rows).toEqual([]);
+  });
+});

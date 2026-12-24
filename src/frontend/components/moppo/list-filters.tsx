@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition, type ReactNode } from "react";
-import { Loader2Icon, Search } from "lucide-react";
+import { Loader2Icon, Search, X } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import {
@@ -87,6 +87,15 @@ export function ListToolbar<S extends string = SortKey>({
         </span>
       </div>
     </div>
+  );
+}
+
+/** A filter that came from a link (e.g. a dashboard card), shown with a way to remove it. */
+export function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Button variant="secondary" size="sm" onClick={onRemove} aria-label={`Remove filter: ${label}`}>
+      {label} <X className="size-3.5" aria-hidden="true" />
+    </Button>
   );
 }
 

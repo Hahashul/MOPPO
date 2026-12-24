@@ -59,7 +59,7 @@ export function SalesList({ list, filters, customer }: Props) {
     status: filters.status === "all" ? "" : filters.status,
     sort: filters.sort === "newest" ? "" : filters.sort,
   };
-  const filtered = Boolean(params.q || params.status || params.customer || params.from || params.to);
+  const filtered = Boolean(params.q || params.status || params.customer || params.from || params.to || params.due || params.mine);
 
   return (
     <div className="space-y-6">

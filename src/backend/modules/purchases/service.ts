@@ -11,7 +11,7 @@ import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
-import { paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { openWithDue, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
@@ -755,9 +755,12 @@ export function getSupplierSummary(ctx: Ctx, supplierId: unknown): Promise<Purch
 /** Bills, 25 per page: stored totals and snapshots, one query plus one count. */
 export function listPurchases(ctx: Ctx, input: unknown): Promise<PurchaseResult<PurchaseList>> {
   const f = listPurchasesInput.parse(input ?? {}); // lenient: bad values fall back to defaults
-  return run(ctx, "purchase.read", async (_ctx, client, role) => {
+  return run(ctx, "purchase.read", async (ctx, client, role) => {
     const q = f.q;
+    const upTo = new Date(Date.parse(todayIst()) + (f.due === "week" ? 7 : -1) * 86_400_000).toISOString().slice(0, 10);
+    const dueDocs = f.due ? await openWithDue(client, ctx.companyId, "PAID", upTo) : null;
     const where: Prisma.PurchaseWhereInput = {
+      ...(dueDocs ? { id: { in: dueDocs.map((d) => d.id) } } : {}),
       ...(f.status === "all" ? {} : { status: f.status }),
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(f.from || f.to ? { billDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),

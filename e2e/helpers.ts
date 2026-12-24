@@ -7,7 +7,7 @@ export function tag(): string {
   return (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 }
 
-export async function signIn(page: Page, who: "OWNER" | "STAFF" | "COMP") {
+export async function signIn(page: Page, who: "OWNER" | "ADMIN" | "STAFF" | "COMP") {
   const email = process.env[`E2E_${who}_EMAIL`]!;
   const password = process.env[`E2E_${who}_PASSWORD`]!;
   await page.context().clearCookies();

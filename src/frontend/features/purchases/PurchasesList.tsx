@@ -55,7 +55,7 @@ export function PurchasesList({ list, filters, supplier }: Props) {
     status: filters.status === "all" ? "" : filters.status,
     sort: filters.sort === "newest" ? "" : filters.sort,
   };
-  const filtered = Boolean(params.q || params.status || params.supplier || params.from || params.to);
+  const filtered = Boolean(params.q || params.status || params.supplier || params.from || params.to || params.due);
 
   return (
     <div className="space-y-6">

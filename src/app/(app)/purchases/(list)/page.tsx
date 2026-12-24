@@ -5,7 +5,7 @@ import { listPurchasesAction } from "@/backend/modules/purchases/actions";
 import { listHref } from "@/frontend/components/moppo/list-sort";
 import { PurchasesList } from "@/frontend/features/purchases/PurchasesList";
 
-type SearchParams = Promise<{ q?: string; status?: string; supplier?: string; from?: string; to?: string; sort?: string; page?: string }>;
+type SearchParams = Promise<{ q?: string; status?: string; supplier?: string; from?: string; to?: string; sort?: string; page?: string; due?: string }>;
 
 export default async function PurchasesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
@@ -15,10 +15,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Se
 
   const status = sp.status === "DRAFT" || sp.status === "RECEIVED" || sp.status === "CANCELLED" ? sp.status : "all";
   const sort = sp.sort === "oldest" || sp.sort === "total_desc" ? sp.sort : "newest";
-  const filters = { q: sp.q ?? "", status, supplier: sp.supplier ?? "", from: sp.from ?? "", to: sp.to ?? "", sort };
+  const due = sp.due === "overdue" || sp.due === "week" ? sp.due : undefined;
+  const filters = { q: sp.q ?? "", status, supplier: sp.supplier ?? "", from: sp.from ?? "", to: sp.to ?? "", sort, due: due ?? "" };
 
   const [result, supplier] = await Promise.all([
-    listPurchasesAction({ q: filters.q, status, sort, supplierId: filters.supplier || undefined, from: filters.from || undefined, to: filters.to || undefined, page: Number(sp.page) || 1 }),
+    listPurchasesAction({ q: filters.q, status, sort, supplierId: filters.supplier || undefined, from: filters.from || undefined, to: filters.to || undefined, due, page: Number(sp.page) || 1 }),
     filters.supplier ? getContact(session.companyId, filters.supplier) : null,
   ]);
   if (!result.ok) throw new Error(result.error.message);

@@ -108,6 +108,15 @@ export async function lockItems(tx: StockTx, companyId: string, itemIds: string[
   );
 }
 
+/** What each item costs now: its cost price, else the cost entered with opening stock. An item with neither is not in the map. */
+export async function currentCosts(tx: StockTx, companyId: string, ids: string[]): Promise<Map<string, Prisma.Decimal>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx.$queryRaw<{ id: string; cost: Prisma.Decimal | null }[]>`
+    SELECT i.id, COALESCE(NULLIF(i."costPrice", 0), (SELECT m."unitCost" FROM "StockMovement" m WHERE m."companyId" = ${companyId} AND m."idempotencyKey" = 'OPENING:' || i.id || ':0')) AS cost
+    FROM "Item" i WHERE i."companyId" = ${companyId} AND i.id = ANY(${ids})`;
+  return new Map(rows.flatMap((r) => (r.cost ? [[r.id, r.cost] as const] : [])));
+}
+
 /**
  * The one write path for stock: a document's lines together, in the same number
  * of queries however many there are. Call it inside a db(ctx.companyId)

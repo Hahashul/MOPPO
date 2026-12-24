@@ -5,7 +5,7 @@ import { listSalesAction } from "@/backend/modules/sales/actions";
 import { listHref } from "@/frontend/components/moppo/list-sort";
 import { SalesList } from "@/frontend/features/sales/SalesList";
 
-type SearchParams = Promise<{ q?: string; status?: string; customer?: string; from?: string; to?: string; sort?: string; page?: string }>;
+type SearchParams = Promise<{ q?: string; status?: string; customer?: string; from?: string; to?: string; sort?: string; page?: string; due?: string; mine?: string }>;
 
 export default async function SalesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
@@ -14,10 +14,12 @@ export default async function SalesPage({ searchParams }: { searchParams: Search
 
   const status = sp.status === "DRAFT" || sp.status === "ISSUED" || sp.status === "CANCELLED" ? sp.status : "all";
   const sort = sp.sort === "oldest" || sp.sort === "total_desc" ? sp.sort : "newest";
-  const filters = { q: sp.q ?? "", status, customer: sp.customer ?? "", from: sp.from ?? "", to: sp.to ?? "", sort };
+  const due = sp.due === "overdue" ? sp.due : undefined;
+  const mine = sp.mine === "1" ? sp.mine : undefined;
+  const filters = { q: sp.q ?? "", status, customer: sp.customer ?? "", from: sp.from ?? "", to: sp.to ?? "", sort, due: due ?? "", mine: mine ?? "" };
 
   const [result, customer] = await Promise.all([
-    listSalesAction({ q: filters.q, status, sort, contactId: filters.customer || undefined, from: filters.from || undefined, to: filters.to || undefined, page: Number(sp.page) || 1 }),
+    listSalesAction({ q: filters.q, status, sort, contactId: filters.customer || undefined, from: filters.from || undefined, to: filters.to || undefined, due, mine, page: Number(sp.page) || 1 }),
     filters.customer ? getContact(session.companyId, filters.customer) : null,
   ]);
   if (!result.ok) throw new Error(result.error.message);

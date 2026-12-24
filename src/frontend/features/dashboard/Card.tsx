@@ -186,6 +186,9 @@ function body({ card, board, draw, active, onActive }: Props): Body {
                 <Figure money={d.total} />
                 {empty("Add opening stock to see its value.", ["/stock/opening", "Opening stock"])}
               </>
+            ) : Number(d.total) === 0 ? (
+              // A donut of zeros draws nothing.
+              empty("No stock value yet.", d.noCostCount > 0 ? ["/items", "Items"] : undefined)
             ) : (
               <Donut draw={draw} total={d.total} rows={d.types.map((t) => ({ key: t.kindId, name: t.name, amount: t.amount, href }))} />
             )}

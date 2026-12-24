@@ -277,6 +277,8 @@ export const listSalesInput = z.object({
   contactId: z.string().trim().max(40).optional().catch(undefined),
   from: z.string().trim().refine(isoDate).optional().catch(undefined), // invoice date, inclusive
   to: z.string().trim().refine(isoDate).optional().catch(undefined),
+  due: z.enum(["overdue"]).optional().catch(undefined),
+  mine: z.literal("1").optional().catch(undefined), // the signed-in person's own; no user id is taken
   sort: z.enum(["newest", "oldest", "total_desc"]).default("newest").catch("newest"),
   page: z.coerce.number().int().min(1).default(1).catch(1),
 });
