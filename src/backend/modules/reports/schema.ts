@@ -128,6 +128,19 @@ export type SalesRow = {
   saleId: string; date: string; number: string; buyerName: string; buyerGstin: string | null; supplyType: "INTRA" | "INTER" | "NONE";
   taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText; status: "ISSUED" | "CANCELLED"; href: string;
 };
+// Chart fields (contract section 12): extra series of the same call, over the whole filtered set.
+export type ByMonth = { month: string; total: DecimalText; count: number }[];
+export type TopContact = { contactId: string; name: string; total: DecimalText; href: string };
+export type SalesChart = { byMonth: ByMonth; topCustomers: TopContact[]; customerCount: number };
+export type PurchaseChart = { byMonth: ByMonth; topSuppliers: TopContact[]; supplierCount: number };
+export type AgeingChart = {
+  buckets: { b0_30: DecimalText; b31_60: DecimalText; b61_90: DecimalText; b90plus: DecimalText };
+  topContacts: { contactId: string; contactName: string; open: DecimalText; statementHref: string }[];
+};
+export type ValuationChart = { byKind: { kindId: string | null; kindName: string; count: number; value: DecimalText }[]; noCostCount: number };
+export type MovementChart = { series: null | { unit: string; points: { month: string; in: DecimalText; out: DecimalText }[] } };
+export type ProductionChart = { byMonth: { month: string; orders: number; quantity: DecimalText | null }[] };
+
 export type SalesTotals = { count: number; taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
 
 export type PurchaseRow = {
@@ -140,6 +153,7 @@ export type GstMonth = {
   month: string; outTaxable: DecimalText; billOfSupplyValue: DecimalText; outCgst: DecimalText; outSgst: DecimalText; outIgst: DecimalText;
   inTaxable: DecimalText; inCgst: DecimalText; inSgst: DecimalText; inIgst: DecimalText;
   ncCgst: DecimalText; ncSgst: DecimalText; ncIgst: DecimalText; inRoundOff: DecimalText; netPayable: DecimalText;
+  outTax: DecimalText; inTaxClaimable: DecimalText; // for the chart: all output tax, all claimable input tax
 };
 export type GstTotals = Omit<GstMonth, "month">;
 export type GstSummary = { rows: GstMonth[]; totals: GstTotals; basis: string; note: string };

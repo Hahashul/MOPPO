@@ -456,6 +456,126 @@ describe("stock and production", () => {
   });
 });
 
+// ---------- Charts (contract section 12) ----------
+
+describe("charts", () => {
+  const dsum = (xs: string[]) => xs.reduce((a, b) => a.plus(b), new Prisma.Decimal(0)).toFixed(2);
+
+  it("R1 and R2: months and top contact add up to the table; every month is there", async () => {
+    const r = ok(await salesRegister(G.owner, MAY));
+    // April: 1180 + 2360 in 2 invoices; May: 500 in 1 (the cancelled 354 is not counted).
+    expect(r.chart.byMonth).toEqual([{ month: "2026-04", total: "3540.00", count: 2 }, { month: "2026-05", total: "500.00", count: 1 }]);
+    expect(dsum(r.chart.byMonth.map((m) => m.total))).toBe(r.totals.total);
+    expect(r.chart.byMonth.reduce((a, m) => a + m.count, 0)).toBe(r.totals.count);
+    // y 2360; x 1180 + 500 = 1680.
+    expect(r.chart.topCustomers.map((c) => [c.name, c.total])).toEqual([[`QA y ${tag}`, "2360.00"], [`QA x ${tag}`, "1680.00"]]);
+    expect(r.chart.topCustomers[0].href).toBe(`/reports/sales-register?contactId=${r.chart.topCustomers[0].contactId}&from=2026-04-01&to=2026-05-31`);
+    expect(r.chart.customerCount).toBe(2);
+    const empty = ok(await salesRegister(G.owner, { from: "2026-01-01", to: "2026-02-28" }));
+    expect(empty.chart).toEqual({ byMonth: [{ month: "2026-01", total: "0.00", count: 0 }, { month: "2026-02", total: "0.00", count: 0 }], topCustomers: [], customerCount: 0 });
+    const p = ok(await purchaseRegister(G.owner, MAY));
+    expect(p.chart.byMonth).toEqual([{ month: "2026-04", total: "944.00", count: 1 }, { month: "2026-05", total: "1180.30", count: 1 }]); // total includes round off
+    expect(dsum(p.chart.byMonth.map((m) => m.total))).toBe(p.totals.total);
+    expect(p.chart.topSuppliers).toHaveLength(1);
+    expect(p.chart.topSuppliers[0]).toMatchObject({ total: "2124.30", href: expect.stringContaining("/reports/purchase-register?contactId=") });
+    expect(p.chart.supplierCount).toBe(1);
+  });
+  it("R1 chart follows the contact filter", async () => {
+    const r = ok(await salesRegister(G.owner, { ...MAY, contactId: gx.id }));
+    expect(r.chart.byMonth.map((m) => m.total)).toEqual(["1180.00", "500.00"]);
+    expect(r.chart.customerCount).toBe(1);
+  });
+  it("R3: output tax and claimable input tax per month add up to the totals", async () => {
+    const r = ok(await gstSummary(G.owner, MAY));
+    // April out 90 + 90 + 360 = 540, in 72 + 72 = 144; May out 0, in 108 (the 72 is not claimable).
+    expect(r.rows.map((x) => [x.outTax, x.inTaxClaimable])).toEqual([["540.00", "144.00"], ["0.00", "108.00"]]);
+    expect(r.totals).toMatchObject({ outTax: "540.00", inTaxClaimable: "252.00" });
+    expect(r.totals.outTax).toBe(dsum([r.totals.outCgst, r.totals.outSgst, r.totals.outIgst]));
+    expect(r.totals.inTaxClaimable).toBe(dsum([r.totals.inCgst, r.totals.inSgst, r.totals.inIgst]));
+  });
+  it("R4 and R5: buckets equal the totals row; the top contacts equal their own rows", async () => {
+    for (const [run, ctx] of [[receivablesAgeing, L.owner], [payablesAgeing, L.owner]] as const) {
+      const r = ok(await run(ctx, {}));
+      const { b0_30, b31_60, b61_90, b90plus } = r.totals;
+      expect(r.chart.buckets).toEqual({ b0_30, b31_60, b61_90, b90plus });
+      for (const c of r.chart.topContacts) {
+        const own = ok(await run(ctx, { contactId: c.contactId }));
+        expect(own.rows).toHaveLength(1);
+        expect(c.open).toBe(own.rows[0].open);
+        expect(c.statementHref).toBe(own.rows[0].statementHref);
+      }
+    }
+    expect(ok(await receivablesAgeing(L.owner, {})).chart.topContacts.map((c) => c.contactId)).toEqual([l.cx.id, l.cs.id, l.cy.id, l.ce.id]);
+  });
+  it("tie 11: with more than 5 contacts only the top 5 are returned, ties by name, cancelled never counted", async () => {
+    const C = await makeCompany("c");
+    const amounts: [string, string][] = [["c1", "700"], ["c2", "600"], ["c3", "500"], ["c4", "400"], ["c5", "300"], ["c6", "300"], ["c7", "200"], ["c8", "100"]];
+    for (const [name, a] of amounts) {
+      const c = await C.contact("CUSTOMER", name);
+      await sale(C, { contactId: c.id, date: "2026-04-10", sub: a, total: a });
+      if (name === "c8") await sale(C, { contactId: c.id, date: "2026-04-11", status: "CANCELLED", sub: "9999", total: "9999" });
+    }
+    const range = { from: "2026-04-01", to: "2026-04-30" };
+    const r = ok(await salesRegister(C.owner, range));
+    expect(r.chart.topCustomers.map((c) => [c.name, c.total])).toEqual(["c1:700", "c2:600", "c3:500", "c4:400", "c5:300"].map((s) => [`QA ${s.split(":")[0]} ${tag}`, `${s.split(":")[1]}.00`]));
+    expect(r.chart.customerCount).toBe(8);
+    for (const c of r.chart.topCustomers) expect(ok(await salesRegister(C.owner, { ...range, contactId: c.contactId })).totals.total).toBe(c.total);
+    const a = ok(await receivablesAgeing(C.owner, {}));
+    expect(a.chart.topContacts.map((c) => c.open)).toEqual(["700.00", "600.00", "500.00", "400.00", "300.00"]);
+    expect(a.chart.topContacts[4].contactName).toBe(`QA c5 ${tag}`);
+  });
+  it("R7: value and count by type equal the table; types past 8 become one Other row; no-cost items are counted", async () => {
+    const r = ok(await stockValuation(T7.owner, {}));
+    expect(r.chart).toEqual({ byKind: [{ kindId: T7.product.id, kindName: "Product", count: 4, value: "205.00" }], noCostCount: 2 }); // nocost and bundle
+    const K = await makeCompany("k");
+    for (let i = 1; i <= 10; i++) {
+      const kind = await prisma.itemKind.create({ data: { companyId: K.company.id, name: `K${String(i).padStart(2, "0")}`, tracksStock: true, canSell: true } });
+      const it = await K.item(`k${i}`, { cost: String(i * 10), kindId: kind.id });
+      await balance(K, it.id, "1");
+    }
+    const k = ok(await stockValuation(K.owner, {}));
+    expect(k.chart.byKind.map((x) => [x.kindName, x.value])).toEqual([...[10, 9, 8, 7, 6, 5, 4, 3].map((i) => [`K${String(i).padStart(2, "0")}`, `${i * 10}.00`]), ["Other types", "30.00"]]);
+    expect(k.chart.byKind[8]).toMatchObject({ kindId: null, count: 2 });
+    expect(dsum(k.chart.byKind.map((x) => x.value))).toBe(k.totals.value); // 550
+    expect(k.chart.byKind.reduce((a, x) => a + x.count, 0)).toBe(k.totals.count);
+  });
+  it("R8: one item's monthly in and out tie to the row; no chart without an item; quantities only", async () => {
+    const range = { from: "2026-04-10", to: "2026-05-31" };
+    const none = ok(await stockMovement(T7.owner, range));
+    expect(none.chart).toEqual({ series: null });
+    const r = ok(await stockMovement(T7.owner, { ...range, itemId: t.i1.id }));
+    // April: +7 in, 30 out; May: 62 out. 105 + 7 - 92 = 20.
+    expect(r.chart.series).toEqual({ unit: "Piece", points: [{ month: "2026-04", in: "7.000", out: "30.000" }, { month: "2026-05", in: "0.000", out: "62.000" }] });
+    const row = r.rows[0];
+    const net = new Prisma.Decimal(row.opening).plus(dsum(r.chart.series!.points.map((p) => p.in))).minus(dsum(r.chart.series!.points.map((p) => p.out)));
+    expect(net.toFixed(3)).toBe(row.closing);
+    const staff = ok(await stockMovement(T7.staff, { ...range, itemId: t.i1.id }));
+    expect(Object.keys(staff.chart.series!.points[0])).toEqual(["month", "in", "out"]);
+    expect(ok(await stockMovement(G.owner, { ...range, itemId: t.i1.id })).chart).toEqual({ series: null }); // another company's item
+  });
+  it("R10: orders per month add up to the total; quantity only for one item", async () => {
+    const r = ok(await productionOutput(T7.owner, MAY));
+    expect(r.chart.byMonth).toEqual([{ month: "2026-04", orders: 1, quantity: null }, { month: "2026-05", orders: 1, quantity: null }]); // the 5 finished 00:30 IST on 1 May
+    expect(r.chart.byMonth.reduce((a, m) => a + m.orders, 0)).toBe(r.totals.orders);
+    const one_ = ok(await productionOutput(T7.owner, { ...MAY, outputItemId: t.i7.id }));
+    expect(one_.chart.byMonth.map((m) => m.quantity)).toEqual(["10.000", "5.000"]);
+    expect(dsum(one_.chart.byMonth.map((m) => m.quantity!))).toBe("15.00");
+    expect(one_.rows[0].quantity).toBe("15.000");
+  });
+  it("tie 12: a chart goes only to roles that may see its report", async () => {
+    const refused = [
+      await purchaseRegister(G.staff, MAY), await gstSummary(G.staff, MAY), await receivablesAgeing(L.staff, {}), await payablesAgeing(L.staff, {}),
+      await stockValuation(T7.staff, {}), await productionOutput(T7.staff, {}),
+    ];
+    for (const r of refused) expect(r).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    expect(ok(await salesRegister(G.staff, MAY)).chart.byMonth).toHaveLength(2);
+  });
+  it("the export carries no chart and writes the same file", async () => {
+    const f = await csvOf(await exportReport(G.owner, { report: "sales-register", ...MAY }));
+    expect(f.text).not.toMatch(/byMonth|topCustomers/);
+  });
+});
+
 // ---------- Roles, tenancy, errors, export ----------
 
 describe("roles", () => {
