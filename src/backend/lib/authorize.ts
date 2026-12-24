@@ -26,6 +26,7 @@ export const RULES = {
   "sale.amend": null,
   "sale.discard": null,
   "sale.cancel": "Only an owner or admin can cancel an invoice.",
+  "return.save": "Only an owner or admin can make or cancel a supplier return.",
   "note.read": null,
   "note.save": "Only an owner or admin can make a credit or debit note.",
   "note.cancel": "Only an owner or admin can cancel a credit or debit note.",

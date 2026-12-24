@@ -12,6 +12,8 @@ import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
+import { NOTE_REF } from "@/backend/modules/notes/schema";
+import { shortKey, shortReturn } from "@/backend/modules/notes/supplier";
 import { openWithDue, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
@@ -227,12 +229,22 @@ const previewOf = (p: Priced): DraftPreview => ({
 async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView> {
   const p = await client.purchase.findFirst({ where: { id }, include: withLines });
   if (!p) throw new PurchaseRefusal(refuse.notFound());
+  const notes = await client.note.findMany({ where: { purchaseId: p.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const noteLineOf = new Map(notes.flatMap((n) => n.lines.map((l) => [`${n.id}:${l.lineNo}`, l.originalLineNo] as const)));
   const itemIds = unique(p.lines.map((l) => l.itemId));
-  const userIds = unique([p.createdById, p.receivedById, p.cancelledById].filter((u): u is string => !!u));
+  const userIds = unique([p.createdById, p.receivedById, p.cancelledById, ...notes.flatMap((n) => [n.createdById, n.cancelledById])].filter((u): u is string => !!u));
   const [company, items, moves, users] = await Promise.all([
     client.company.findUnique({ where: { id: p.companyId }, select: { taxId: true, gstRegistration: true, stateCode: true } }),
     client.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, kind: { select: { tracksStock: true } }, unitRelation: { select: { wholeNumbers: true } } } }),
-    client.stockMovement.findMany({ where: { refId: p.id, refType: { in: [REF.PURCHASE, REF.CANCEL] } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    client.stockMovement.findMany({
+      where: {
+        OR: [
+          { refId: p.id, refType: { in: [REF.PURCHASE, REF.CANCEL] } },
+          { refId: { in: notes.map((n) => n.id) }, refType: { in: Object.values(NOTE_REF) } },
+        ],
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
     client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
   ]);
   if (!company) throw new PurchaseRefusal(refuse.notFound());
@@ -286,13 +298,24 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       gstNotClaimable: l.gstNotClaimable,
       tracksStock: flags.get(l.itemId)?.kind.tracksStock ?? false,
       wholeNumbers: flags.get(l.itemId)?.unitRelation.wholeNumbers ?? false,
+      received: text(l.receivedQuantity ?? l.quantity),
+      returned: text(
+        notes
+          .filter((n) => n.status === "ACTIVE")
+          .flatMap((n) => n.lines.filter((x) => x.originalLineNo === l.lineNo && x.condition === "GOOD"))
+          .reduce((a, x) => a.plus(x.quantity), new Decimal(0))
+      ),
+    })),
+    returns: notes.map((n) => ({
+      id: n.id, number: n.number, date: day(n.date), total: text(n.total), short: n.lines.every((l) => l.condition === "SHORT"), cancelled: n.status === "CANCELLED",
     })),
     stock: moves.map((m) => {
-      const lineNo = Number(m.idempotencyKey?.split(":")[2] ?? 0);
+      const keyed = Number(m.idempotencyKey?.split(":")[2] ?? 0);
+      const lineNo = noteLineOf.get(`${m.refId}:${keyed}`) ?? keyed; // a return's key counts its own lines
       const line = lineOf.get(lineNo);
       return {
         lineNo, itemId: m.itemId, itemName: line?.itemName ?? "", unit: line?.unitName ?? "",
-        kind: m.refType === REF.CANCEL ? ("CANCELLED" as const) : ("RECEIVED" as const),
+        kind: ({ [REF.CANCEL]: "CANCELLED", [NOTE_REF.NOTE]: "RETURNED", [NOTE_REF.NOTE_CANCEL]: "RETURN_CANCELLED" } as const)[m.refType as "NOTE"] ?? ("RECEIVED" as const),
         quantity: text(m.quantity), unitCost: m.unitCost ? text(m.unitCost) : null, createdAt: m.createdAt.toISOString(),
       };
     }),
@@ -302,7 +325,11 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       ...(p.cancelledAt
         ? [{ event: p.number ? ("CANCELLED" as const) : ("DISCARDED" as const), at: p.cancelledAt.toISOString(), by: by(p.cancelledById), detail: p.cancelReason }]
         : []),
-    ],
+      ...notes.flatMap((n) => [
+        { event: "SUPPLIER_RETURN" as const, at: n.createdAt.toISOString(), by: by(n.createdById), detail: n.number },
+        ...(n.cancelledAt ? [{ event: "RETURN_CANCELLED" as const, at: n.cancelledAt.toISOString(), by: by(n.cancelledById), detail: n.number }] : []),
+      ]),
+    ].sort((a, b) => a.at.localeCompare(b.at)),
     cancelReason: p.cancelReason,
     createdBy: by(p.createdById),
     source: p.source,
@@ -315,6 +342,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       cancel: p.status === "RECEIVED" && isManager(role),
       copy: true,
       pay: p.status === "RECEIVED",
+      return: p.status === "RECEIVED" && isManager(role),
     },
   };
 }
@@ -486,7 +514,11 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
     const work = async (tx: StockTx) => {
       const lock = !dryRun;
       const cur = await lockPurchase(tx, co, id, lock);
-      if (cur.status === "RECEIVED") return { replayed: true, lines: [] };
+      if (cur.status === "RECEIVED") {
+        const made = await tx.note.findFirst({ where: { requestKey: shortKey(cur.id) }, select: { id: true, number: true, total: true } });
+        const short = made && { id: made.id, number: made.number, total: text(made.total), youWillOwe: text(Decimal.max(cur.total.minus(made.total), 0)) };
+        return { replayed: true, lines: [], shortReturn: short };
+      }
       if (cur.status === "CANCELLED") throw new PurchaseRefusal(refuse.wrongStatus("This bill was cancelled, so it can't be received."));
       if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
 
@@ -503,6 +535,21 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
       const items = await loadItems(tx, co, itemIds);
       checkLines(lines, items, true);
 
+      // What came: a line left out came in full.
+      const came = new Map<number, Decimal>();
+      p.data.received.forEach((r, i) => {
+        const line = cur.lines.find((l) => l.lineNo === r.lineNo);
+        const quantity = new Decimal(r.quantity);
+        const bad = (message: string) => new PurchaseRefusal(refuse.invalid(message, `received.${i}.quantity`));
+        if (!line || came.has(r.lineNo)) throw bad("Choose each bill line once.");
+        if (quantity.gt(line.quantity)) throw bad(`Line ${r.lineNo}: only ${text(line.quantity)} on the bill.`);
+        const item = items.get(line.itemId) as ItemRow;
+        if (item.wholeNumbers && !quantity.isInteger()) throw bad(`Line ${r.lineNo}: ${wholeNumberMessage(item.unitName)}`);
+        came.set(r.lineNo, quantity);
+      });
+      const gotOf = (l: PurchaseRow["lines"][number]) => came.get(l.lineNo) ?? l.quantity;
+      const short = cur.lines.flatMap((l) => (gotOf(l).lt(l.quantity) ? [{ lineNo: l.lineNo, quantity: l.quantity.minus(gotOf(l)) }] : []));
+
       // Redo the maths with what is true now. A bill entered with a printed total keeps that total.
       const snap = supplierSnapshot(supplier);
       const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total, { cgst: cur.billCgst, sgst: cur.billSgst, igst: cur.billIgst });
@@ -515,11 +562,13 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
       for (const [i, l] of cur.lines.entries()) {
         const item = items.get(l.itemId) as ItemRow;
         const base = costBase(bill.lines[i], registration, l.gstNotClaimable);
+        const got = gotOf(l);
+        if (got.isZero()) continue; // nothing came: no stock, and the cost price stays
         newCost.set(item.id, perUnit(base, l.quantity, 2)); // the last line of an item wins
         if (!item.tracksStock) continue;
         moveLine.push(i);
         moves.push({
-          itemId: item.id, quantity: l.quantity, type: "PURCHASE_IN", refType: REF.PURCHASE, refId: cur.id,
+          itemId: item.id, quantity: got, type: "PURCHASE_IN", refType: REF.PURCHASE, refId: cur.id,
           idempotencyKey: keys.stockIn(cur.id, l.lineNo), note, unitCost: perUnit(base, l.quantity, 4),
         });
       }
@@ -533,10 +582,19 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
           lineNo: l.lineNo, itemId: item.id, itemName: item.name, unit: item.unitName, tracksStock: item.tracksStock,
           onHandBefore: posted[k]?.onHandBefore ?? null, onHandAfter: posted[k]?.onHandAfter ?? null,
           unitCost: k < 0 ? null : text(moves[k].unitCost!),
-          costPriceBefore: text(item.costPrice), costPriceAfter: text(newCost.get(item.id)!),
+          costPriceBefore: text(item.costPrice), costPriceAfter: text(newCost.get(item.id) ?? item.costPrice),
         };
       });
-      if (dryRun) return { replayed: false, lines: changes };
+      const header: Header = {
+        ...headerOf(cur), supplierName: supplier.name, supplierGstin: snap.gstin, supplierStateCode: snap.stateCode, supplyType: priced.supply,
+        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total,
+      };
+      const rows = lineRows(bill, lines, items);
+      const makeShort = (number: string | null) =>
+        short.length
+          ? shortReturn(tx, ctx, { ...header, id, number, companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration, lines: rows }, short, dryRun)
+          : null;
+      if (dryRun) return { replayed: false, lines: changes, shortReturn: await makeShort(null) };
 
       // Cost prices first (the items are locked), then the number as late as possible: its row lock lasts to commit.
       const priceChanges = [...newCost].filter(([itemId, cost]) => !cost.equals((items.get(itemId) as ItemRow).costPrice));
@@ -546,13 +604,10 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
           FROM unnest(${priceChanges.map(([itemId]) => itemId)}::text[], ${priceChanges.map(([, cost]) => text(cost))}::numeric[]) AS c(id, cost)
           WHERE i."companyId" = ${co} AND i.id = c.id`;
       }
-      const header: Header = {
-        ...headerOf(cur), supplierName: supplier.name, supplierGstin: snap.gstin, supplierStateCode: snap.stateCode, supplyType: priced.supply,
-        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total,
-      };
-      const rows = lineRows(bill, lines, items);
       await tx.purchaseLine.deleteMany({ where: { purchaseId: id } });
-      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: id })) });
+      await tx.purchaseLine.createMany({
+        data: rows.map((r, i) => ({ ...r, companyId: co, purchaseId: id, receivedQuantity: came.has(cur.lines[i].lineNo) && gotOf(cur.lines[i]).lt(cur.lines[i].quantity) ? gotOf(cur.lines[i]) : null })),
+      });
 
       const now = new Date();
       const period = financialYear(now);
@@ -568,7 +623,7 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
         data: [
           {
             companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "RECEIVE",
-            oldValue: { status: "DRAFT" }, newValue: { ...snapshotOf(header, rows), status: "RECEIVED", number },
+            oldValue: { status: "DRAFT" }, newValue: { ...snapshotOf(header, rows), status: "RECEIVED", number, short: short.map((s) => ({ lineNo: s.lineNo, quantity: text(s.quantity) })) },
           },
           ...priceChanges.map(([itemId, cost]) => ({
             companyId: co, userId: ctx.userId, entity: "Item", entityId: itemId, action: "UPDATE",
@@ -576,11 +631,11 @@ export async function receivePurchase(ctx: Ctx, input: unknown): Promise<Purchas
           })),
         ],
       });
-      return { replayed: false, lines: changes };
+      return { replayed: false, lines: changes, shortReturn: await makeShort(number) };
     };
 
     const done = dryRun ? await work(client) : await client.$transaction(work);
-    return { purchase: await viewOf(client, role, id), lines: done.lines, replayed: done.replayed };
+    return { purchase: await viewOf(client, role, id), lines: done.lines, shortReturn: done.shortReturn, replayed: done.replayed };
   });
 }
 
@@ -604,6 +659,8 @@ export async function cancelPurchase(ctx: Ctx, input: unknown): Promise<Purchase
       if (cur.status === "CANCELLED") return { replayed: true, lines: [] as StockChange[] };
       if (cur.status === "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("Only a received bill can be cancelled. Discard the draft instead."));
       if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
+      const returns = await tx.note.findMany({ where: { purchaseId: id, status: "ACTIVE" }, select: { number: true }, orderBy: { number: "asc" } });
+      if (returns.length) throw new PurchaseRefusal(refuse.hasReturns(returns.map((n) => n.number)));
       const payments = await paymentsOn(tx, co, "PURCHASE", id);
       if (payments.length) throw new PurchaseRefusal(refuse.hasPayments(payments.map((x) => x.number)));
 

@@ -166,7 +166,7 @@ export type AgeingRow = {
 export type AgeingTotals = Omit<AgeingRow, "contactId" | "contactName" | "statementHref">;
 
 export type StatementRow = {
-  date: string | null; type: "OPENING" | "INVOICE" | "BILL" | "RECEIPT" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE"; number: string | null; ref: string | null;
+  date: string | null; type: "OPENING" | "INVOICE" | "BILL" | "RECEIPT" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE" | "SUPPLIER_RETURN"; number: string | null; ref: string | null;
   debit: DecimalText; credit: DecimalText; balance: DecimalText; href: string | null;
 };
 export type StatementTotals = { opening: DecimalText; debit: DecimalText; credit: DecimalText; closing: DecimalText };

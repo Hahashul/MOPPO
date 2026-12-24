@@ -2,9 +2,10 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { isoDate } from "@/backend/lib/date";
 import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
+import { round2 } from "@/backend/lib/money";
 import { Refusal, type ServiceError, type ServiceResult } from "@/backend/lib/result";
 
-// Customer credit and debit notes (FIX_PLAN batch 3).
+// Customer credit and debit notes (FIX_PLAN batch 3) and supplier returns (batch 4).
 
 export const NOTE_REF = { NOTE: "NOTE", NOTE_CANCEL: "NOTE_CANCEL" } as const;
 
@@ -14,13 +15,17 @@ export const keys = {
   stockCancel: (noteId: string, lineNo: number) => `${NOTE_REF.NOTE_CANCEL}:${noteId}:${lineNo}`,
 };
 
-export const SERIES = { SALE_CREDIT: { prefix: "CN", docType: "CREDIT_NOTE" }, SALE_DEBIT: { prefix: "DN", docType: "DEBIT_NOTE" } } as const;
+export const SERIES = {
+  SALE_CREDIT: { prefix: "CN", docType: "CREDIT_NOTE" },
+  SALE_DEBIT: { prefix: "DN", docType: "DEBIT_NOTE" },
+  PURCHASE_RETURN: { prefix: "SR", docType: "SUPPLIER_RETURN" },
+} as const;
 export const NOTE_PAGE_SIZE = 25;
 
 export const NOTE_ERROR_CODES = [
   "INVALID_INPUT", "FORBIDDEN", "RETRY", "STALE", "NOT_FOUND", "SALE_NOT_FOUND", "NOT_ISSUED", "DATE_BEFORE_INVOICE", "DATE_IN_FUTURE",
   "MONTH_CLOSED", "TOO_LATE", "REASON_REQUIRED", "OVER_LEFT", "NOTHING_TO_SAVE", "WHOLE_NUMBER_REQUIRED", "ALREADY_CANCELLED",
-  "SOLD_AGAIN", "CREDIT_USED", "WOULD_OVERPAY", "KEY_REUSED", "NUMBER_LIMIT",
+  "SOLD_AGAIN", "CREDIT_USED", "WOULD_OVERPAY", "KEY_REUSED", "NUMBER_LIMIT", "PURCHASE_NOT_FOUND", "NOT_RECEIVED", "INSUFFICIENT_STOCK",
 ] as const;
 export type NoteError = ServiceError & { code: (typeof NOTE_ERROR_CODES)[number] };
 export type NoteResult<T> = ServiceResult<T, NoteError>;
@@ -81,6 +86,58 @@ export const listNotesInput = z.object({
 });
 export type ListNotesInput = z.input<typeof listNotesInput>;
 
+// Supplier returns.
+
+export const supplierFormInput = z.object({ purchaseId: id("Choose a bill.") });
+
+const supplierNoteNo = z.string().trim().max(40, "Keep the number to 40 characters.");
+const supplierNoteDate = z.string().trim().refine((v) => v === "" || isoDate(v), "Enter a valid date.");
+
+export const createSupplierReturnInput = z
+  .object({
+    purchaseId: id("Choose a bill."),
+    purchaseVersion: version,
+    date: z.string({ message: "Enter a date." }).trim().refine(isoDate, "Enter a valid date."),
+    reason,
+    supplierNoteNo: supplierNoteNo.default(""), // both, or neither: it can be added later
+    supplierNoteDate: supplierNoteDate.default(""),
+    requestId: z.uuid({ message: "requestId must be a UUID made once per new return." }).optional(), // needed unless dryRun
+    lines: z
+      .array(
+        z.object({
+          lineNo: z.number().int().min(1),
+          quantity: figure(3, "Enter a quantity with up to 3 decimals."), // sent back
+          amount: figure(2, "Enter an amount with up to 2 decimals."), // before GST, "No goods": a price correction
+        })
+      )
+      .max(100),
+    dryRun: z.boolean().default(false),
+  })
+  .superRefine((v, c) => {
+    if (!v.supplierNoteNo !== !v.supplierNoteDate) {
+      c.addIssue({ code: "custom", path: [v.supplierNoteNo ? "supplierNoteDate" : "supplierNoteNo"], message: "Enter both the number and the date, or leave both empty." });
+    }
+  });
+export type CreateSupplierReturnInput = z.input<typeof createSupplierReturnInput>;
+
+export const supplierCreditInput = z.object({
+  id: id("Choose a return."),
+  version,
+  supplierNoteNo: supplierNoteNo.min(1, "Enter the supplier's credit note number."),
+  supplierNoteDate: z.string({ message: "Enter a date." }).trim().refine(isoDate, "Enter a valid date."),
+});
+export type SupplierCreditInput = z.input<typeof supplierCreditInput>;
+
+export const listSupplierReturnsInput = z.object({
+  waiting: z.boolean().default(false).catch(false),
+  q: z.string().trim().max(100).optional().catch(undefined), // return number, bill number or supplier
+  supplierId: z.string().trim().max(40).optional().catch(undefined),
+  from: z.string().trim().refine(isoDate).optional().catch(undefined),
+  to: z.string().trim().refine(isoDate).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).default(1).catch(1),
+});
+export type ListSupplierReturnsInput = z.input<typeof listSupplierReturnsInput>;
+
 // ---------- Line maths ----------
 
 type Decimal = Prisma.Decimal;
@@ -104,6 +161,12 @@ export function leftPerLine(
     }
   }
   return left;
+}
+
+/** `part` of `of` of what is left on a line. The one taking all of it takes the last paise. */
+export function shareOf(x: Value, part: Decimal, of: Decimal): Value {
+  const take = (v: Decimal) => (part.eq(of) ? v : round2(v.mul(part).div(of)));
+  return { taxableAmount: take(x.taxableAmount), cgst: take(x.cgst), sgst: take(x.sgst), igst: take(x.igst) };
 }
 
 // ---------- Outputs ----------
@@ -209,3 +272,96 @@ export type NoteRow = {
   creditLeft: DecimalText; // credit notes not used yet, else "0"
 };
 export type NoteList = { rows: NoteRow[]; total: number; page: number; pageCount: number };
+
+export type SupplierReturnForm = {
+  purchaseId: string;
+  purchaseVersion: number;
+  number: string; // our bill number, PUR/...
+  billNo: string;
+  billDate: string;
+  supplierName: string;
+  supplyType: "INTRA" | "INTER";
+  due: DecimalText; // what you owe on this bill
+  minDate: string;
+  maxDate: string;
+  lines: {
+    lineNo: number;
+    itemId: string;
+    itemName: string;
+    hsn: string | null;
+    unitName: string;
+    wholeNumbers: boolean;
+    goods: boolean; // put stock in: pieces can go back. false: amount only
+    quantity: DecimalText; // billed
+    leftOnBill: DecimalText; // pieces that can still be sent back
+    onHand: DecimalText;
+    leftAmount: DecimalText; // before GST
+    leftTotal: DecimalText;
+    unitPrice: DecimalText;
+    taxRate: DecimalText;
+  }[];
+};
+
+export type SupplierReturnTotals = NoteTotals & { roundOff: DecimalText };
+
+export type SupplierReturnPreview = {
+  lines: (NoteAmounts & { lineNo: number; condition: "GOOD" | "NO_GOODS"; quantity: DecimalText })[]; // lineNo: the bill's
+  totals: SupplierReturnTotals;
+  dueBefore: DecimalText;
+  dueAfter: DecimalText;
+  supplierCredit: DecimalText; // left over after this bill
+  outOfStock: { itemId: string; itemName: string; unit: string; quantity: DecimalText }[];
+};
+
+export type CreateSupplierReturnResult = { note: SupplierReturnView | null; preview: SupplierReturnPreview | null; replayed: boolean };
+
+export type SupplierReturnView = {
+  id: string;
+  status: "ACTIVE" | "CANCELLED";
+  number: string;
+  version: number;
+  date: string;
+  reason: string;
+  short: boolean; // goods billed but never received
+  purchaseId: string;
+  purchaseNumber: string;
+  billNo: string;
+  billDate: string;
+  supplierId: string;
+  party: NoteView["party"];
+  seller: NoteView["seller"]; // us
+  supplyType: "INTRA" | "INTER";
+  totals: SupplierReturnTotals;
+  lines: (NoteAmounts & {
+    lineNo: number; originalLineNo: number; itemId: string; itemName: string; hsn: string | null; unitName: string; quantity: DecimalText;
+    unitPrice: DecimalText; taxRate: DecimalText; condition: "GOOD" | "SHORT" | "NO_GOODS"; unitCost: DecimalText | null; // GOOD: "Sent back"
+  })[];
+  usedOnBill: DecimalText;
+  usedElsewhere: { purchaseId: string; number: string; amount: DecimalText }[];
+  unused: DecimalText;
+  stock: NoteView["stock"];
+  supplierNoteNo: string | null;
+  supplierNoteDate: string | null;
+  gstMonth: string | null; // YYYY-MM it counts in; null: not in the GST summary yet
+  waiting: boolean;
+  history: NoteView["history"];
+  createdBy: NoteView["createdBy"];
+  source: "USER" | "AGENT";
+  agentId: string | null;
+  cancelReason: string | null;
+  closed: string | null;
+  can: { cancel: boolean; supplierNote: boolean };
+};
+
+export type CancelSupplierReturnResult = { note: SupplierReturnView; stock: CancelNoteResult["stock"]; replayed: boolean }; // quantity coming back in
+
+export type SupplierReturnList = {
+  rows: {
+    id: string; number: string; status: "ACTIVE" | "CANCELLED"; supplierId: string; supplierName: string; purchaseId: string;
+    purchaseNumber: string; billNo: string; date: string; total: DecimalText; short: boolean; supplierNoteNo: string | null;
+    waiting: boolean; creditLeft: DecimalText;
+  }[];
+  total: number;
+  page: number;
+  pageCount: number;
+};

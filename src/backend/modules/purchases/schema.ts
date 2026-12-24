@@ -44,6 +44,7 @@ export const PURCHASE_ERROR_CODES = [
   "TOO_MANY_LINES",
   "COMPANY_PROFILE_MISSING",
   "HAS_PAYMENTS",
+  "HAS_RETURNS",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
   "WHOLE_NUMBER_REQUIRED",
@@ -89,6 +90,9 @@ export const refuse = {
   }),
   hasPayments: (numbers: string[]): PurchaseError => ({
     code: "HAS_PAYMENTS", message: `This bill has payments (${numbers.join(", ")}). Take them off the bill first.`,
+  }),
+  hasReturns: (numbers: string[]): PurchaseError => ({
+    code: "HAS_RETURNS", message: `This bill has ${numbers.join(", ")}, so it can't be cancelled. Cancel the return first.`,
   }),
   wrongStatus: (message: string): PurchaseError => ({ code: "WRONG_STATUS", message }),
   mismatch: (computed: Decimal, printed: Decimal): PurchaseError => ({
@@ -229,7 +233,24 @@ export type SaveDraftInput = z.input<typeof saveDraftInput>;
 
 const version = z.number({ message: "Send the version you loaded." }).int().min(1);
 
-export const receiveInput = z.object({ id: id("Choose a bill."), version, dryRun });
+export const receiveInput = z.object({
+  id: id("Choose a bill."),
+  version,
+  // What actually came, per bill line. A line left out came in full; less than billed makes a "Short" supplier return.
+  received: z
+    .array(
+      z.object({
+        lineNo: z.number().int().min(1),
+        quantity: z
+          .string({ message: "Enter what came, 0 or more." })
+          .trim()
+          .refine((v) => PLAIN_DECIMAL.test(v) && !v.startsWith("-") && decimals(v) <= 3 && v.length <= 15, "Enter what came, 0 or more."),
+      })
+    )
+    .max(MAX_LINES)
+    .default([]),
+  dryRun,
+});
 export type ReceiveInput = z.input<typeof receiveInput>;
 
 export const cancelInput = z
@@ -304,6 +325,8 @@ export const lineViewSchema = amountsSchema.extend({
   discountPercent: decimalText,
   taxRate: decimalText,
   tracksStock: z.boolean(), // the item's type now; false: "Service - no stock change"
+  received: decimalText, // what came; the billed quantity unless it was short
+  returned: decimalText, // sent back on active supplier returns
   wholeNumbers: z.boolean(), // the unit now; step the quantity by 1
 });
 
@@ -347,7 +370,9 @@ export const purchaseViewSchema = z.object({
   companyStateCode: z.string().nullable(),
   totals: totalsSchema,
   paid: decimalText, // the active payments on it
-  due: decimalText, // total less paid
+  credited: decimalText, // taken off by supplier returns
+  due: decimalText, // total less paid and credited
+  returns: z.array(z.object({ id: z.string(), number: z.string(), date: z.string(), total: decimalText, short: z.boolean(), cancelled: z.boolean() })),
   payments: z.array(
     z.object({ allocationId: z.string(), paymentId: z.string(), number: z.string(), paidOn: z.string(), mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "CHEQUE", "OTHER"]), amount: decimalText })
   ),
@@ -361,7 +386,7 @@ export const purchaseViewSchema = z.object({
       lineNo: z.number(),
       itemId: z.string(),
       itemName: z.string(),
-      kind: z.enum(["RECEIVED", "CANCELLED"]),
+      kind: z.enum(["RECEIVED", "CANCELLED", "RETURNED", "RETURN_CANCELLED"]),
       quantity: decimalText, // signed
       unit: z.string(),
       unitCost: decimalText.nullable(),
@@ -370,7 +395,7 @@ export const purchaseViewSchema = z.object({
   ),
   history: z.array(
     z.object({
-      event: z.enum(["CREATED", "RECEIVED", "CANCELLED", "DISCARDED"]),
+      event: z.enum(["CREATED", "RECEIVED", "CANCELLED", "DISCARDED", "SUPPLIER_RETURN", "RETURN_CANCELLED"]),
       at: z.string(),
       by: personSchema,
       detail: z.string().nullable(), // the number, or the cancel reason
@@ -381,7 +406,7 @@ export const purchaseViewSchema = z.object({
   source: z.enum(["USER", "AGENT"]),
   agentId: z.string().nullable(),
   companyComplete: z.boolean(), // false: receive is refused until Settings > Company is completed
-  can: z.object({ edit: z.boolean(), receive: z.boolean(), discard: z.boolean(), cancel: z.boolean(), copy: z.boolean(), pay: z.boolean() }),
+  can: z.object({ edit: z.boolean(), receive: z.boolean(), discard: z.boolean(), cancel: z.boolean(), copy: z.boolean(), pay: z.boolean(), return: z.boolean() }),
 });
 export type PurchaseView = z.infer<typeof purchaseViewSchema>;
 
@@ -423,6 +448,8 @@ export const receiveResultSchema = z.object({
       costPriceAfter: decimalText, // ... and once this bill is received
     })
   ),
+  // Set when less came than billed. id and number are null on a dry run.
+  shortReturn: z.object({ id: z.string().nullable(), number: z.string().nullable(), total: decimalText, youWillOwe: decimalText }).nullable(),
   replayed: z.boolean(),
 });
 export type ReceiveResult = z.infer<typeof receiveResultSchema>;

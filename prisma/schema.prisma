@@ -449,6 +449,7 @@ model PurchaseLine {
   hsn             String?
   unitName        String
   quantity        Decimal  @db.Decimal(14, 3)
+  receivedQuantity Decimal? @db.Decimal(14, 3) // empty: all of it came; less: the rest is on a "Short" supplier return
   rate            Decimal  @db.Decimal(14, 2)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   taxableAmount   Decimal  @db.Decimal(14, 2)

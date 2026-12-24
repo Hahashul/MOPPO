@@ -229,6 +229,8 @@ type Parts = { m: string } & Record<string, unknown>;
 
 const gstMonths = once(async (client: Db, co: string, f: Range): Promise<GstMonth[]> => {
   const between = Prisma.sql`BETWEEN ${f.from}::date AND ${f.to}::date`;
+  // A supplier return counts in the month of the supplier's credit note (D11), and takes away from purchases.
+  const returned = Prisma.sql`n."companyId" = ${co} AND n.kind = 'PURCHASE_RETURN' AND n.status = 'ACTIVE' AND n."gstMonth" BETWEEN ${f.from.slice(0, 7)} AND ${f.to.slice(0, 7)}`;
   const [sales, bills, claim] = await Promise.all([
     client.$queryRaw<Parts[]>`
       SELECT to_char("invoiceDate", 'YYYY-MM') AS m,
@@ -237,14 +239,25 @@ const gstMonths = once(async (client: Db, co: string, f: Range): Promise<GstMont
         SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst
       FROM "Sale" WHERE "companyId" = ${co} AND status = 'ISSUED' AND "invoiceDate" ${between} GROUP BY 1`,
     client.$queryRaw<Parts[]>`
-      SELECT to_char("billDate", 'YYYY-MM') AS m, SUM(subtotal) AS taxable, SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst, SUM("roundOff") AS "roundOff"
-      FROM "Purchase" WHERE "companyId" = ${co} AND status = 'RECEIVED' AND "billDate" ${between} GROUP BY 1`,
+      SELECT m, SUM(taxable) AS taxable, SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst, SUM("roundOff") AS "roundOff" FROM (
+        SELECT to_char("billDate", 'YYYY-MM') AS m, subtotal AS taxable, cgst, sgst, igst, "roundOff"
+        FROM "Purchase" WHERE "companyId" = ${co} AND status = 'RECEIVED' AND "billDate" ${between}
+        UNION ALL
+        SELECT n."gstMonth", -n.subtotal, -n.cgst, -n.sgst, -n.igst, -n."roundOff" FROM "Note" n WHERE ${returned}
+      ) x GROUP BY 1`,
     // Claimable tax is the line tax of a regular-registered buyer's lines not marked as non-claimable.
     client.$queryRaw<Parts[]>`
-      SELECT to_char(p."billDate", 'YYYY-MM') AS m, SUM(l.cgst) AS cgst, SUM(l.sgst) AS sgst, SUM(l.igst) AS igst
-      FROM "PurchaseLine" l JOIN "Purchase" p ON p.id = l."purchaseId" AND p."companyId" = ${co}
-      WHERE l."companyId" = ${co} AND p.status = 'RECEIVED' AND p."companyGstRegistration" = 'REGULAR' AND NOT l."gstNotClaimable"
-        AND p."billDate" ${between} GROUP BY 1`,
+      SELECT m, SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst FROM (
+        SELECT to_char(p."billDate", 'YYYY-MM') AS m, l.cgst, l.sgst, l.igst
+        FROM "PurchaseLine" l JOIN "Purchase" p ON p.id = l."purchaseId" AND p."companyId" = ${co}
+        WHERE l."companyId" = ${co} AND p.status = 'RECEIVED' AND p."companyGstRegistration" = 'REGULAR' AND NOT l."gstNotClaimable"
+          AND p."billDate" ${between}
+        UNION ALL
+        SELECT n."gstMonth", -x.cgst, -x.sgst, -x.igst
+        FROM "Note" n JOIN "NoteLine" x ON x."noteId" = n.id AND x."companyId" = ${co}
+        JOIN "PurchaseLine" l ON l."purchaseId" = n."purchaseId" AND l."lineNo" = x."originalLineNo" AND l."companyId" = ${co}
+        WHERE ${returned} AND n."companyGstRegistration" = 'REGULAR' AND NOT l."gstNotClaimable"
+      ) y GROUP BY 1`,
   ]);
   const by = (xs: Parts[]) => new Map(xs.map((x) => [x.m, x]));
   const [s, b, c] = [by(sales), by(bills), by(claim)];
@@ -360,7 +373,10 @@ function entries(co: string, f: StatementFilter) {
         FROM "Purchase" s WHERE s."companyId" = ${co} AND s."supplierId" = ${f.contactId} AND s.status = 'RECEIVED' AND s."billDate" <= ${f.to}::date
         UNION ALL
         SELECT 'PAYMENT', p.id, p."paidOn", p.number, p.reference, p.amount, 0::numeric, p."createdAt"
-        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'PAID' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date`;
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'PAID' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
+        UNION ALL
+        SELECT 'SUPPLIER_RETURN', n.id, n.date, n.number, n."supplierNoteNo", n.total, 0::numeric, n."createdAt"
+        FROM "Note" n WHERE n."companyId" = ${co} AND n."contactId" = ${f.contactId} AND n.kind = 'PURCHASE_RETURN' AND n.status = 'ACTIVE' AND n.date <= ${f.to}::date`;
 }
 
 /** What each entry adds to "amount owed on this side": receivable debit - credit, payable credit - debit. */
@@ -377,8 +393,8 @@ const statementTotals = once(async (client: Db, co: string, f: StatementFilter):
   return { opening: m2(r.opening), debit: m2(r.debit), credit: m2(r.credit), closing: m2(dec(r.opening).plus(dec(r.moved))), n: r.n };
 });
 
-const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes" } as const;
-const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note" } as const;
+const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes", SUPPLIER_RETURN: "supplier-returns" } as const;
+const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note", SUPPLIER_RETURN: "Supplier return" } as const;
 
 const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
   access: "report.full",

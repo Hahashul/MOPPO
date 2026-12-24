@@ -7,7 +7,6 @@ import { containsText } from "@/backend/lib/filters";
 import { lineTax } from "@/backend/lib/gst";
 import { closedReason, closedUpTo } from "@/backend/lib/gst-lock";
 import { GST_STATES } from "@/backend/lib/gstin";
-import { round2 } from "@/backend/lib/money";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { invalidFrom } from "@/backend/lib/result";
 import { runService } from "@/backend/lib/service-run";
@@ -30,6 +29,7 @@ import {
   refuse,
   returnFormInput,
   SERIES,
+  shareOf,
   type CancelNoteResult,
   type CreateNoteResult,
   type Left,
@@ -51,7 +51,7 @@ const Decimal = Prisma.Decimal;
 type Decimal = Prisma.Decimal;
 type Db = ReturnType<typeof db>;
 
-const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Role) => Promise<T>) =>
+export const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Role) => Promise<T>) =>
   runService<T, NoteError>(
     ctx,
     action,
@@ -59,14 +59,14 @@ const run = <T>(ctx: Ctx, action: Action, work: (ctx: Ctx, client: Db, role: Rol
     work
   );
 
-const ZERO = new Decimal(0);
-const text = (d: Decimal) => d.toString();
-const day = (d: Date) => d.toISOString().slice(0, 10);
-const dayDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
-const unique = <T>(xs: T[]) => [...new Set(xs)];
-const sum = (xs: Decimal[]) => xs.reduce((a, b) => a.plus(b), ZERO);
-const inr = (d: Decimal) => `₹${d.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const shortDate = (s: string) => dayDate(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const ZERO = new Decimal(0);
+export const text = (d: Decimal) => d.toString();
+export const day = (d: Date) => d.toISOString().slice(0, 10);
+export const dayDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
+export const unique = <T>(xs: T[]) => [...new Set(xs)];
+export const sum = (xs: Decimal[]) => xs.reduce((a, b) => a.plus(b), ZERO);
+export const inr = (d: Decimal) => `₹${d.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const shortDate = (s: string) => dayDate(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const bad = (e: ReturnType<typeof invalidFrom>) => ({ ok: false as const, error: e });
 
 const withLines = { lines: { orderBy: { lineNo: "asc" } } } as const;
@@ -91,7 +91,7 @@ const stale = () => refuse("STALE", "This invoice changed. Reload to see what is
 
 const activeNotes = (tx: StockTx, saleId: string) => tx.note.findMany({ where: { saleId, status: "ACTIVE" }, include: withLines });
 
-async function companyOf(tx: StockTx, co: string) {
+export async function companyOf(tx: StockTx, co: string) {
   const company = await tx.company.findUnique({ where: { id: co } });
   if (!company) throw refuse("NOT_FOUND", "The company was not found.");
   return company;
@@ -108,7 +108,7 @@ const creditClosedMessage = (invoiceDate: Date, today: string) => {
 const soldByLine = async (tx: StockTx, sale: SaleRow) =>
   new Map((await currentMovements(tx, sale)).map((m) => [lineNoOfKey(m.idempotencyKey), m]));
 
-const unitsOf = async (tx: StockTx, itemIds: string[]) =>
+export const unitsOf = async (tx: StockTx, itemIds: string[]) =>
   new Map(
     (await tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, unitRelation: { select: { wholeNumbers: true } } } })).map((i) => [
       i.id,
@@ -193,7 +193,7 @@ function noteLines(
       const lineTotal = taxableAmount.plus(tax.cgst).plus(tax.sgst).plus(tax.igst);
       out.push({
         originalLineNo: line.lineNo, itemId: line.itemId, itemName: line.itemName, hsn: line.hsn, unitName: line.unitName, quantity,
-        unitPrice: line.unitPrice, taxRate: line.taxRate, condition, taxableAmount, ...tax, lineTotal,
+        unitPrice: line.unitPrice, taxRate: line.taxRate, condition, ...tax, taxableAmount, lineTotal,
         unitCost: condition === "GOOD" ? (sold.get(line.lineNo)?.unitCost ?? null) : null,
       });
     };
@@ -206,9 +206,8 @@ function noteLines(
       let rest: Left = { ...x };
       for (const [condition, q] of [["GOOD", good], ["DAMAGED", damaged]] as const) {
         if (q.isZero()) continue;
-        const share = (value: Decimal) => (q.eq(rest.quantity) ? value : round2(value.mul(q).div(rest.quantity)));
-        const took = { taxableAmount: share(rest.taxableAmount), cgst: share(rest.cgst), sgst: share(rest.sgst), igst: share(rest.igst) };
-        add(condition, q, took.taxableAmount, { cgst: took.cgst, sgst: took.sgst, igst: took.igst });
+        const took = shareOf(rest, q, rest.quantity);
+        add(condition, q, took.taxableAmount, took);
         rest = {
           quantity: rest.quantity.minus(q), taxableAmount: rest.taxableAmount.minus(took.taxableAmount),
           cgst: rest.cgst.minus(took.cgst), sgst: rest.sgst.minus(took.sgst), igst: rest.igst.minus(took.igst),
@@ -216,8 +215,7 @@ function noteLines(
       }
     } else if (v.kind === "SALE_CREDIT") {
       if (amount.gt(x.taxableAmount)) throw refuse("OVER_LEFT", `Only ${inr(x.taxableAmount)} left to credit on this line.`, field);
-      const share = (value: Decimal) => (amount.eq(x.taxableAmount) ? value : round2(value.mul(amount).div(x.taxableAmount)));
-      add("NO_GOODS", ZERO, amount, { cgst: share(x.cgst), sgst: share(x.sgst), igst: share(x.igst) });
+      add("NO_GOODS", ZERO, amount, shareOf(x, amount, x.taxableAmount));
     } else {
       const tax = sale.supplyType === "NONE" ? { cgst: ZERO, sgst: ZERO, igst: ZERO } : lineTax(amount, line.taxRate, sale.supplyType);
       add("NO_GOODS", ZERO, amount, tax);
@@ -455,11 +453,11 @@ export async function cancelNote(ctx: Ctx, input: unknown): Promise<NoteResult<C
 
 // ---------- Reads ----------
 
-const setting = (settings: unknown, key: string): string | null => {
+export const setting = (settings: unknown, key: string): string | null => {
   const v = (settings as Record<string, unknown> | null)?.[key];
   return typeof v === "string" && v ? v : null;
 };
-const stateName = (code: string | null) => (code ? (GST_STATES[code] ?? null) : null);
+export const stateName = (code: string | null) => (code ? (GST_STATES[code] ?? null) : null);
 
 async function viewOf(client: Db, role: Role, id: string): Promise<NoteView> {
   const n = await client.note.findFirst({ where: { id }, include: { ...withLines, sale: true, allocations: { where: { removedAt: null } } } });
