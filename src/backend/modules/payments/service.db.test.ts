@@ -206,7 +206,16 @@ describe("taking an allocation off", () => {
     const p = await receive(A.owner, contactId, "200", [{ documentId: sale.id, amount: "200" }]);
     const alloc = p.allocations[0];
     expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc.id, version: 99, reason: "qa wrong" }))).toBe("STALE");
-    const r = ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc.id, version: p.version, reason: "qa wrong invoice" })).payment!;
+    // Staff may not lift the paid-invoice lock: refused, preview too, and no button.
+    for (const dryRun of [false, true]) {
+      expect(await removeAllocation(A.staff, { id: p.id, allocationId: alloc.id, version: p.version, reason: "qa staff try", dryRun })).toMatchObject({
+        ok: false, error: { code: "FORBIDDEN", message: "Only an owner or admin can take a payment off an invoice or bill." },
+      });
+    }
+    expect(ok(await getPayment(A.staff, { id: p.id })).can.removeAllocation).toBe(false);
+    expect(ok(await getPayment(A.admin, { id: p.id })).can.removeAllocation).toBe(true);
+    expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "200" });
+    const r = ok(await removeAllocation(A.admin, { id: p.id, allocationId: alloc.id, version: p.version, reason: "qa wrong invoice" })).payment!;
     expect(r).toMatchObject({ allocated: "0", onAccount: "200", version: 2 });
     expect(r.allocations).toHaveLength(1);
     expect(r.allocations[0].removedAt).not.toBeNull();
@@ -417,10 +426,10 @@ describe("limits from the security review", () => {
     const { contactId, sale } = await invoice(A, 1);
     const p = await receive(A.owner, contactId, "50", [{ documentId: sale.id, amount: "50" }]);
     const alloc = p.allocations[0].id;
-    expect(code(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version }))).toBe("REASON_REQUIRED");
-    expect(code(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version, reason: "no" }))).toBe("REASON_REQUIRED");
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc, version: p.version }))).toBe("REASON_REQUIRED");
+    expect(code(await removeAllocation(A.owner, { id: p.id, allocationId: alloc, version: p.version, reason: "no" }))).toBe("REASON_REQUIRED");
     expect(await saleOf(A.owner, sale.id)).toMatchObject({ paid: "50" });
-    ok(await removeAllocation(A.staff, { id: p.id, allocationId: alloc, version: p.version, reason: "qa entered on wrong invoice" }));
+    ok(await removeAllocation(A.owner, { id: p.id, allocationId: alloc, version: p.version, reason: "qa entered on wrong invoice" }));
     const row = await prisma.auditLog.findFirstOrThrow({ where: { entityId: p.id, action: "UNALLOCATE" } });
     expect(JSON.stringify(row.newValue)).toContain("qa entered on wrong invoice");
   });

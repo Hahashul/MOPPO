@@ -187,7 +187,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
     paidOn: day(p.paidOn), note: p.note, allocations,
     cancelledAt: p.cancelledAt?.toISOString() ?? null, cancelReason: p.cancelReason, cancelledBy: p.cancelledAt ? by(p.cancelledById) : null,
     createdAt: p.createdAt.toISOString(), createdBy: by(p.createdById), source: p.source, agentId: p.agentId,
-    can: { allocate: live && p.amount.gt(allocated), removeAllocation: live && active.length > 0, cancel: live && isManager(role) },
+    can: { allocate: live && p.amount.gt(allocated), removeAllocation: live && active.length > 0 && isManager(role), cancel: live && isManager(role) },
   };
 }
 
@@ -330,13 +330,13 @@ export async function allocatePayment(ctx: Ctx, input: unknown): Promise<Payment
   });
 }
 
-/** Takes one allocation off an active payment (any member). The row stays, marked removed; the document's due goes up again. */
+/** Takes one allocation off an active payment (owner/admin: it lifts the paid-invoice lock). The row stays, marked removed; the document's due goes up again. */
 export async function removeAllocation(ctx: Ctx, input: unknown): Promise<PaymentResult<PaymentChange>> {
   const p = removeInput.safeParse(input);
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
   const v = p.data;
 
-  return run(ctx, "payment.allocate", async (ctx, client, role) => {
+  return run(ctx, "payment.unallocate", async (ctx, client, role) => {
     const co = ctx.companyId;
     const work = async (tx: StockTx, lock: boolean) => {
       const cur = await lockPayment(tx, co, v.id, lock);

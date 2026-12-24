@@ -29,6 +29,7 @@ const RULES = {
   "payment.read": null,
   "payment.record": null,
   "payment.allocate": null,
+  "payment.unallocate": "Only an owner or admin can take a payment off an invoice or bill.",
   "payment.cancel": "Only an owner or admin can cancel a payment.",
   "report.basic": null,
   "report.full": "Not allowed for your role.",
