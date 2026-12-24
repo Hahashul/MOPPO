@@ -18,7 +18,8 @@ export function ChartContainer({ config, className, children }: { config: ChartC
         className,
       )}
     >
-      <ResponsiveContainer width="100%" height="100%">
+      {/* Not measured yet on the first draw. One positive side stops Recharts warning; it still draws nothing until measured. */}
+      <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 1 }}>
         {children}
       </ResponsiveContainer>
     </div>
