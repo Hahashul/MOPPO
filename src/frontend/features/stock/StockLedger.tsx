@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { History } from "lucide-react";
 import type { Ledger } from "@/backend/modules/stock/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
@@ -23,27 +24,25 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
   REVERSAL: "Reversal",
 };
 
-/** What the line was. One from a purchase bill (or its cancellation) opens the bill. */
+/** What the line was. One from an invoice, a purchase bill or a production order (or its cancellation) opens it. */
 function entry(l: Line, manager: boolean) {
+  const cancelled = l.refType?.endsWith("_CANCEL");
+  const from = l.saleNumber
+    ? { href: `/sales/${l.refId}`, number: l.saleNumber, label: cancelled ? "Sale cancelled" : l.refType?.includes("AMEND") ? "Invoice edited" : "Sale" }
+    : l.productionNumber
+      ? { href: `/production/orders/${l.refId}`, number: l.productionNumber, label: cancelled ? "Production cancelled" : "Production" }
+      : l.purchaseNumber
+        ? // Staff may not open purchases.
+          { href: manager ? `/purchases/${l.refId}` : null, number: l.purchaseNumber, label: cancelled ? "Purchase cancelled" : "Purchase" }
+        : null;
+  const text = from && (
+    <>
+      {from.label} <span className="block text-xs">{from.number}</span>
+    </>
+  );
   return (
     <>
-      {l.purchaseNumber && !manager ? (
-        <>
-          {l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"} <span className="block text-xs">{l.purchaseNumber}</span>
-        </>
-      ) : l.purchaseNumber || l.productionNumber ? (
-        <Link
-          href={l.productionNumber ? `/production/orders/${l.refId}` : `/purchases/${l.refId}`}
-          className="inline-block rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {l.productionNumber
-            ? l.refType === "PRODUCTION_CANCEL" ? "Production cancelled" : "Production"
-            : l.refType === "PURCHASE_CANCEL" ? "Purchase cancelled" : "Purchase"}{" "}
-          <span className="block text-xs">{l.productionNumber ?? l.purchaseNumber}</span>
-        </Link>
-      ) : (
-        ENTRY_LABELS[l.entry]
-      )}
+      {!from ? ENTRY_LABELS[l.entry] : from.href ? <TextLink href={from.href}>{text}</TextLink> : text}
       {l.reversedBy && <span className="block text-xs text-muted-foreground">Reversed</span>}
     </>
   );

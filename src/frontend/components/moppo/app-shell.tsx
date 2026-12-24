@@ -42,6 +42,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/frontend/components/ui/breadcrumb";
+import { GlobalSearch } from "@/frontend/components/moppo/global-search";
 import { listUrl, rememberList } from "@/frontend/components/moppo/last-list";
 import {
   Avatar,
@@ -386,6 +387,7 @@ export function TopBar({ user, role }: TopBarProps) {
         </Breadcrumb>
       </div>
       <div className="flex shrink-0 items-center gap-4">
+        <GlobalSearch />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

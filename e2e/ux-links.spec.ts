@@ -16,7 +16,7 @@ test("customer page shows invoices, payments and the statement; the list keeps i
   for (const text of ["No invoices yet.", "No payments yet."]) await expect(page.getByText(text)).toBeVisible();
   const url = page.url();
 
-  await page.getByRole("link", { name: "Statement", exact: true }).click();
+  await page.getByRole("button", { name: "Statement", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 }).getByRole("link", { name: NAME })).toHaveAttribute("href", new URL(url).pathname);
 
   await page.goto(`/contacts?q=${encodeURIComponent(NAME)}`);
@@ -41,5 +41,5 @@ test("staff get no statement", async ({ page }) => {
   await page.goto(`/contacts?q=${encodeURIComponent(NAME)}`);
   await page.getByRole("link", { name: NAME }).click();
   await expect(page.getByText("No invoices yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Statement", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Statement", exact: true })).toHaveCount(0);
 });

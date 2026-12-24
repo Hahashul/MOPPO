@@ -13,6 +13,7 @@ import type {
   ValuationChart, ValuationRow,
 } from "@/backend/modules/reports/schema";
 import { Badge } from "@/frontend/components/ui/badge";
+import { TextLink } from "@/frontend/components/moppo/text-link";
 import { RecordTable, type RecordColumn } from "@/frontend/components/moppo/record-table";
 import type { FilterFields } from "./ReportFilters";
 import { dateText, isZero, money, moneyOrDash, monthDates, monthText, qty } from "./format";
@@ -192,7 +193,7 @@ const salesRegister: Def = {
     href: (r) => r.href,
     columns: (rows) => [
       { key: "number", header: "Invoice", primary: true, cell: (r) => two(r.number, dateText(r.date), r.status === "CANCELLED") },
-      { key: "buyer", header: "Customer", cell: (r) => muted(r.status === "CANCELLED", clip(r.buyerName)) },
+      { key: "buyer", header: "Customer", cell: (r) => muted(r.status === "CANCELLED", <TextLink href={`/contacts/${r.contactId}`}>{clip(r.buyerName)}</TextLink>) },
       ...moneyColumns<SalesRow>(),
       totalColumn<SalesRow>(),
       ...cancelledChip(rows),
@@ -218,7 +219,7 @@ const purchaseRegister: Def = {
     columns: (rows) => [
       { key: "number", header: "Bill", primary: true, cell: (r) => two(r.number, dateText(r.date), r.status === "CANCELLED") },
       { key: "billNo", header: "Bill no.", cell: (r) => muted(r.status === "CANCELLED", r.billNo) },
-      { key: "supplier", header: "Supplier", cell: (r) => muted(r.status === "CANCELLED", clip(r.supplierName)) },
+      { key: "supplier", header: "Supplier", cell: (r) => muted(r.status === "CANCELLED", <TextLink href={`/contacts/${r.supplierId}`}>{clip(r.supplierName)}</TextLink>) },
       ...moneyColumns<PurchaseRow>().slice(0, 4),
       { key: "roundOff", header: "Round-off", align: "right", cell: (r) => muted(r.status === "CANCELLED", moneyOrDash(r.roundOff)) },
       totalColumn<PurchaseRow>(),
