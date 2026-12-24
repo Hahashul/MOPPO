@@ -150,4 +150,24 @@ describe("getDashboard", () => {
     expect(JSON.stringify(b)).not.toContain(SUPPLIER);
     expect(card(await board(B.staff), "my-recent").rows).toEqual([]);
   });
+
+  it("trends gross profit in the Sales buckets, null and not zero without a cost", async () => {
+    const yesterday = addDays(today, -1);
+    const free = await prisma.item.findFirstOrThrow({ where: { companyId: A.company.id, sku: "QA-nocost" } });
+    await issue(A.owner, first.contactId, free.id, "1", yesterday);
+    const b = ok(await getDashboard(A.owner, { range: "today" }));
+    const profit = card(b, "gross-profit");
+    expect(profit.last14).toBe(true);
+    expect(profit.points.map((p) => p.date)).toEqual(card(b, "sales").points.map((p) => p.date));
+    expect(profit.points.at(-1)).toEqual({ date: today, value: profit.amount });
+    expect(profit.points.at(-2)).toEqual({ date: yesterday, value: null });
+    expect(card(b, "sales").points.at(-2)!.value).toBe("118.00");
+
+    const months = card(ok(await getDashboard(A.owner, { from: addDays(today, -60), to: today })), "gross-profit");
+    expect(months.points.every((p) => p.date.length === 7)).toBe(true);
+    const sum = months.points.reduce((a, p) => a + Number(p.value ?? 0), 0);
+    expect(sum.toFixed(2)).toBe(months.amount);
+
+    expect(card(await board(B.owner), "gross-profit").points.every((p) => p.value === null)).toBe(true);
+  });
 });

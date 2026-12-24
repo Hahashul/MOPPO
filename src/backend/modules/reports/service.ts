@@ -509,7 +509,9 @@ const movementDef: Def<MovementFilter, MovementRow, { count: number }, MovementC
   chart: async (client, co, f) => {
     if (!f.itemId) return { series: null };
     const [item, months] = await Promise.all([
-      client.$queryRaw<{ unit: string }[]>`SELECT u.name AS unit FROM "Item" i JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${co} WHERE i.id = ${f.itemId} AND i."companyId" = ${co}`,
+      client.$queryRaw<{ unit: string; opening: unknown }[]>`
+        SELECT u.name AS unit, (SELECT SUM(m.quantity) FROM "StockMovement" m WHERE m."companyId" = ${co} AND m."itemId" = i.id AND m."createdAt" < ${istStart(f.from)}) AS opening
+        FROM "Item" i JOIN "Unit" u ON u.id = i."unitId" AND u."companyId" = ${co} WHERE i.id = ${f.itemId} AND i."companyId" = ${co}`,
       client.$queryRaw<{ m: string; in: unknown; out: unknown }[]>`
         SELECT to_char((m."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS m,
           COALESCE(SUM(m.quantity) FILTER (WHERE m.quantity > 0), 0) AS "in", COALESCE(-SUM(m.quantity) FILTER (WHERE m.quantity < 0), 0) AS "out"
@@ -517,7 +519,14 @@ const movementDef: Def<MovementFilter, MovementRow, { count: number }, MovementC
     ]);
     if (!item.length) return { series: null };
     const by = new Map(months.map((x) => [x.m, x]));
-    return { series: { unit: item[0].unit, points: monthsOf(f).map((month) => ({ month, in: q3(by.get(month)?.in), out: q3(by.get(month)?.out) })) } };
+    // closing: in hand at the end of the month (of the range, for its last month).
+    let held = dec(item[0].opening ?? 0);
+    const points = monthsOf(f).map((month) => {
+      const x = by.get(month);
+      held = held.plus(dec(x?.in ?? 0)).minus(dec(x?.out ?? 0));
+      return { month, in: q3(x?.in), out: q3(x?.out), closing: q3(held) };
+    });
+    return { series: { unit: item[0].unit, points } };
   },
   basis: (f) => BASIS.movement(f),
   headers: ["Item", "SKU", "Unit", "Opening", "In", "Out", "Closing"],
