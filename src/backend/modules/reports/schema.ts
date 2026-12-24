@@ -125,7 +125,7 @@ type DecimalText = string; // exact decimal as text: money "11800.00", quantitie
 export type Page<R, T> = { rows: R[]; totals: T; page: number; pageCount: number; total: number; basis: string };
 
 export type SalesRow = {
-  saleId: string; date: string; number: string; buyerName: string; buyerGstin: string | null; supplyType: "INTRA" | "INTER" | "NONE";
+  saleId: string; date: string; number: string; contactId: string; buyerName: string; buyerGstin: string | null; supplyType: "INTRA" | "INTER" | "NONE";
   taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText; status: "ISSUED" | "CANCELLED"; href: string;
 };
 // Chart fields (contract section 12): extra series of the same call, over the whole filtered set.
@@ -144,7 +144,7 @@ export type ProductionChart = { byMonth: { month: string; orders: number; quanti
 export type SalesTotals = { count: number; taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
 
 export type PurchaseRow = {
-  purchaseId: string; date: string; number: string; billNo: string; supplierName: string; supplierGstin: string | null; supplyType: "INTRA" | "INTER";
+  purchaseId: string; date: string; number: string; billNo: string; supplierId: string; supplierName: string; supplierGstin: string | null; supplyType: "INTRA" | "INTER";
   taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; roundOff: DecimalText; total: DecimalText; status: "RECEIVED" | "CANCELLED"; href: string;
 };
 export type PurchaseTotals = SalesTotals & { roundOff: DecimalText };

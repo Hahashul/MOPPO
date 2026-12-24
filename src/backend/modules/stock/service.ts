@@ -516,7 +516,8 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
 
     const billIds = [...new Set(page.filter((l) => l.refId && l.refType?.startsWith("PURCHASE")).map((l) => l.refId as string))];
     const orderIds = [...new Set(page.filter((l) => l.refId && l.refType?.startsWith("PRODUCTION")).map((l) => l.refId as string))];
-    const [balance, newerSum, opening, reversals, users, bills, orders] = await Promise.all([
+    const saleIds = [...new Set(page.filter((l) => l.refId && l.refType?.startsWith("SALE")).map((l) => l.refId as string))];
+    const [balance, newerSum, opening, reversals, users, bills, orders, sales] = await Promise.all([
       client.stockBalance.aggregate({ where: { itemId }, _sum: { quantity: true } }),
       page.length
         ? client.stockMovement.aggregate({ where: { itemId, ...newerThan(page[0]) }, _sum: { quantity: true }, _count: true })
@@ -531,9 +532,11 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
       }),
       billIds.length ? client.purchase.findMany({ where: { id: { in: billIds } }, select: { id: true, number: true } }) : [],
       orderIds.length ? client.productionOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true } }) : [],
+      saleIds.length ? client.sale.findMany({ where: { id: { in: saleIds } }, select: { id: true, number: true } }) : [],
     ]);
     const billNumber = new Map(bills.map((b) => [b.id, b.number]));
     const orderNumber = new Map(orders.map((o) => [o.id, o.number]));
+    const saleNumber = new Map(sales.map((s) => [s.id, s.number]));
     const onHand = balance._sum.quantity ?? ZERO;
     const top = onHand.minus(newerSum?._sum.quantity ?? ZERO);
     const balances = runningBalances(top, page.map((l) => l.quantity));
@@ -563,6 +566,7 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         refId: l.refId,
         productionNumber: (l.refId && orderNumber.get(l.refId)) || null,
         purchaseNumber: (l.refId && billNumber.get(l.refId)) || null,
+        saleNumber: (l.refId && saleNumber.get(l.refId)) || null,
         quantity: text(l.quantity),
         balance: text(balances[i]),
         unitCost: l.unitCost && canSeeCosts(role) ? text(l.unitCost) : null,

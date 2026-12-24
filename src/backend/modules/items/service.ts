@@ -17,17 +17,20 @@ export type ItemFilters = {
   page?: number;
 };
 
+/** What the list's search box matches; global search uses the same. */
+export const itemMatches = (q: string): Prisma.ItemWhereInput[] => [
+  { name: containsText(q) },
+  { sku: containsText(q) },
+  { hsn: containsText(q) },
+];
+
 /** `showCosts` is canSeeCosts(role). Left out, no cost leaves the server. */
 export async function listItems(companyId: string, f: ItemFilters, showCosts = false) {
   const where: Prisma.ItemWhereInput = isActiveWhere(f.status);
 
   const q = f.q?.trim();
   if (q) {
-    where.OR = [
-      { name: containsText(q) },
-      { sku: containsText(q) },
-      { hsn: containsText(q) },
-    ];
+    where.OR = itemMatches(q);
   }
 
   if (f.kindId) where.kindId = f.kindId;
