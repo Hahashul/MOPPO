@@ -557,7 +557,8 @@ export async function getItemLedger(ctx: Ctx, input: unknown): Promise<StockResu
         quantity: text(l.quantity),
         balance: text(balances[i]),
         unitCost: l.unitCost && canSeeCosts(role) ? text(l.unitCost) : null,
-        note: l.note,
+        // A bill's note names the supplier and their bill number.
+        note: !canSeeCosts(role) && (l.refType === "PURCHASE" || l.refType === "PURCHASE_CANCEL") ? null : l.note,
         by: { userId: l.createdById, name: l.createdById ? (names.get(l.createdById) ?? null) : null },
         source: l.source,
         agentId: l.agentId,

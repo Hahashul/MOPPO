@@ -160,6 +160,19 @@ describe("costs stay on the server", () => {
     expect(await cancelPurchase(A.STAFF, { ...ref, reason: "qa no" })).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
   });
 
+  it("hides a bill's stock note (supplier and bill number) from staff", async () => {
+    const part = await A.item();
+    const billNo = `QN-${tag}`;
+    const bill = ok(await savePurchaseDraft(A.OWNER, {
+      supplierId: A.supplier.id, billNo, billDate: "2026-12-01", requestId: randomUUID(), lines: [{ itemId: part.id, quantity: "1", rate: "1" }],
+    })).purchase!;
+    const received = ok(await receivePurchase(A.OWNER, { id: bill.id, version: bill.version })).purchase!;
+    ok(await cancelPurchase(A.OWNER, { id: bill.id, version: received.version, reason: "qa wrong bill" }));
+    const notes = async (who: Role) => ok(await getItemLedger(A[who], { itemId: part.id })).lines.map((l) => l.note);
+    expect(await notes("STAFF")).toEqual([null, null]);
+    expect(await notes("OWNER")).toEqual([`Cancelled bill ${received.number}`, `Bill ${billNo} from ${A.supplier.name}`]);
+  });
+
   it("ignores a cost price sent by staff, also after a bill was received in between", async () => {
     const item = await A.item(A.material.id, "10");
     const values = {
