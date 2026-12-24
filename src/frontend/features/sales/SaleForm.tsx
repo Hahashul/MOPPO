@@ -24,6 +24,7 @@ import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { formatMoney } from "@/frontend/features/items/format";
 import { fieldErrors, isBlank, isComplete, lineInput, toDraft, type Draft } from "./draft";
+import { OldRates } from "./OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchCustomers } from "./lookups";
 import { ProfileMissing, TotalsRows } from "./Totals";
@@ -345,7 +346,9 @@ export function SaleForm({ sale, today, company }: Props) {
                   ? "Choose a customer first."
                   : fromGstin
                     ? "Set from the customer's GSTIN."
-                    : "Decides CGST + SGST or IGST."
+                    : amending && !company.canEdit
+                      ? "Only an owner or admin can change it on an issued invoice."
+                      : "Decides CGST + SGST or IGST."
               }
             >
               <Combobox
@@ -354,10 +357,11 @@ export function SaleForm({ sale, today, company }: Props) {
                 onValueChange={(s: State | null) => edit({ buyerStateCode: s?.id ?? "" }, "buyerStateCode")}
                 itemToStringLabel={(s: State) => s.name}
                 isItemEqualToValue={(a: State, b: State) => a.id === b.id}
-                disabled={!customer || fromGstin}
+                disabled={!customer || fromGstin || (amending && !company.canEdit)}
               >
                 <ComboboxInput
                   id="buyerStateCode"
+                  disabled={!customer || fromGstin || (amending && !company.canEdit)}
                   placeholder={stateName ?? "Choose a state"}
                   aria-invalid={Boolean(shown.buyerStateCode) || undefined}
                   className={`${CONTROL} w-full`}
@@ -389,6 +393,7 @@ export function SaleForm({ sale, today, company }: Props) {
             error={shown.lines}
             rateLocked={amending && !company.canEdit}
           />
+          <OldRates lines={draft.lines} date={draft.invoiceDate} />
           {amending && !company.canEdit && (
             <p className="-mt-3 text-sm text-muted-foreground">Price and GST % follow the item list. Only an owner or admin can change them.</p>
           )}

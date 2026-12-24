@@ -15,7 +15,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Se
   if (!session) redirect("/login");
   if (session.role === "STAFF") redirect("/dashboard");
 
-  const status = sp.status === "DRAFT" || sp.status === "RECEIVED" || sp.status === "CANCELLED" ? sp.status : "all";
+  const status = sp.status === "DRAFT" || sp.status === "RECEIVED" || sp.status === "CANCELLED" || sp.status === "DISCARDED" ? sp.status : "all";
   const sort = sp.sort === "oldest" || sp.sort === "total_desc" ? sp.sort : "newest";
   const due = sp.due === "overdue" || sp.due === "week" ? sp.due : undefined;
   const filters = { q: sp.q ?? "", status, supplier: sp.supplier ?? "", from: sp.from ?? "", to: sp.to ?? "", sort, due: due ?? "" };

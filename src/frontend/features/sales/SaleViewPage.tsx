@@ -17,7 +17,7 @@ import { StatusChip } from "./StatusChip";
 import { ProfileMissing, TotalsRows } from "./Totals";
 
 const SUPPLY = { INTRA: "Same state — CGST + SGST", INTER: "Other state — IGST", NONE: "Bill of supply — no GST" };
-const KIND = { SOLD: "Sold", AMENDED_BACK: "Put back by an edit", AMENDED_OUT: "Taken out by an edit", CANCELLED: "Put back by the cancel" };
+const KIND = { SOLD: "Sold", AMENDED_BACK: "Put back by an edit", AMENDED_OUT: "Taken out by an edit", CANCELLED: "Put back by the cancel", RETURNED: "Returned, good", RETURN_CANCELLED: "Return cancelled" };
 const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 // On a phone the table scrolls sideways; the line number and item stay put.
 const PIN_NO = "sticky left-0 z-10 bg-card text-muted-foreground";
@@ -28,6 +28,9 @@ function eventText(e: SaleView["history"][number]) {
   if (e.event === "ISSUED") return e.detail ? `Issued as ${e.detail}` : "Issued";
   if (e.event === "AMENDED") return `Edited: ${e.detail}`;
   if (e.event === "CANCELLED") return `Cancelled: ${e.detail}`;
+  if (e.event === "CREDIT_NOTE") return `Credit note ${e.detail} saved`;
+  if (e.event === "DEBIT_NOTE") return `Debit note ${e.detail} saved`;
+  if (e.event === "NOTE_CANCELLED") return `${e.detail} cancelled`;
   return "Draft discarded";
 }
 
@@ -64,7 +67,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
         title={sale.number ?? (discarded ? "Discarded draft" : "Draft invoice")}
         badge={
           <>
-            <StatusChip status={sale.status} />
+            <StatusChip status={sale.status} discarded={discarded} />
             {sale.overdue && <OverdueBadge />}
           </>
         }
@@ -72,7 +75,14 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
         action={<SaleButtons sale={sale} shortages={shortages} />}
       />
       <CancelledNote sale={sale} />
-      {sale.status === "ISSUED" && (!sale.can.amend || sale.payments.length > 0) && (
+      {sale.closed && (
+        <Alert>
+          <AlertDescription>
+            {sale.closed} {draft ? "Choose a later invoice date before issuing it." : "It can't be edited or cancelled."}
+          </AlertDescription>
+        </Alert>
+      )}
+      {sale.status === "ISSUED" && !sale.closed && (!sale.can.amend || sale.payments.length > 0) && (
         <Alert>
           <AlertDescription>
             {!sale.can.amend && <p>{refuse.fullyPaid().message}</p>}

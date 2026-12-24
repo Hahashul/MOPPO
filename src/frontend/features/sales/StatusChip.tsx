@@ -7,7 +7,8 @@ const CHIPS: Record<SaleView["status"], [label: string, tone: string]> = {
   CANCELLED: ["Cancelled", "text-muted-foreground"],
 };
 
-export function StatusChip({ status }: { status: SaleView["status"] }) {
-  const [label, tone] = CHIPS[status];
+/** A cancelled invoice with no number is a discarded draft. */
+export function StatusChip({ status, discarded }: { status: SaleView["status"]; discarded?: boolean }) {
+  const [label, tone] = discarded ? ["Discarded", CHIPS.CANCELLED[1]] : CHIPS[status];
   return <Badge className={tone}>{label}</Badge>;
 }

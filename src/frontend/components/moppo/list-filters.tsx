@@ -264,7 +264,7 @@ export function ListFilters({ q, searchLabel, filter, tabs, status, sort, sorts,
       )}
       {extra?.before?.(view.extra, (patch) => go({ extra: patch }))}
       {tabs && (
-        <Tabs value={view.tab} onValueChange={(v) => go({ tab: v as string })}>
+        <Tabs value={view.tab} onValueChange={(v) => go({ tab: v as string })} className="max-w-full overflow-x-auto">
           <TabsList aria-label={tabs.label}>
             {tabs.options.map((o) => (
               <TabsTrigger key={o.value} value={o.value} className="px-3">

@@ -7,7 +7,8 @@ const CHIPS: Record<PurchaseView["status"], [label: string, tone: string]> = {
   CANCELLED: ["Cancelled", "text-muted-foreground"],
 };
 
-export function StatusChip({ status }: { status: PurchaseView["status"] }) {
-  const [label, tone] = CHIPS[status];
+/** A cancelled bill with no number is a discarded draft. */
+export function StatusChip({ status, discarded }: { status: PurchaseView["status"]; discarded?: boolean }) {
+  const [label, tone] = discarded ? ["Discarded", CHIPS.CANCELLED[1]] : CHIPS[status];
   return <Badge className={tone}>{label}</Badge>;
 }

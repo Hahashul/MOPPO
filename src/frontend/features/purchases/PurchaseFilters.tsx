@@ -13,6 +13,7 @@ const STATUS_TABS = [
   { value: "DRAFT", label: "Draft" },
   { value: "RECEIVED", label: "Received" },
   { value: "CANCELLED", label: "Cancelled" },
+  { value: "DISCARDED", label: "Discarded" },
 ];
 
 const SORTS = [

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
 import { getCompanyProfileAction } from "@/backend/modules/company/actions";
-import { CompanyDetails, CompanyForm } from "@/frontend/features/company/CompanyForm";
+import { CompanyForm } from "@/frontend/features/company/CompanyForm";
 import { DeleteCompany } from "@/frontend/features/company/DeleteCompany";
 
 export const metadata = { title: "Company" };
@@ -13,7 +13,7 @@ export default async function CompanyPage() {
   const res = await getCompanyProfileAction();
   if (!res.ok) throw new Error(res.error.message);
 
-  if (!res.data.can.edit) return <CompanyDetails profile={res.data} />;
+  if (!res.data.can.edit) redirect("/dashboard");
   return (
     <div className="space-y-6">
       <CompanyForm initial={res.data} />

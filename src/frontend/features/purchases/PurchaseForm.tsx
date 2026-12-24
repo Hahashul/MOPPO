@@ -22,6 +22,7 @@ import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { DiscardDialog } from "./bill-actions";
 import { fieldErrors, isBlank, isComplete, lineInput, NO_BILL_GST, toDraft, type Draft } from "./draft";
+import { OldRates } from "@/frontend/features/sales/OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchSuppliers } from "./lookups";
 import { ReceiveDialog } from "./ReceiveDialog";
@@ -279,6 +280,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
             error={shown.lines}
             claimsInputTax={preview?.claimsInputTax ?? saved?.claimsInputTax ?? false}
           />
+          <OldRates lines={draft.lines} date={draft.billDate} />
         </div>
 
         <div>

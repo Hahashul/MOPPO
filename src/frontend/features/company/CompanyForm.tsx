@@ -21,10 +21,10 @@ import {
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
-import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { indiaToday } from "@/frontend/features/stock/format";
 
 type Values = {
   name: string;
@@ -38,6 +38,7 @@ type Values = {
   email: string;
   invoicePrefix: string;
   invoiceFooter: string;
+  gstFiledUpTo: string;
 };
 
 const REGISTRATIONS: { value: GstRegistrationValue; label: string }[] = [
@@ -61,7 +62,7 @@ const MEANING: Record<GstRegistrationValue | "", string> = {
   UNREGISTERED: NO_CREDIT,
 };
 
-const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter"] as const;
+const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter", "gstFiledUpTo"] as const;
 
 // 44px controls on a phone, the usual 36px from sm up.
 const CONTROL = "h-11 sm:h-9";
@@ -78,7 +79,14 @@ const toValues = (p: CompanyProfile): Values => ({
   email: p.email ?? "",
   invoicePrefix: p.invoicePrefix ?? "",
   invoiceFooter: p.invoiceFooter ?? "",
+  gstFiledUpTo: p.gstFiledUpTo ?? "",
 });
+
+// Only a finished month can be filed.
+const lastMonth = () => {
+  const [y, m] = indiaToday().split("-").map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+};
 
 function RegistrationCard({ registration }: { registration: GstRegistrationValue | "" }) {
   return (
@@ -109,15 +117,13 @@ function CompanyLayout({ registration, business, gst, address, invoices }: { reg
   );
 }
 
-function Notice({ canEdit }: { canEdit: boolean }) {
+function Notice() {
   return (
     <Alert>
       <InfoIcon />
-      <AlertTitle>{canEdit ? "Finish your GST details" : "GST details are missing"}</AlertTitle>
+      <AlertTitle>Finish your GST details</AlertTitle>
       <AlertDescription>
-        {canEdit
-          ? "Choose a registration type and a state (and a GSTIN if you have one). Until then, purchase bills can be saved as drafts but not received."
-          : "An owner or admin needs to add them before purchase bills can be received."}
+        Choose a registration type and a state (and a GSTIN if you have one). Until then, purchase bills can be saved as drafts but not received.
       </AlertDescription>
     </Alert>
   );
@@ -218,7 +224,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
       <PageHeader {...HEADER} />
-      {!saved.complete && <Notice canEdit />}
+      {!saved.complete && <Notice />}
       <CompanyLayout
         registration={values.gstRegistration}
         business={
@@ -283,6 +289,9 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
                 {...invalid("gstin")}
               />
             </FormField>
+            <FormField label="GST filed up to" optional id="gstFiledUpTo" hint="Invoices in this month and earlier can't be issued, edited or cancelled. A month also closes by itself after the 10th of the next one." error={errors.gstFiledUpTo}>
+              <Input id="gstFiledUpTo" type="month" value={values.gstFiledUpTo} max={lastMonth()} onChange={(e) => set("gstFiledUpTo", e.target.value)} className={`${CONTROL} sm:max-w-48`} {...invalid("gstFiledUpTo")} />
+            </FormField>
           </FormSection>
         }
         invoices={
@@ -331,83 +340,5 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
         </Button>
       </div>
     </form>
-  );
-}
-
-/** STAFF: the same details, read only. */
-export function CompanyDetails({ profile }: { profile: CompanyProfile }) {
-  const registration = profile.gstRegistration ?? "";
-  return (
-    <div className="space-y-6">
-      <PageHeader {...HEADER} />
-      <p className="text-sm text-muted-foreground">Only owners and admins can change these details.</p>
-      {!profile.complete && <Notice canEdit={false} />}
-      <CompanyLayout
-        registration={registration}
-        business={
-          <Card>
-            <CardHeader>
-              <CardTitle>Business</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: "Business name", value: profile.name, wide: true },
-                  { label: "Phone", value: profile.phone },
-                  { label: "Email", value: profile.email },
-                ]}
-              />
-            </CardContent>
-          </Card>
-        }
-        gst={
-          <Card>
-            <CardHeader>
-              <CardTitle>GST</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: "GST registration", value: registration ? REGISTRATION_LABELS[registration] : "Not set" },
-                  { label: "State", value: profile.stateName && `${profile.stateName} (${profile.stateCode})` },
-                  { label: "GSTIN", value: profile.gstin && <span className="font-mono">{profile.gstin}</span>, wide: true },
-                ]}
-              />
-            </CardContent>
-          </Card>
-        }
-        invoices={
-          <Card>
-            <CardHeader>
-              <CardTitle>Invoices</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: "Invoice prefix", value: profile.invoicePrefix ?? "INV" },
-                  { label: "Invoice footer", value: profile.invoiceFooter, wide: true },
-                ]}
-              />
-            </CardContent>
-          </Card>
-        }
-        address={
-          <Card>
-            <CardHeader>
-              <CardTitle>Address</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: "Address", value: profile.addressLine, wide: true },
-                  { label: "City", value: profile.city },
-                  { label: "Pincode", value: profile.pincode },
-                ]}
-              />
-            </CardContent>
-          </Card>
-        }
-      />
-    </div>
   );
 }

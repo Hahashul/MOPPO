@@ -1,5 +1,7 @@
 "use client";
 
+import { GST_SLABS, oldRateWarning } from "@/backend/lib/gst-rates";
+import { indiaToday } from "@/frontend/features/stock/format";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +23,8 @@ import { FormLayout, FormSection } from "@/frontend/components/moppo/form-layout
 import { CustomFieldInputs } from "@/frontend/features/custom-fields/CustomFieldInputs";
 import type { CustomFieldDef, CustomValues } from "@/frontend/features/custom-fields/defs";
 
-const GST_SLABS = [0, 5, 12, 18, 28];
+// 12 and 28 mostly ended; an item that still needs one can have it typed in.
+const OFFERED = GST_SLABS.filter((s) => s !== "12" && s !== "28");
 
 // Blank required inputs get a message under the field before any save; the server still checks everything.
 const REQUIRED = { name: "Enter a name", sku: "Enter a SKU", taxRate: "Enter a GST rate" } as const;
@@ -181,25 +184,29 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
             label="GST rate (%)"
             required
             id="taxRate"
-            hint="0 to 100, up to 2 decimals; these are the usual GST slabs."
+            hint="One of the GST slabs; these are the usual ones."
             error={blank.taxRate}
             wide
           >
             <Input id="taxRate" value={values.taxRate} onChange={(e) => set("taxRate", e.target.value)} required inputMode="decimal" className="h-9 tabular-nums sm:w-40" {...invalid("taxRate")} />
             <div className="flex flex-wrap gap-2">
-              {GST_SLABS.map((slab) => (
+              {OFFERED.map((slab) => (
                 <Button
                   key={slab}
                   type="button"
                   size="sm"
-                  variant={values.taxRate === String(slab) ? "secondary" : "outline"}
-                  aria-pressed={values.taxRate === String(slab)}
-                  onClick={() => set("taxRate", String(slab))}
+                  variant={values.taxRate === slab ? "secondary" : "outline"}
+                  aria-pressed={values.taxRate === slab}
+                  onClick={() => set("taxRate", slab)}
                 >
                   {slab}%
                 </Button>
               ))}
             </div>
+            {/* An item has no document date: judge it as of today. */}
+            <p role="status" className="text-sm text-muted-foreground empty:hidden">
+              {oldRateWarning(values.taxRate, indiaToday())}
+            </p>
           </FormField>
         </FormSection>
 

@@ -46,7 +46,7 @@ const columns: RecordColumn<Row>[] = [
   { key: "billDate", header: "Bill date", hideOnMobile: true, cell: (r) => formatDay(r.billDate) },
   { key: "dueDate", header: "Due date", hideOnMobile: true, cell: (r) => r.dueDate && formatDay(r.dueDate) },
   { key: "total", header: "Total", align: "right", cell: (r) => formatMoney(r.total) },
-  { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} /> },
+  { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} discarded={r.status === "CANCELLED" && !r.number} /> },
 ];
 
 /** A draft opens in its form, any other bill in its view. */

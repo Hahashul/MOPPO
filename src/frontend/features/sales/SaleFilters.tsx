@@ -5,16 +5,20 @@ import { FilterChip, ListFilters } from "@/frontend/components/moppo/list-filter
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { searchCustomers } from "./lookups";
 
-export type SaleFilterValues = { q: string; status: string; customer: string; from: string; to: string; sort: string; due: string; mine: string };
+export type SaleFilterValues = { q: string; status: string; customer: string; from: string; to: string; sort: string; due: string; mine: string; payment: string };
 
 const STATUS_TABS = [
   { value: "all", label: "All" },
   { value: "DRAFT", label: "Draft" },
   { value: "ISSUED", label: "Issued" },
   { value: "CANCELLED", label: "Cancelled" },
+  { value: "DISCARDED", label: "Discarded" },
 ];
+
+const PAYMENTS: Record<string, string> = { all: "Any payment", paid: "Paid", part: "Part paid", unpaid: "Unpaid" };
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -66,7 +70,7 @@ export function SaleFilters({ filters, customer, count }: Props) {
       defaultSort="newest"
       count={count}
       extra={{
-        values: { customer: filters.customer, from: filters.from, to: filters.to, due: filters.due, mine: filters.mine },
+        values: { customer: filters.customer, from: filters.from, to: filters.to, due: filters.due, mine: filters.mine, payment: filters.payment },
         before: (values, set) => (
           <SearchCombobox
             value={values.customer ? (customer?.id === values.customer ? customer : picked) : null}
@@ -86,6 +90,18 @@ export function SaleFilters({ filters, customer, count }: Props) {
           <div className="flex flex-wrap items-center gap-3">
             <DateFilter label="From" value={values.from} onChange={(from) => set({ from })} />
             <DateFilter label="To" value={values.to} onChange={(to) => set({ to })} />
+            <Select value={values.payment || "all"} onValueChange={(v) => set({ payment: v && v !== "all" ? v : "" })}>
+              <SelectTrigger className="h-9 w-36" size="default" aria-label="Payment">
+                <SelectValue>{(v: string) => PAYMENTS[v]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(PAYMENTS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {values.due ? (
               <FilterChip label="Overdue" onRemove={() => set({ due: "" })} />
             ) : (

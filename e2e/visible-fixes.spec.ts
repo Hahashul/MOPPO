@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signIn, tag } from "./helpers";
+import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
 // FIX_PLAN batch 2, screen side. E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(180_000);
@@ -103,4 +103,79 @@ test("a hidden custom field has its row and can be shown again", async ({ page }
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete field" }).click();
   await expect(page.getByText("Field deleted.")).toBeVisible();
+});
+
+const daysAgo = (n: number) => new Date(Date.now() + 5.5 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+
+async function draftFor(page: Page, item: string, invoiced: string) {
+  await page.goto("/sales/new");
+  await pickSearch(page, page.locator("#contactId:visible"), "QA Customer", "QA Customer");
+  await page.locator("#invoiceDate").fill(invoiced);
+  await page.locator("#dueDate").fill(invoiced);
+  await pickSearch(page, page.getByLabel("Line 1 item", { exact: true }), item, item);
+  await page.getByLabel("Line 1 quantity", { exact: true }).fill("1");
+  await expect(page.getByText("118.00").locator("visible=true").first()).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page).toHaveURL(/\/sales\/(?!new$)[a-z0-9]+$/, { timeout: 30_000 });
+  return new URL(page.url()).pathname;
+}
+
+test("sales shows paid state and lateness; discarded drafts have their own tab; a closed month says why", async ({ page }) => {
+  await signIn(page, "OWNER");
+  const item = `QA Late ${tag()}`;
+  await createItem(page, { name: item, sku: item.toUpperCase().replace(/ /g, "-"), type: "Trading item", unit: "Piece", gst: "18", price: "100" });
+  await openingStock(page, [{ name: item, qty: "5", cost: "40" }]);
+
+  // Overdue, but inside an open GST month (the last month closes after the 10th).
+  const day = Number(daysAgo(0).slice(8));
+  const href = await draftFor(page, item, daysAgo(day > 10 ? Math.min(5, day - 1) : 5));
+  await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
+  await page.getByRole("dialog").or(page.getByRole("alertdialog")).getByRole("button", { name: "Issue invoice", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 30_000 });
+  const number = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
+  const row = page.getByRole("row").filter({ hasText: number });
+
+  await page.goto(`/sales?q=${encodeURIComponent(number)}`);
+  await expect(row).toContainText("Unpaid");
+  await page.getByRole("combobox", { name: "Payment" }).click();
+  await page.getByRole("option", { name: "Paid", exact: true }).click();
+  await expect(page).toHaveURL(/payment=paid/);
+  await expect(page.getByText("No invoices match these filters.")).toBeVisible();
+
+  await page.goto(`/sales?q=${encodeURIComponent(number)}&due=overdue`);
+  await expect(page.getByRole("columnheader", { name: "Phone" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Days late" })).toBeVisible();
+  await expect(row).toContainText("Overdue");
+  await shots(page, "sales-overdue");
+
+  // Two months back is always closed.
+  const old = await draftFor(page, item, daysAgo(70));
+  await expect(page.getByText(/GST month closed on 10 /)).toBeVisible();
+  await shots(page, "closed-month");
+  await page.getByRole("button", { name: "Discard draft", exact: true }).click();
+  await page.getByRole("dialog").or(page.getByRole("alertdialog")).getByRole("button", { name: /Discard/ }).click();
+  await expect(page.getByText(/discarded/i).first()).toBeVisible({ timeout: 20_000 });
+  await page.goto("/sales");
+  await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+  await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Discarded", exact: true }).click();
+  await expect(page.locator(`a[href="${old}"]`).first()).toBeAttached();
+  await shots(page, "sales-discarded");
+  for (const path of ["/purchases", "/production/orders"]) {
+    await page.goto(path);
+    await page.getByRole("tab", { name: "Discarded", exact: true }).click();
+    await expect(page).toHaveURL(/status=DISCARDED/);
+  }
+});
+
+test("current GST rates are offered, and the owner has 'GST filed up to'", async ({ page }) => {
+  await signIn(page, "OWNER");
+  await page.goto("/items/new");
+  await expect(page.getByRole("button", { name: "40%", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "12%", exact: true })).toHaveCount(0);
+  await page.locator("#taxRate").fill("12");
+  await expect(page.getByText("GST 12% mostly ended on 22 Sep 2025. Check the rate.")).toBeVisible();
+  await page.goto("/settings/company");
+  await expect(page.locator("#gstFiledUpTo")).toBeVisible();
+  await shots(page, "company-gst");
 });

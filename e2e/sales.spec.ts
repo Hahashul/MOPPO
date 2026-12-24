@@ -313,6 +313,5 @@ test("13 invoice prefix and footer are set in Settings > Company and used on the
 
   await signIn(page, "STAFF");
   await page.goto("/settings/company");
-  await expect(page.getByText("Invoice prefix").first()).toBeVisible();
-  await expect(page.locator("#invoicePrefix:visible")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

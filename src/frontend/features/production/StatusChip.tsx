@@ -6,7 +6,8 @@ const CHIPS: Record<OrderView["status"], [label: string, tone: string]> = {
   COMPLETED: ["Completed", "text-success"],
   CANCELLED: ["Cancelled", "text-muted-foreground"],
 };
-export function StatusChip({ status }: { status: OrderView["status"] }) {
-  const [label, tone] = CHIPS[status];
+/** A cancelled order with no number is a discarded draft. */
+export function StatusChip({ status, discarded }: { status: OrderView["status"]; discarded?: boolean }) {
+  const [label, tone] = discarded ? ["Discarded", CHIPS.CANCELLED[1]] : CHIPS[status];
   return <Badge className={tone}>{label}</Badge>;
 }

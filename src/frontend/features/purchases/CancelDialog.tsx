@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cancelPurchaseAction, getPurchaseAction } from "@/backend/modules/purchases/actions";
 import type { CancelResult } from "@/backend/modules/purchases/schema";
+import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { Textarea } from "@/frontend/components/ui/textarea";
@@ -20,7 +21,7 @@ type Props = {
   onClose: () => void;
 };
 
-type Preview = { version: number; lines: CancelResult["lines"] };
+type Preview = { version: number; lines: CancelResult["lines"]; warning: string | null };
 
 /** Asks for the reason, shows what cancelling takes out of stock (a dry run), then cancels. Mount it to open it. */
 export function CancelDialog({ id, number, version, onClose }: Props) {
@@ -42,7 +43,7 @@ export function CancelDialog({ id, number, version, onClose }: Props) {
       }
       const res = await cancelPurchaseAction({ id, version: current, dryRun: true });
       if (stale) return;
-      if (res.ok) setPreview({ version: current, lines: res.data.lines });
+      if (res.ok) setPreview({ version: current, lines: res.data.lines, warning: res.data.warning });
       else setError(failMessage(res.error));
     })().catch(() => !stale && setError(NOT_SAVED));
     return () => {
@@ -91,6 +92,11 @@ export function CancelDialog({ id, number, version, onClose }: Props) {
       <FormField label="Reason" required id="cancel-reason" hint="Shown on the bill.">
         <Textarea id="cancel-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormField>
+      {preview?.warning && (
+        <Alert role="alert">
+          <AlertDescription>{preview.warning}</AlertDescription>
+        </Alert>
+      )}
       {preview ? (
         <div className="max-h-60 min-w-0 overflow-y-auto">
           <Table>
