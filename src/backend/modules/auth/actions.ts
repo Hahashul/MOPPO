@@ -86,9 +86,11 @@ export async function loginAction(
   });
 
   const ok = await bcrypt.compare(password, user?.passwordHash ?? NO_PASSWORD_HASH);
-  if (!user || !ok || !user.isActive || user.memberships.length === 0) {
+  if (!user || !ok || user.memberships.length === 0) {
     return { error: GENERIC_AUTH_ERROR };
   }
+  // Said only after the right password, so it tells a stranger nothing.
+  if (!user.isActive) return { error: "Your access is turned off. Ask the owner of your company." };
 
   await succeeded(limits);
 

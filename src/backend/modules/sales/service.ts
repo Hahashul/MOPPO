@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { containsText } from "@/backend/lib/filters";
+import { byStatus, containsText } from "@/backend/lib/filters";
 import { chargesGst } from "@/backend/lib/gst";
 import { closedReason } from "@/backend/lib/gst-lock";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
@@ -12,7 +12,7 @@ import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering
 import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
-import { openWithDue, paidOn, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { openWithDue, paidOn, paymentSummary, paymentsOn, salesByPayment } from "@/backend/modules/payments/due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
 import { writePayment } from "@/backend/modules/payments/service";
 import { currentCosts, getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
@@ -982,10 +982,11 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
   return run(ctx, "sale.read", async (ctx, client, role) => {
     const q = f.q;
     const late = f.due ? await openWithDue(client, ctx.companyId, "RECEIVED", dayBefore(todayIst())) : null;
+    const byPayment = f.payment ? await salesByPayment(client, ctx.companyId, f.payment) : null;
     const where: Prisma.SaleWhereInput = {
-      ...(late ? { id: { in: late.map((d) => d.id) } } : {}),
+      AND: [late?.map((d) => d.id), byPayment].flatMap((ids) => (ids ? [{ id: { in: ids } }] : [])),
       ...(f.mine ? { createdById: ctx.userId } : {}),
-      ...(f.status === "all" ? {} : { status: f.status }),
+      ...byStatus(f.status),
       ...(f.contactId ? { contactId: f.contactId } : {}),
       ...(f.from || f.to ? { invoiceDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),
       ...(q ? { OR: saleMatches(q) } : {}),
@@ -999,17 +1000,24 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       client.sale.findMany({ where, orderBy, skip: (f.page - 1) * SALE_PAGE_SIZE, take: SALE_PAGE_SIZE }),
       client.sale.count({ where }),
     ]);
-    const [paidOf, company] = await Promise.all([
+    const today = todayIst();
+    const [paidOf, company, phones] = await Promise.all([
       paidOn(client, ctx.companyId, "SALE", rows.map((r) => r.id)),
       loadCompany(client, ctx.companyId, false),
+      client.contact.findMany({ where: { id: { in: unique(rows.map((r) => r.contactId)) } }, select: { id: true, phone: true } }),
     ]);
+    const phoneOf = new Map(phones.map((c) => [c.id, c.phone]));
     return {
       rows: rows.map((r) => {
         const paid = paidOf.get(r.id) ?? ZERO;
+        const state = paymentState(r, role, paid, company);
         return {
           id: r.id, status: r.status, number: r.number, contactId: r.contactId, buyerName: r.buyerName,
           invoiceDate: day(r.invoiceDate), total: text(r.total), amended: r.amendCount > 0,
-          paid: text(paid), due: text(r.total.minus(paid)), ...paymentState(r, role, paid, company),
+          paid: text(paid), due: text(r.total.minus(paid)), ...state,
+          payment: r.status !== "ISSUED" ? null : paid.gte(r.total) ? ("paid" as const) : paid.gt(0) ? ("part" as const) : ("unpaid" as const),
+          daysLate: state.overdue ? (dayDate(today).getTime() - dayDate(state.dueDay).getTime()) / 86_400_000 : 0,
+          buyerPhone: phoneOf.get(r.contactId) || null,
         };
       }),
       total,

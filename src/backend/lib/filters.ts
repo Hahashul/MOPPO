@@ -31,3 +31,16 @@ export const escapeLike = (v: string) => v.replace(/[\\%_]/g, "\\$&");
 export const sameText = (v: string) => ({ equals: escapeLike(v), mode: "insensitive" as const });
 /** "Contains, ignoring case", for search boxes. */
 export const containsText = (v: string) => ({ contains: escapeLike(v), mode: "insensitive" as const });
+
+/**
+ * The status filter of a document list. A discarded draft (Cancelled, no number)
+ * shows only under DISCARDED (D23).
+ */
+export const byStatus = <S extends string>(status: S | "all" | "DISCARDED" | "CANCELLED") =>
+  status === "all"
+    ? { NOT: { status: "CANCELLED" as const, number: null } }
+    : status === "DISCARDED"
+      ? { status: "CANCELLED" as const, number: null }
+      : status === "CANCELLED"
+        ? { status: "CANCELLED" as const, number: { not: null } }
+        : { status: status as S };

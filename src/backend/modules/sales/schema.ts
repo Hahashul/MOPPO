@@ -272,7 +272,8 @@ export type AmendInput = z.input<typeof amendInput>;
 
 export const listSalesInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
-  status: z.enum(["all", "DRAFT", "ISSUED", "CANCELLED"]).default("all").catch("all"),
+  status: z.enum(["all", "DRAFT", "ISSUED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
+  payment: z.enum(["paid", "part", "unpaid"]).optional().catch(undefined), // issued invoices only
   contactId: z.string().trim().max(40).optional().catch(undefined),
   from: z.string().trim().refine(isoDate).optional().catch(undefined), // invoice date, inclusive
   to: z.string().trim().refine(isoDate).optional().catch(undefined),
@@ -450,6 +451,9 @@ export type SaleRow = {
   dueDay: string; // the due date, else 30 days after the invoice date
   overdue: boolean; // issued, money still owed, past the due day
   can: { amend: boolean; cancel: boolean }; // the row menu: same rules as SaleView.can
+  payment: "paid" | "part" | "unpaid" | null; // null unless issued
+  daysLate: number; // days after dueDay, 0 when not overdue
+  buyerPhone: string | null; // the customer's phone as saved now
 };
 export type SaleList = {
   rows: SaleRow[];

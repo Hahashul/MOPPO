@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { canSeeCosts, isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { containsText } from "@/backend/lib/filters";
+import { byStatus, containsText } from "@/backend/lib/filters";
 import { sameJson } from "@/backend/lib/json";
 import { round2, round4 } from "@/backend/lib/money";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
@@ -476,7 +476,7 @@ export function listOrders(ctx: Ctx, input: unknown = {}): Promise<ProductionRes
   const f = listOrdersInput.parse(input ?? {});
   return run(ctx, "production.read", async (_ctx, client, role) => {
     const where: Prisma.ProductionOrderWhereInput = {
-      ...(f.status === "all" ? {} : { status: f.status }),
+      ...byStatus(f.status),
       ...(f.q ? { OR: [{ number: containsText(f.q) }, { outputItemName: containsText(f.q) }] } : {}),
     };
     const [total, rows] = await Promise.all([

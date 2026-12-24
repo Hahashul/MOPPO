@@ -110,3 +110,18 @@ export async function onAccountOf(tx: StockTx, co: string, d: Direction, contact
     GROUP BY p."contactId"`;
   return new Map(rows.map((r) => [r.id, r.onAccount]));
 }
+
+/** The ids of issued invoices that are paid in full, part paid or unpaid, by their active allocations. */
+export async function salesByPayment(tx: StockTx, companyId: string, state: "paid" | "part" | "unpaid"): Promise<string[]> {
+  const match = {
+    paid: Prisma.sql`COALESCE(a.paid, 0) >= s.total`,
+    part: Prisma.sql`a.paid > 0 AND a.paid < s.total`,
+    unpaid: Prisma.sql`COALESCE(a.paid, 0) = 0 AND s.total > 0`,
+  }[state];
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT s.id FROM "Sale" s
+    LEFT JOIN (SELECT "saleId" AS id, SUM(amount) AS paid FROM "PaymentAllocation"
+      WHERE "companyId" = ${companyId} AND "saleId" IS NOT NULL AND "removedAt" IS NULL GROUP BY "saleId") a ON a.id = s.id
+    WHERE s."companyId" = ${companyId} AND s.status = 'ISSUED' AND ${match}`;
+  return rows.map((r) => r.id);
+}

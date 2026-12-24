@@ -262,7 +262,7 @@ export const PURCHASE_PAGE_SIZE = 25;
 
 export const listPurchasesInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
-  status: z.enum(["all", "DRAFT", "RECEIVED", "CANCELLED"]).default("all").catch("all"),
+  status: z.enum(["all", "DRAFT", "RECEIVED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
   supplierId: z.string().trim().max(40).optional().catch(undefined),
   from: z.string().trim().refine(isoDate).optional().catch(undefined), // bill date, inclusive
   to: z.string().trim().refine(isoDate).optional().catch(undefined),

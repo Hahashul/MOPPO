@@ -671,3 +671,35 @@ describe("closed GST month", () => {
     expect(await save({ gstFiledUpTo: "" })).toMatchObject({ ok: true, data: { profile: { gstFiledUpTo: null } } });
   });
 });
+
+describe("list: payment state and discarded drafts", () => {
+  it("says paid, part or unpaid, filters on it, and shows discarded drafts only when asked", async () => {
+    const it1 = await B.item();
+    await stockIn(B.owner, it1.id, "10");
+    const cu = await B.customer();
+    await prisma.contact.update({ where: { id: cu.id }, data: { phone: "9800000000" } });
+    const make = async () => (await issue(B.owner, await draft(B.owner, cu.id, [l(it1.id, "1")], { dueDate: "2026-12-20" }))).sale;
+    const [full, part, open] = [await make(), await make(), await make()];
+    for (const [sale, amount] of [[full, full.totals.total], [part, "50"]] as const) {
+      const paid = await recordPayment(B.owner, { requestId: randomUUID(), direction: "RECEIVED", contactId: cu.id, amount, mode: "UPI", reference: "", paidOn: "2026-12-20", note: "", allocations: [{ documentId: sale.id, amount }] });
+      expect(paid.ok).toBe(true);
+    }
+    const gone = await draft(B.owner, cu.id, [l(it1.id, "1")]);
+    expect((await discardSaleDraft(B.owner, { id: gone.id, version: gone.version })).ok).toBe(true);
+
+    const rows = async (filter: object) => {
+      const r = await listSales(B.owner, { contactId: cu.id, ...filter });
+      if (!r.ok) throw new Error(r.error.code);
+      return r.data.rows;
+    };
+    const ids = async (filter: object) => (await rows(filter)).map((r) => r.id).sort();
+    expect(await ids({ payment: "paid" })).toEqual([full.id]);
+    expect(await ids({ payment: "part" })).toEqual([part.id]);
+    expect(await ids({ payment: "unpaid", due: "overdue" })).toEqual([open.id]);
+    expect((await rows({ payment: "unpaid" }))[0]).toMatchObject({ payment: "unpaid", daysLate: 5, buyerPhone: "9800000000" });
+    expect((await rows({ payment: "paid" }))[0]).toMatchObject({ payment: "paid", daysLate: 0 });
+    expect(await ids({})).toEqual([full.id, part.id, open.id].sort());
+    expect(await ids({ status: "CANCELLED" })).toEqual([]);
+    expect(await ids({ status: "DISCARDED" })).toEqual([gone.id]);
+  });
+});

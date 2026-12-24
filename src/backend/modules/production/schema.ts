@@ -255,7 +255,7 @@ export type ListRecipesInput = z.input<typeof listRecipesInput>;
 
 export const listOrdersInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined), // number or output item name
-  status: z.enum(["all", "DRAFT", "COMPLETED", "CANCELLED"]).default("all").catch("all"),
+  status: z.enum(["all", "DRAFT", "COMPLETED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
   page: z.coerce.number().int().min(1).default(1).catch(1),
 });
 export type ListOrdersInput = z.input<typeof listOrdersInput>;

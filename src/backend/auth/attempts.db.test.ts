@@ -48,6 +48,17 @@ describe("wrong-password limit", () => {
     expect(await signIn(email, "qa-pass-1234")).toBe(TOO_MANY);
   });
 
+  it("says access is off only when the password was right", async () => {
+    const email = `qa-${randomUUID()}@moppo.test`;
+    const company = await prisma.company.create({ data: { name: "QA off" } });
+    const user = await prisma.user.create({ data: { name: "QA off", email, isActive: false, passwordHash: await bcrypt.hash("qa-pass-1234", 4) } });
+    await prisma.membership.create({ data: { userId: user.id, companyId: company.id, role: "STAFF" } });
+    ip.value = "";
+
+    expect(await signIn(email, "wrong")).toBe("Wrong email or password.");
+    expect(await signIn(email, "qa-pass-1234")).toBe("Your access is turned off. Ask the owner of your company.");
+  });
+
   it("limits signups from one address", async () => {
     const email = `qa-${randomUUID()}@moppo.test`;
     await prisma.user.create({ data: { name: "QA taken", email, passwordHash: "x" } });

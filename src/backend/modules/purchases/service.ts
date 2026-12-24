@@ -3,7 +3,7 @@ import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
 import { isManager, type Action } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { containsText, sameText } from "@/backend/lib/filters";
+import { byStatus, containsText, sameText } from "@/backend/lib/filters";
 import { closedReason } from "@/backend/lib/gst-lock";
 import { claimsInputTax, costBase, supplyTypeFor } from "@/backend/lib/gst";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
@@ -771,7 +771,7 @@ export function listPurchases(ctx: Ctx, input: unknown): Promise<PurchaseResult<
     const dueDocs = f.due ? await openWithDue(client, ctx.companyId, "PAID", upTo) : null;
     const where: Prisma.PurchaseWhereInput = {
       ...(dueDocs ? { id: { in: dueDocs.map((d) => d.id) } } : {}),
-      ...(f.status === "all" ? {} : { status: f.status }),
+      ...byStatus(f.status),
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(f.from || f.to ? { billDate: { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) } } : {}),
       ...(q ? { OR: purchaseMatches(q) } : {}),
