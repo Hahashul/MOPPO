@@ -49,12 +49,12 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
   const config: ChartConfig = Object.fromEntries(series.map((name, i) => [keys[i], { label: name, color: `var(--chart-${i + 1})` }]));
   const data = rows.map((r) => ({ label: r.label, href: r.href, ...Object.fromEntries(keys.map((k, i) => [k, r.values[i]])) }));
   const full = (n: number) => (format === "money" ? fullMoney(n) : format === "qty" ? fullQty(n, unit) : fullCount(n));
-  const axis = (n: number) => (format === "money" ? axisMoney(n) : format === "qty" ? fullQty(n, unit) : fullCount(n));
+  const axis = (n: number) => (format === "money" ? axisMoney(n) : format === "qty" ? fullQty(n) : fullCount(n));
   const clip = (s: string) => (s.length > 16 ? `${s.slice(0, 15)}…` : s);
 
   return (
     <section className="min-w-0 rounded-lg border bg-card p-4">
-      <h2 className="mb-3 text-sm font-medium">{title}</h2>
+      <h2 className="mb-3 text-sm font-medium">{format === "qty" && unit ? `${title} (${unit})` : title}</h2>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
@@ -90,11 +90,12 @@ export function ReportChart({ title, label, rows, series, horizontal, format, un
                     ) : null
                   }
                 />
-                {series.length > 1 && <Legend />}
+                {series.length > 1 && <Legend itemSorter="dataKey" formatter={(v) => <span className="text-foreground">{v}</span>} />}
                 {keys.map((k) => (
                   <Bar
                     key={k}
                     dataKey={k}
+                    name={series[keys.indexOf(k)]}
                     fill={`var(--color-${k})`}
                     isAnimationActive={false}
                     radius={horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0]}

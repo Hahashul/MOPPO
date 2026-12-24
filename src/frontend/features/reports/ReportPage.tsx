@@ -133,7 +133,7 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
           <ReportFilters values={values} fields={fields} count={count} error={dateError} />
           {view ? (
             <>
-              {view.chart}
+              {view.chart && <div className="mb-4">{view.chart}</div>}
               <SummaryStrip rows={view.total} items={view.strip} note={view.stripNote} />
               {view.table("screen", empty)}
               {view.after}
