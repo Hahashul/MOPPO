@@ -20,7 +20,7 @@ Built. Where the text below differs, this list wins.
 
 **Owner decisions, not built yet:**
 - **Prefix:** the invoice number prefix is at most 3 characters. GST Rule 46 allows 16 characters in the whole number, and `INV/2026-27/0001` is exactly 16. Settings and `prefixOf` still accept 8; a longer prefix already saved must be shortened. Number 10,000 in one year would make 17 characters.
-- **Paid-invoice lock:** once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. This replaces the edit rule in 4.6 for paid invoices.
+- **Paid-invoice lock:** any payment applied to an invoice, partial or full, blocks archive, delete and cancel; editing is blocked only when the invoice is fully paid; removing payments lifts the lock. 4.6 still applies to unpaid and part-paid invoices. Only the edit block is unbuilt; cancelling with a payment is already refused.
 - **Due date:** optional on an invoice. With no due date, an invoice is overdue when unpaid 30 days after the invoice date. Build before T13.
 
 The accountant confirms these in `ACCOUNTANT_CHECKLIST.md`.

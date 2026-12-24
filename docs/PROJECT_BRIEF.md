@@ -73,7 +73,7 @@ Full accounting ledger, payroll, CRM, mobile app, plugin system, approval rules,
 | D12 | Invoice number prefix (24 Dec) | At most 3 characters, because GST Rule 46 allows 16 in the whole number and `INV/2026-27/0001` is exactly 16. **Not built yet:** settings still accept 8. |
 | D13 | Who sees costs (24 Dec) | Staff see no cost, value or purchase figure **in reports**. The full rule for other screens is settled in T12. |
 | D14 | Due date and overdue (24 Dec) | An invoice may carry an optional due date. With no due date, it is overdue when unpaid 30 days after the invoice date. **Not built yet:** build before T13; it needs a migration. |
-| D15 | Paid-invoice lock (24 Dec) | Default: once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. The accountant confirms it (`ACCOUNTANT_CHECKLIST.md`, question 5). **Not built yet for edits;** cancelling is already refused. |
+| D15 | Paid-invoice lock (24 Dec) | Default: any payment applied to an invoice, partial or full, blocks archive, delete and cancel; editing is blocked only when the invoice is fully paid; removing payments lifts the lock. The accountant confirms it (`ACCOUNTANT_CHECKLIST.md`, question 5). **Not built yet:** the edit block on fully paid invoices. Cancelling with a payment is already refused. |
 
 ## 7. Next gate
 

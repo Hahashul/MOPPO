@@ -12,8 +12,8 @@ Status: open, 24 Dec 2026. Accountant's name and date of answers: ____
 | 2 | After the month's GST return is filed, may an issued invoice still be edited? (Moppo does not know when a return is filed, so it does not stop this today.) | | |
 | 3 | After the month's GST return is filed, may an issued invoice still be cancelled? (Same: not stopped today.) | | |
 | 4 | If 2 or 3 is "No": should Moppo lock a month once the owner marks it as filed? | | |
-| 5 | Paid-invoice lock. Our default: "once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first." Is this right? | | |
-| 6 | When a payment is reversed only to correct an invoice, is it fine to record the same payment again on the corrected invoice? | | |
+| 5 | Paid-invoice lock. Our default: "any payment applied to an invoice, partial or full, blocks archive, delete and cancel; editing is blocked only when the invoice is fully paid; removing payments lifts the lock." Is this right? | | |
+| 6 | When a payment is taken off only to correct an invoice, is it fine to put the same payment back on the corrected invoice? | | |
 
 ## Credit notes
 

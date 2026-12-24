@@ -15,7 +15,7 @@ Built. Where the text below differs, this list wins.
 - Added: an invoice can be issued and paid in one step (T09).
 
 **Owner decision, not built yet:**
-- **Paid-invoice lock:** once an invoice has a payment applied (partly or fully paid) it cannot be edited or cancelled; to correct it, reverse the payment first. This replaces `AMEND_BELOW_PAID` (4.6, section 8), which today still allows an edit down to the amount paid. Cancelling is already refused (`HAS_PAYMENTS`).
+- **Paid-invoice lock:** any payment applied to an invoice, partial or full, blocks archive, delete and cancel; editing is blocked only when the invoice is fully paid; removing payments lifts the lock. Only the edit block on fully paid invoices is unbuilt. `AMEND_BELOW_PAID` (4.6) stays for part-paid ones, and cancelling is already refused (`HAS_PAYMENTS`).
 
 ## Open questions (answer these first)
 
