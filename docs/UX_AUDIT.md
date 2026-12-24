@@ -2,7 +2,7 @@
 
 24 Dec 2026. Scope: every module in V1, for three people: the factory owner, a staff member and the accountant.
 
-**Basis.** Design docs, the code at `eb35577`, and the existing report screenshots (1280 and 360 px, light and dark). The app was not run for this audit. A click-through test follows, and its findings go into section 6.
+**Basis.** Design docs, the code at `eb35577`, and the existing report screenshots (1280 and 360 px, light and dark). Sections 1 to 5 come from reading, not from running the app. A separate click-through test on desktop, as the owner, is in section 6.
 
 **Severity**
 - **High:** a daily question can't be answered, or a link fails.
@@ -205,7 +205,7 @@ A person who has already opened or closed a group keeps their own choice. Page n
 
 ## 5. Smallest fixes, in build order
 
-**14 fixes before launch: 3 for Backend, 11 for Frontend.** Sizes: **S** is one or two files, **M** is more. No migration in any of them.
+**17 fixes before launch: 3 for Backend, 14 for Frontend.** Sizes: **S** is one or two files, **M** is more. No migration in any of them.
 
 ### Before launch: Backend
 
@@ -230,12 +230,15 @@ A person who has already opened or closed a group keeps their own choice. Page n
 | F9 | Breadcrumb, Cancel and Discard go back to the list with its filters | Problem 11 | | M |
 | F10 | GST summary: make the last two columns fit, or show that the table scrolls. Hide the year caption when From changes. Line up the filters | Problems 17, 18, 21 | | S |
 | F11 | The wording table in section 4 | Problems 10, 19, 22 | | S |
+| F12 | Name the arrow button in every search dropdown | Finding C1 | | S |
+| F13 | Breadcrumb links and small links inside rows at least 24 px tall | Finding C2 | F4 for the new links in lists | S |
+| F14 | Staff: no link to a settings page they can't open, no hint to set opening stock | Finding C3 | | S |
 
 Start B1, B2, F1, F3 and F4 together: none waits for another.
 
 ### Before launch: already planned as their own tasks
 
-Not in the 14. The dashboard (T13) comes with the links in 1e and solves problem 5; it needs the due date first. Hiding pages staff can't open comes with T12 and solves problem 15.
+Not in the 17. The dashboard (T13) comes with the links in 1e and solves problem 5; it needs the due date first. Hiding pages staff can't open comes with T12 and solves problem 15.
 
 ### After V1
 
@@ -252,15 +255,31 @@ Not in the 14. The dashboard (T13) comes with the links in 1e and solves problem
 
 ## 6. Click-through findings
 
-Waiting for the test. Each finding gets a severity, the screen, what is wrong, the smallest fix, and before launch or later.
+Tested at `eb35577` on desktop, light and dark, signed in as the owner. C1 and C2 come from the test. C3 comes from reading the code.
+
+| # | Severity | Where | What is wrong | Smallest fix | When |
+|---|---|---|---|---|---|
+| C1 | Medium | New invoice, bill, payment, production order and recipe; State in Settings › Company | The arrow button in the dropdown has no name. A screen reader says only "button" | In `ComboboxInput` (`components/ui/combobox.tsx`), give the trigger `aria-label="Show options"`, or the field's own name if the caller passes one. The screens share this component, so it is one change | Before launch (F12) |
+| C2 | Low | Breadcrumbs on record pages; Items, Production orders, Item types and units | Links measure 18 to 20 px tall. The minimum is 24 px | Breadcrumb links: `py-0.5`. Links inside a row or card, and any type chip under 24 px: the same. Record names in lists need no change: the link covers the whole 48 px row | Before launch (F13) |
+| C3 | Low | Item form, recipe form, stock history, as staff | "Set them up first" and "Item types and units" lead to a page that sends staff to the dashboard. In the item form this also loses what was typed. An empty stock history tells staff to set opening stock, which only an owner or admin can do | For staff, plain text: "Ask an owner or admin to set them up." In stock history: "Adjust stock to start." The two setup links show only when there are no types or units to choose, so this is rare | Before launch (F14) |
+
+**Passed in the test:** no sideways scroll of the page and no dead ends on the owner's desktop screens, light and dark. The dead ends in problems 3 and 9 still stand: they were found in the code.
+
+**Not tested, judged from the code**
+
+| Area | Verdict |
+|---|---|
+| Delete, archive and cancel | No fix needed. Each opens a dialog that names the action, starts on the safe button and shows a refusal inside the dialog. Cancelling a bill or invoice offers "Keep bill" or "Keep invoice", so there are not two buttons that say Cancel |
+| Staff screens | Company details are read-only, Opening stock explains who can enter it, and Reports lists only what staff may open. Left to fix: problem 15 and C3. When F1 hides the greyed rows, hide "Team & roles" on the Settings page too |
+| Stock history links | Bills and production orders are linked, also when cancelled. Invoices are not: link 1, fixes B1 and F2 |
 
 ---
 
 ## 7. Not checked, and corrections to other docs
 
 **Not checked**
-- Form behaviour, loading states, tap sizes, and anything seen only while using the app. The click-through covers these.
-- Dark mode beyond two report screenshots.
+- By hand: staff screens, the delete and cancel dialogs, and stock history links. The test data had no staff sign-in, no records to cancel and no stock movements. Section 6 judges them from the code.
+- Loading and error states.
 - Competing apps were not opened. The points above come from search summaries of the pages listed below.
 
 **`UI_HANDOFF.md` to correct**
