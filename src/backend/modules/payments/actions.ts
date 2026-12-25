@@ -2,10 +2,11 @@
 
 import { callService } from "@/backend/lib/action";
 import type { Ctx } from "@/backend/lib/ctx";
-import type { AllocateInput, CancelInput, CreditsInput, ListPaymentsInput, OpenDocsInput, PaymentResult, RecordInput, RefundInput, RemoveCreditInput, RemoveInput, SetOffInput, ApplyCreditInput } from "./schema";
+import type { AllocateInput, CancelInput, CreditsInput, ListPaymentsInput, OpenDocsInput, PaymentResult, RecordInput, RefundInput, RemoveCreditInput, RemoveInput, SetOffInput, ApplyCreditInput, ChangeAccountInput } from "./schema";
 import {
   allocatePayment,
   cancelPayment,
+  changePaymentAccount,
   contactBalance,
   getPayment,
   listCredits,
@@ -50,6 +51,10 @@ export async function removeAllocationAction(input: RemoveInput) {
 
 export async function cancelPaymentAction(input: CancelInput) {
   return call((ctx) => cancelPayment(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function changePaymentAccountAction(input: ChangeAccountInput) {
+  return call((ctx) => changePaymentAccount(ctx, input), [...MONEY, ["/cash-bank", "layout"]]);
 }
 
 export async function applyCreditAction(input: ApplyCreditInput) {

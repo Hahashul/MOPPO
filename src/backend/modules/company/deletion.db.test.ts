@@ -8,7 +8,7 @@ import { getSession } from "@/backend/auth/session";
 import { prisma } from "@/backend/database/db";
 import { authorize } from "@/backend/lib/authorize";
 import type { Ctx } from "@/backend/lib/ctx";
-import { loginAction } from "@/backend/modules/auth/actions";
+import { loginAction, signupAction } from "@/backend/modules/auth/actions";
 import { setPassword } from "@/backend/modules/team/service";
 import { deleteCompanyAction, getDeletedCompany, restoreCompanyAction } from "./actions";
 import { deleteCompany } from "./deletion";
@@ -72,8 +72,10 @@ async function fill({ company, owner }: Co) {
     data: { companyId, supplierId: contact.id, supplierName: "QA", billNo: "QA-1", billDate: day, requestKey: "qa-purchase", createdById },
   });
   await prisma.purchaseLine.create({ data: { ...line, ...money, purchaseId: purchase.id, rate: "1" } });
+  const account = await prisma.moneyAccount.create({ data: { companyId, name: "QA cash", kind: "CASH" } });
+  await prisma.moneyEntry.create({ data: { companyId, kind: "IN", accountId: account.id, amount: "1", date: day, category: "OTHER", requestKey: "qa-money", createdById } });
   const payment = await prisma.payment.create({
-    data: { companyId, direction: "RECEIVED", number: "QA-1", contactId: contact.id, contactName: "QA", amount: "1", mode: "CASH", paidOn: day, requestKey: "qa-pay", createdById },
+    data: { companyId, accountId: account.id, direction: "RECEIVED", number: "QA-1", contactId: contact.id, contactName: "QA", amount: "1", mode: "CASH", paidOn: day, requestKey: "qa-pay", createdById },
   });
   await prisma.paymentAllocation.create({ data: { companyId, paymentId: payment.id, saleId: sale.id, amount: "1", createdById } });
   const note = await prisma.note.create({
@@ -122,6 +124,17 @@ async function signIn(email: string, password = PASSWORD) {
 
 const age = (companyId: string, days: number) => prisma.company.update({ where: { id: companyId }, data: { deletedAt: new Date(Date.now() - days * DAY) } });
 const exists = async (companyId: string) => !!(await prisma.company.findUnique({ where: { id: companyId }, select: { id: true } }));
+
+describe("signup", () => {
+  it("starts the company with a Cash and a Bank account", async () => {
+    const tag = `qa-${randomUUID()}`;
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ name: "QA owner", email: `${tag}@moppo.test`, password: PASSWORD, companyName: `QA signup ${tag}` })) form.set(k, v);
+    expect(await signupAction(undefined, form).catch((e: Error) => e.message)).toBe("redirect /dashboard");
+    const accounts = await prisma.moneyAccount.findMany({ where: { company: { name: `QA signup ${tag}` } }, orderBy: { kind: "asc" } });
+    expect(accounts.map((a) => [a.name, a.kind])).toEqual([["Cash", "CASH"], ["Bank", "BANK"]]);
+  });
+});
 
 describe("delete and restore", () => {
   it("lets only a person who is an owner delete, with the exact name; delete ends sessions; any owner restores", async () => {

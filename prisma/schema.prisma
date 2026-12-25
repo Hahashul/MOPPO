@@ -146,6 +146,8 @@ model Company {
   notes Note[]
   noteLines NoteLine[]
   openingDues OpeningDue[]
+  moneyAccounts    MoneyAccount[]
+  moneyEntries     MoneyEntry[]
 }
 
 // What is left of an erased company (docs/T12_PLAN.md section 13).
@@ -497,6 +499,8 @@ model Payment {
   updatedAt     DateTime            @updatedAt
   isRefund      Boolean             @default(false) // money given back against unused credit
   setOffId      String? // the same value on both halves of a set-off
+  accountId     String? // where the money went or came from; null on a set-off
+  account       MoneyAccount?       @relation(fields: [accountId], references: [id], onDelete: Restrict)
   allocations   PaymentAllocation[] @relation("AllocationSource")
   refundedBy    PaymentAllocation[] @relation("AllocationRefund")
 
@@ -505,6 +509,68 @@ model Payment {
   @@index([companyId, direction, paidOn])
   @@index([companyId, contactId])
   @@index([companyId, setOffId])
+  @@index([companyId, accountId, paidOn])
+}
+
+enum MoneyKind {
+  CASH
+  BANK
+}
+
+enum MoneyEntryKind {
+  IN
+  OUT
+  TRANSFER
+}
+
+// Names are unique ignoring case, and only one bank account is shown on invoices: both by SQL indexes.
+model MoneyAccount {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  name           String
+  kind           MoneyKind
+  openingBalance Decimal      @default(0) @db.Decimal(14, 2)
+  openingDate    DateTime?    @db.Date // null: not entered yet, everything counts
+  bankName       String?
+  accountNumber  String?
+  ifsc           String?
+  showOnInvoice  Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  payments       Payment[]
+  entries        MoneyEntry[] @relation("EntryFrom")
+  entriesIn      MoneyEntry[] @relation("EntryTo")
+}
+
+// Money that moves without a customer or supplier. Cancelled, never deleted.
+model MoneyEntry {
+  id            String         @id @default(cuid())
+  companyId     String
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  kind          MoneyEntryKind
+  accountId     String
+  account       MoneyAccount   @relation("EntryFrom", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccountId   String? // transfers only
+  toAccount     MoneyAccount?  @relation("EntryTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+  amount        Decimal        @db.Decimal(14, 2)
+  date          DateTime       @db.Date
+  category      String?
+  note          String?
+  requestKey    String
+  status        PaymentStatus  @default(ACTIVE)
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+  createdById   String
+  source        MovementSource @default(USER)
+  agentId       String?
+  createdAt     DateTime       @default(now())
+
+  @@unique([companyId, requestKey])
+  @@index([companyId, accountId, date])
+  @@index([companyId, toAccountId])
 }
 
 // One slice of a payment that settles one invoice or bill. Never deleted: removedAt marks a slice taken off.

@@ -12,6 +12,7 @@ import { prisma } from "@/backend/database/db";
 import { createSession, destroySession } from "@/backend/auth/session";
 import { friendlyError } from "@/backend/lib/errors";
 import { seedItemSetup } from "@/backend/modules/item-setup/defaults";
+import { seedMoneyAccounts } from "@/backend/modules/money/accounts";
 import { loginSchema, passwordSchema, profileSchema, signupSchema } from "./schema";
 
 export type FormState = { error?: string; success?: string } | undefined;
@@ -48,6 +49,7 @@ export async function signupAction(
       });
       // Starting item types and units, so Settings is usable on day one.
       await seedItemSetup(tx, company.id);
+      await seedMoneyAccounts(tx, company.id);
       const user = await tx.user.create({ data: { name, email, passwordHash } });
       await tx.membership.create({
         data: { userId: user.id, companyId: company.id, role: "OWNER" },

@@ -257,6 +257,7 @@ export const payNowInput = z.object({
   mode: z.string({ message: "Choose how it was paid." }).trim().default("CASH"),
   reference: z.string().trim().max(60, "Keep the reference to 60 characters.").default(""),
   paidOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid payment date.").optional(), // default: today (India)
+  accountId: id("Choose an account.").optional(), // left out: the cash or bank account that fits the mode
 });
 export type PayNowInput = z.input<typeof payNowInput>;
 
@@ -362,6 +363,7 @@ export type SaleView = {
   deliveryAddress: PostalAddress | null; // null: deliver to the customer's address
   reverseCharge: boolean; // always false for now
   warnings: string[]; // drafts only; they never block
+  bank: { name: string; bankName: string | null; accountNumber: string | null; ifsc: string | null } | null; // the account marked "Show on invoice"
   seller: {
     name: string;
     gstin: string | null;

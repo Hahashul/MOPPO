@@ -39,6 +39,9 @@ export const RULES = {
   "payment.setoff": "Only an owner or admin can set off what a contact owes against what we owe them.",
   "opening.read": null, // staff: only what customers owe (checked in the service)
   "opening.save": "Only an owner or admin can enter or change old balances.",
+  "money.read": "Only an owner or admin can open Cash and bank.",
+  "money.write": "Only an owner or admin can change Cash and bank.",
+  "money.pick": null, // account names, to say where a payment went
   "report.basic": null,
   "report.full": "Not allowed for your role.",
   "production.read": null,

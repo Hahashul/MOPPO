@@ -44,6 +44,7 @@ export const PAYMENT_ERROR_CODES = [
   "REFUNDED",
   "SET_OFF_LINE",
   "REFUND_LINE",
+  "ACCOUNT_NOT_FOUND",
   "NOT_BOTH",
 ] as const;
 
@@ -81,6 +82,7 @@ export const refuse = {
   amount: (field = "amount"): PaymentError => ({
     code: "AMOUNT_INVALID", message: "Enter an amount above 0 with at most 2 decimals (up to 9,99,99,99,99,999.99).", field,
   }),
+  account: (): PaymentError => ({ code: "ACCOUNT_NOT_FOUND", message: "Choose an account from the list.", field: "accountId" }),
   mode: (): PaymentError => ({ code: "MODE_INVALID", message: `Choose how it was paid: ${MODES.join(", ")}.`, field: "mode" }),
   future: (): PaymentError => ({ code: "DATE_IN_FUTURE", message: "The payment date can't be in the future.", field: "paidOn" }),
   direction: (d: Direction): PaymentError => ({
@@ -187,6 +189,7 @@ export const recordInput = z.object({
   paidOn: z.string({ message: "Enter the payment date." }).trim().refine(isoDate, "Enter a valid payment date."),
   note: z.string().trim().max(500, "Keep the note to 500 characters.").default(""),
   allocations: z.array(allocationInput).default([]),
+  accountId: id("Choose an account.").optional(), // left out: the cash or bank account that fits the mode
   dryRun,
 });
 export type RecordInput = z.input<typeof recordInput>;
@@ -202,6 +205,9 @@ export const removeInput = z.object({
   dryRun,
 });
 export type RemoveInput = z.input<typeof removeInput>;
+
+export const changeAccountInput = z.object({ id: id("Choose a payment."), version, accountId: id("Choose an account.") });
+export type ChangeAccountInput = z.input<typeof changeAccountInput>;
 
 export const cancelInput = z.object({
   id: id("Choose a payment."),
@@ -233,6 +239,7 @@ export const refundInput = z
     mode: z.string({ message: "Choose how it was paid." }).trim(),
     reference: z.string().trim().max(60, "Keep the reference to 60 characters.").default(""),
     paidOn: z.string({ message: "Enter the refund date." }).trim().refine(isoDate, "Enter a valid refund date."),
+    accountId: id("Choose an account.").optional(),
     note: z.string().trim().max(500, "Keep the note to 500 characters.").default(""),
     dryRun,
   })
@@ -265,6 +272,7 @@ export const listPaymentsInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined), // number, contact name or reference
   status: z.enum(["all", "ACTIVE", "CANCELLED"]).default("all").catch("all"),
   contactId: z.string().trim().max(40).optional().catch(undefined),
+  noAccount: z.enum(["1"]).optional().catch(undefined), // payments whose money isn't in any account
   from: z.string().trim().refine(isoDate).optional().catch(undefined), // payment date, inclusive
   to: z.string().trim().refine(isoDate).optional().catch(undefined),
   sort: z.enum(["newest", "oldest", "amount_desc"]).default("newest").catch("newest"),
@@ -321,7 +329,9 @@ export type PaymentView = {
   isRefund: boolean;
   refundOf: { noteId: string | null; paymentId: string | null; number: string } | null; // a refund: the credit it used
   setOffWith: { paymentId: string; number: string } | null; // a set-off: the other half; cancelling either cancels both
-  can: { allocate: boolean; removeAllocation: boolean; cancel: boolean };
+  account: { id: string; name: string } | null;
+  accountNote: string | null; // dated before that account's opening balance
+  can: { allocate: boolean; removeAllocation: boolean; cancel: boolean; changeAccount: boolean };
 };
 
 /** What a write would leave: the new allocated and on-account amounts, and the due of each document it touches. */

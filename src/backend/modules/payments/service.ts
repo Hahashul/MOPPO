@@ -6,12 +6,15 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { runService } from "@/backend/lib/service-run";
+import { accountFor } from "@/backend/modules/money/accounts";
+import { BEFORE_OPENING } from "@/backend/modules/money/schema";
 import type { StockTx } from "@/backend/modules/stock/service";
 import { dueOf, onAccountOf, openDocuments, settledOn, type DocKind } from "./due";
 import {
   allocateInput,
   balanceInput,
   cancelInput,
+  changeAccountInput,
   creditsInput,
   idInput,
   invalidFrom,
@@ -186,6 +189,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
           refund: { select: { number: true, amount: true } },
         },
       },
+      account: { select: { id: true, name: true, openingDate: true } },
       refundedBy: { orderBy: { createdAt: "desc" }, take: 1, include: { note: { select: { number: true } }, payment: { select: { number: true } } } },
     },
   });
@@ -218,6 +222,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
     id: p.id, number: p.number, direction: p.direction, status: p.status, version: p.version, contactId: p.contactId, contactName: p.contactName,
     amount: text(p.amount), allocated: text(allocated), onAccount: live && !p.isRefund ? text(p.amount.minus(allocated)) : "0", mode: p.mode, reference: p.reference,
     paidOn: day(p.paidOn), note: p.note, allocations,
+    account: p.account ? { id: p.account.id, name: p.account.name } : null,
+    accountNote: p.account?.openingDate && p.paidOn < p.account.openingDate ? BEFORE_OPENING : null,
     cancelledAt: p.cancelledAt?.toISOString() ?? null, cancelReason: p.cancelReason, cancelledBy: p.cancelledAt ? by(p.cancelledById) : null,
     createdAt: p.createdAt.toISOString(), createdBy: by(p.createdById), source: p.source, agentId: p.agentId,
     isRefund: p.isRefund,
@@ -225,6 +231,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
     setOffWith: other ? { paymentId: other.id, number: other.number } : null,
     can: {
       allocate: live && !p.isRefund && p.amount.gt(allocated),
+      changeAccount: live && p.mode !== "SET_OFF" && isManager(role),
       removeAllocation: live && !p.setOffId && active.some((a) => !a.refundId) && isManager(role),
       cancel: live && isManager(role),
     },
@@ -262,7 +269,7 @@ export async function recordPayment(ctx: Ctx, input: unknown): Promise<PaymentRe
   });
 }
 
-type PaymentIn = Pick<ReturnType<typeof recordInput.parse>, "direction" | "contactId" | "mode" | "reference" | "paidOn" | "note" | "allocations">;
+type PaymentIn = Pick<ReturnType<typeof recordInput.parse>, "direction" | "contactId" | "mode" | "reference" | "paidOn" | "note" | "allocations" | "accountId">;
 
 /** Loads (and on a real write locks) the contact and documents, and checks the allocations. */
 async function checkReceipt(tx: StockTx, co: string, v: PaymentIn, amount: Decimal, lock: boolean) {
@@ -284,6 +291,7 @@ export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v:
   const request = JSON.stringify({
     direction: v.direction, contactId: v.contactId, amount: text(amount), mode: v.mode, reference: v.reference || null, paidOn: v.paidOn, note: v.note || null,
     allocations: v.allocations.map((a) => [a.documentId, moneyOf(a.amount)?.toString() ?? a.amount]).sort(),
+    ...(v.accountId ? { accountId: v.accountId } : {}), // only when sent, so older retries still match
   });
   const done = await tx.payment.findFirst({ where: { requestKey }, select: { id: true } });
   if (done) {
@@ -294,13 +302,15 @@ export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v:
   }
 
   const { contact, slices } = await checkReceipt(tx, co, v, amount, true);
+  const accountId = v.mode === "SET_OFF" ? null : await accountFor(tx, co, v.mode, v.accountId);
+  if (accountId === undefined) throw new PaymentRefusal(refuse.account());
   const series = SERIES[v.direction];
   const period = financialYear(dayDate(v.paidOn));
   const number = formatNumber(series.prefix, period, await takeNumber(tx, co, series.docType, period));
   const created = await tx.payment.create({
     data: {
       companyId: co, direction: v.direction, number, contactId: contact.id, contactName: contact.name, amount, mode: v.mode as Mode,
-      reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey, setOffId,
+      reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey, setOffId, accountId,
       createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
     },
   });
@@ -606,7 +616,7 @@ export async function recordRefund(ctx: Ctx, input: unknown): Promise<PaymentRes
 
   return run(ctx, "payment.refund", async (ctx, client, role) => {
     const co = ctx.companyId;
-    const request = JSON.stringify([v.noteId ?? v.paymentId, text(amount), v.mode, v.reference, v.paidOn, v.note]);
+    const request = JSON.stringify([v.noteId ?? v.paymentId, text(amount), v.mode, v.reference, v.paidOn, v.note, ...(v.accountId ? [v.accountId] : [])]);
     const check = async (tx: StockTx, lock: boolean) => {
       const credit = await loadCredit(tx, co, { noteId: v.noteId, paymentId: v.paymentId }, lock);
       if (v.paidOn < credit.date) throw new PaymentRefusal(refuse.beforeDocument(-1, credit.number, credit.date, credit.direction));
@@ -629,12 +639,14 @@ export async function recordRefund(ctx: Ctx, input: unknown): Promise<PaymentRes
       const contact = await loadContact(tx, co, credit.contactId, false);
       const direction: Direction = credit.direction === "RECEIVED" ? "PAID" : "RECEIVED";
       const series = SERIES[direction];
+      const accountId = await accountFor(tx, co, v.mode, v.accountId);
+      if (accountId === undefined) throw new PaymentRefusal(refuse.account());
       const period = financialYear(dayDate(v.paidOn));
       const number = formatNumber(series.prefix, period, await takeNumber(tx, co, series.docType, period));
       const created = await tx.payment.create({
         data: {
           companyId: co, direction, number, isRefund: true, contactId: contact.id, contactName: contact.name, amount, mode: v.mode as Mode,
-          reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey,
+          reference: v.reference || null, paidOn: dayDate(v.paidOn), note: v.note || null, requestKey, accountId,
           createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
         },
       });
@@ -649,6 +661,36 @@ export async function recordRefund(ctx: Ctx, input: unknown): Promise<PaymentRes
       return { id: created.id, replayed: false };
     });
     return { payment: await viewOf(client, role, saved.id), preview: null, replayed: saved.replayed };
+  });
+}
+
+// ---------- Change account ----------
+
+/** Moves a payment to another cash or bank account (owner/admin). Nothing else about it changes. */
+export async function changePaymentAccount(ctx: Ctx, input: unknown): Promise<PaymentResult<PaymentChange>> {
+  const p = changeAccountInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const v = p.data;
+
+  return run(ctx, "money.write", async (ctx, client, role) => {
+    const co = ctx.companyId;
+    await client.$transaction(async (tx) => {
+      const cur = await lockPayment(tx, co, v.id, true);
+      assertEditable(cur, v.version);
+      if (cur.mode === "SET_OFF") throw new PaymentRefusal(refuse.setOffLine());
+      if (cur.accountId === v.accountId) return;
+      const accountId = await accountFor(tx, co, cur.mode, v.accountId);
+      if (!accountId) throw new PaymentRefusal(refuse.account());
+      const names = new Map(
+        (await tx.moneyAccount.findMany({ where: { id: { in: [accountId, cur.accountId ?? accountId] } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]),
+      );
+      await tx.payment.updateMany({ where: { id: cur.id }, data: { accountId, version: { increment: 1 } } });
+      await writeAudit(tx, {
+        companyId: co, userId: ctx.userId, entity: "Payment", entityId: cur.id, action: "UPDATE",
+        oldValue: { number: cur.number, account: cur.accountId ? names.get(cur.accountId) : null }, newValue: { account: names.get(accountId) },
+      });
+    });
+    return { payment: await viewOf(client, role, v.id), preview: null, replayed: false };
   });
 }
 
@@ -738,6 +780,7 @@ export function listPayments(ctx: Ctx, input: unknown): Promise<PaymentResult<Pa
     if (f.contactId) where.contactId = f.contactId;
     if (f.from || f.to) where.paidOn = { ...(f.from ? { gte: dayDate(f.from) } : {}), ...(f.to ? { lte: dayDate(f.to) } : {}) };
     if (f.q) where.OR = paymentMatches(f.q);
+    if (f.noAccount) Object.assign(where, { accountId: null, status: "ACTIVE", mode: { not: "SET_OFF" } });
     const orderBy: Prisma.PaymentOrderByWithRelationInput[] =
       f.sort === "oldest" ? [{ paidOn: "asc" }, { number: "asc" }, { id: "asc" }]
       : f.sort === "amount_desc" ? [{ amount: "desc" }, { id: "desc" }]

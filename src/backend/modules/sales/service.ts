@@ -462,7 +462,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const itemIds = unique([...s.lines.map((l) => l.itemId), ...moves.map((m) => m.itemId)]);
   const userIds = unique([s.createdById, s.issuedById, s.cancelledById, s.amendedById, ...notes.flatMap((n) => [n.createdById, n.cancelledById]), ...amendRows.map((a) => a.userId)].filter((u): u is string => !!u));
   const draft = s.status === "DRAFT";
-  const [company, items, users, wh, contact] = await Promise.all([
+  const [company, items, users, wh, contact, bank] = await Promise.all([
     client.company.findUnique({ where: { id: s.companyId } }),
     client.item.findMany({
       relationLoadStrategy: "join",
@@ -472,6 +472,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
     draft ? getDefaultWarehouse(client) : null,
     client.contact.findFirst({ where: { id: s.contactId }, select: { address: true, phone: true } }),
+    // Staff print invoices, so they get this one account's details and nothing else about money.
+    client.moneyAccount.findFirst({ where: { showOnInvoice: true, isActive: true }, select: { name: true, bankName: true, accountNumber: true, ifsc: true } }),
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
   const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
@@ -517,6 +519,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     },
     deliveryAddress: addressOf(s.deliveryAddress),
     reverseCharge: s.reverseCharge,
+    bank,
     warnings: draft ? warningsFor(s.buyerGstin, contact?.address, s.subtotal, s.buyerStateCode, s.deliveryAddress) : [],
     seller: {
       name: company.name, gstin: frozen ? s.companyGstin : company.taxId, stateCode, stateName: stateCode ? (GST_STATES[stateCode] ?? null) : null,
@@ -797,7 +800,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       if (pay && amount) {
         // The receipt in the same transaction: if it is refused the invoice is not issued either.
         // Its key is per invoice, so a second try can never make a second receipt.
-        const receipt: Parameters<typeof writePayment>[3] = { direction: "RECEIVED", contactId: header.contactId, mode: pay.mode, reference: pay.reference, paidOn: pay.paidOn ?? todayIst(), note: `Taken with invoice ${number}`, allocations: [{ documentId: id, amount: pay.amount }] };
+        const receipt: Parameters<typeof writePayment>[3] = { direction: "RECEIVED", contactId: header.contactId, mode: pay.mode, reference: pay.reference, paidOn: pay.paidOn ?? todayIst(), accountId: pay.accountId, note: `Taken with invoice ${number}`, allocations: [{ documentId: id, amount: pay.amount }] };
         await writePayment(tx, ctx, paymentKeys.issuePayment(id), receipt, amount).catch((e) => {
           throw e instanceof PaymentRefusal ? new SaleRefusal(refuse.payment(e.error)) : e;
         });
