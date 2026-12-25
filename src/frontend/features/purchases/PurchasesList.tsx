@@ -72,6 +72,11 @@ export function PurchasesList({ list, filters, supplier }: Props) {
       <PageHeader title="Purchases" caption="Bills from your suppliers." action={total > 0 || filtered ? addBill : undefined} />
       <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <PurchaseFilters filters={filters} supplier={supplier} count={`${total} ${total === 1 ? "bill" : "bills"}`} />
+        {list.oldBalances > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Old balances also due, not listed here: {list.oldBalances}. See them on the contact&apos;s page.
+          </p>
+        )}
         <ReloadArea skeleton={<RecordTableSkeleton columns={columns.length} />}>
           <RecordTable
             columns={columns}

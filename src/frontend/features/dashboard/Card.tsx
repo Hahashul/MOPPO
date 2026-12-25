@@ -18,6 +18,8 @@ import { ProfitTrend } from "./ProfitTrend";
 export const NOW = ["overdue", "bills-to-pay", "draft-invoices", "my-drafts", "orders-to-finish", "my-recent", "low-stock", "receive-pay", "stock-value", "chase"];
 const ROW = "flex items-center justify-between gap-3 rounded-md px-1 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
 const muted = "text-xs text-muted-foreground";
+// "3 invoices and 1 old balance": the count includes balances brought in from before Moppo.
+const dueWhat = (count: number, old: number, noun: string) => [count > old && plural(count - old, noun), old > 0 && plural(old, "old balance")].filter(Boolean).join(" and ");
 
 type Props = { def: CardDef; card: DashboardCard; board: Dashboard; draw: boolean; active: number | null; onActive: (i: number | null) => void };
 /** What a card shows: `whole` makes the card one link; rows are linked one by one instead. */
@@ -68,10 +70,11 @@ function body({ card, board, draw, active, onActive }: Props): Body {
     case "overdue": {
       const d = card.data;
       if (!d.count) return figure("Nothing is overdue", <><Figure money={d.amount} fromZero={draw} />{empty("Nothing is overdue")}</>);
-      return figure(`${rupees(d.amount)}, ${plural(d.count, "invoice")}, oldest ${plural(d.oldestDays, "day")} late`, (
+      const what = dueWhat(d.count, d.oldBalances, "invoice");
+      return figure(`${rupees(d.amount)}, ${what}, oldest ${plural(d.oldestDays, "day")} late`, (
         <>
           <Figure money={d.amount} fromZero={draw} />
-          <p>{plural(d.count, "invoice")}, <span className="text-destructive">oldest {plural(d.oldestDays, "day")} late</span></p>
+          <p>{what}, <span className="text-destructive">oldest {plural(d.oldestDays, "day")} late</span></p>
         </>
       ), "overdue");
     }
@@ -97,10 +100,11 @@ function body({ card, board, draw, active, onActive }: Props): Body {
     }
     case "bills-to-pay": {
       const d = card.data;
-      return figure(d.count ? `${rupees(d.amount)}, ${plural(d.count, "bill")}, ${d.late} late` : "Nothing due in the next 7 days", (
+      const what = dueWhat(d.count, d.oldBalances, "bill");
+      return figure(d.count ? `${rupees(d.amount)}, ${what}, ${d.late} late` : "Nothing due in the next 7 days", (
         <>
           <Figure money={d.amount} fromZero={draw} />
-          {d.count ? <p>{plural(d.count, "bill")}, <span className={d.late ? "text-destructive" : ""}>{d.late} late</span></p> : empty("Nothing due in the next 7 days")}
+          {d.count ? <p>{what}, <span className={d.late ? "text-destructive" : ""}>{d.late} late</span></p> : empty("Nothing due in the next 7 days")}
         </>
       ));
     }
@@ -219,7 +223,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
             <ul>
               {card.data.rows.map((r) => (
                 <li key={r.invoiceId}>
-                  <Link href={`/sales/${r.invoiceId}`} className={ROW}>
+                  <Link href={r.openingDue ? `/contacts/${r.contactId}` : `/sales/${r.invoiceId}`} className={ROW}>
                     <span className="min-w-0 flex-1 truncate">{r.customer}</span>
                     <span className={muted}>{r.number}</span>
                     <span className="text-destructive">{plural(r.daysLate, "day")} late</span>

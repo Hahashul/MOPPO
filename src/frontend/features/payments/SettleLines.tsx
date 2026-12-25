@@ -22,6 +22,7 @@ export function SettleLines({ docs, values, onChange, after }: Props) {
         <li key={d.documentId} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 py-3 first:pt-0 last:pb-0">
           <div className="min-w-0 space-y-1 text-sm">
             <p className="font-medium">
+              {d.documentType === "OPENING" && "Old balance "}
               {d.number}
               {d.billNo && <span className="font-normal text-muted-foreground"> · Bill {d.billNo}</span>}
             </p>

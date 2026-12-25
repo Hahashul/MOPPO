@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
+import { listOpeningDuesAction } from "@/backend/modules/opening/actions";
 import { listRecordActivity } from "@/backend/database/audit";
 import { getContact } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
@@ -18,7 +19,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
 
   const manager = session.role !== "STAFF";
 
-  const [contact, fields, activity, bills, summary, balance, sales, received, paid] = await Promise.all([
+  const [contact, fields, activity, bills, summary, balance, sales, received, paid, old] = await Promise.all([
     getContact(session.companyId, id),
     listFields(session.companyId, "CONTACT"),
     listRecordActivity(session.companyId, "Contact", id),
@@ -30,6 +31,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     listPaymentsAction({ direction: "RECEIVED", contactId: id }),
     // Staff only see money received.
     manager ? listPaymentsAction({ direction: "PAID", contactId: id }) : null,
+    listOpeningDuesAction({ contactId: id }),
   ]);
   if (!contact) notFound();
   if (bills && !bills.ok) throw new Error(bills.error.message);
@@ -38,6 +40,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   if (!sales.ok) throw new Error(sales.error.message);
   if (!received.ok) throw new Error(received.error.message);
   if (paid && !paid.ok) throw new Error(paid.error.message);
+  if (!old.ok) throw new Error(old.error.message);
 
   return (
     <ContactView
@@ -49,6 +52,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       sales={sales.data}
       payments={[{ direction: "RECEIVED", list: received.data }, ...(paid ? [{ direction: "PAID" as const, list: paid.data }] : [])]}
       canManage={manager}
+      oldBalances={old.data}
     />
   );
 }

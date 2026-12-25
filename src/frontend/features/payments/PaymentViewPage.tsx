@@ -84,7 +84,8 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
                     <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 text-sm first:pt-0 last:pb-0">
                       <div className="min-w-0 space-y-1">
                         <p className="font-medium">
-                          <Link href={`/${docPath}/${a.documentId}`} className={LINK}>
+                          <Link href={a.documentType === "OPENING" ? `/contacts/${payment.contactId}` : a.documentType === "REFUND" ? `/payments/${a.documentId}` : `/${docPath}/${a.documentId}`} className={LINK}>
+                            {a.documentType === "OPENING" && "Old balance "}
                             {a.documentNumber ?? d.doc}
                           </Link>
                         </p>

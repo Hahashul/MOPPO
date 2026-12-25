@@ -68,7 +68,17 @@ export function ContactsList({ contacts, total, page, pageCount, fields, canMana
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Contacts" action={total > 0 || filtered ? addButton : undefined} />
+      <PageHeader title="Contacts" action={
+          <>
+            {canManage && (
+              <Button variant="outline" nativeButton={false} render={<Link href="/contacts/old-balances" />}>
+                Old balances
+              </Button>
+            )}
+            {(total > 0 || filtered) && addButton}
+          </>
+        }
+      />
       <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <ListFilters
           q={q}

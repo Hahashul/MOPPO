@@ -16,6 +16,8 @@ import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/cust
 import type { ContactBalance as Balance } from "@/backend/modules/payments/schema";
 import { ContactBalance } from "@/frontend/features/payments/ContactBalance";
 import { SupplierBills } from "@/frontend/features/purchases/SupplierBills";
+import type { OpeningList } from "@/backend/modules/opening/schema";
+import { ContactOldBalances } from "@/frontend/features/opening/ContactOldBalances";
 import { ContactInvoices, ContactPayments } from "./ContactRecords";
 import { ContactSummary } from "./ContactSummary";
 import { CONTACT_TYPE_LABELS } from "./labels";
@@ -45,13 +47,14 @@ type Props = {
   sales: SaleList;
   payments: { direction: "RECEIVED" | "PAID"; list: PaymentList }[];
   canManage: boolean;
+  oldBalances: OpeningList;
 };
 
 function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, purchases, balance, sales, payments, canManage }: Props) {
+export function ContactView({ contact, fields, activity, purchases, balance, sales, payments, canManage, oldBalances }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
@@ -152,6 +155,7 @@ export function ContactView({ contact, fields, activity, purchases, balance, sal
           )}
           {hasBillsSection && <SupplierBills supplierId={contact.id} bills={purchases.bills} />}
           {(contact.type !== "SUPPLIER" || sales.total > 0) && <ContactInvoices contactId={contact.id} sales={sales} />}
+          <ContactOldBalances list={oldBalances} addHref={oldBalances.can.add ? `/contacts/old-balances?contact=${contact.id}${contact.type === "SUPPLIER" ? "&direction=PAID" : ""}` : undefined} />
           <ContactPayments contactId={contact.id} lists={payments} />
         </div>
 

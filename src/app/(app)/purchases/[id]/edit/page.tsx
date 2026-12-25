@@ -5,14 +5,14 @@ import { PurchaseForm } from "@/frontend/features/purchases/PurchaseForm";
 import { indiaToday } from "@/frontend/features/stock/format";
 import { managerOnly } from "../../manager-only";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ receive?: string }> };
+type Props = { params: Promise<{ id: string }> };
 
 export const metadata = { title: "Edit bill" };
 
-export default async function EditPurchasePage({ params, searchParams }: Props) {
+export default async function EditPurchasePage({ params }: Props) {
   await managerOnly();
   const { id } = await params;
-  const [bill, company, { receive }] = await Promise.all([getPurchaseAction(id), getCompanyProfileAction(), searchParams]);
+  const [bill, company] = await Promise.all([getPurchaseAction(id), getCompanyProfileAction()]);
   if (!bill.ok) {
     if (bill.error.code === "NOT_FOUND") notFound();
     throw new Error(bill.error.message);
@@ -27,7 +27,6 @@ export default async function EditPurchasePage({ params, searchParams }: Props) 
       bill={bill.data}
       today={indiaToday()}
       company={{ complete, canEdit: can.edit, stateName }}
-      receiveNow={receive === "1"}
     />
   );
 }

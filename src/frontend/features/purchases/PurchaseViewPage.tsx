@@ -137,6 +137,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                         {l.quantity} {l.unitName}
                         {Number(l.received) < Number(l.quantity) && <span className="block text-xs text-muted-foreground">{l.received} received</span>}
                         {Number(l.returned) > 0 && <span className="block text-xs text-muted-foreground">{l.returned} returned</span>}
+                        {l.alreadyCounted && <span className="block text-xs text-muted-foreground">In opening stock</span>}
                       </TableCell>
                       <TableCell className="text-right">{formatMoney(l.rate)}</TableCell>
                       <TableCell className="text-right">{l.discountPercent}</TableCell>

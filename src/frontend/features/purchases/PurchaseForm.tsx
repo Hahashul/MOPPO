@@ -2,7 +2,7 @@
 
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ import { fieldErrors, isBlank, isComplete, lineInput, NO_BILL_GST, toDraft, type
 import { OldRates } from "@/frontend/features/sales/OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchSuppliers } from "./lookups";
-import { ReceiveDialog } from "./ReceiveDialog";
+import { ReceiveDialog, type Refusal } from "./ReceiveDialog";
 import { GstMissing, TotalsRows } from "./Totals";
 import { usePreview } from "./use-preview";
 
@@ -34,8 +34,6 @@ type Props = {
   bill: PurchaseView | null;
   today: string;
   company: { complete: boolean; canEdit: boolean; stateName: string | null };
-  /** Open the receive dialog at once: a new bill saved by "Receive" lands here. */
-  receiveNow?: boolean;
 };
 
 const SUPPLY_LABELS: Record<string, string> = { INTRA: "Same state (CGST + SGST)", INTER: "Other state (IGST)" };
@@ -44,16 +42,15 @@ const CONTROL = "h-11 sm:h-9";
 // Where focus goes for a refused field, in page order.
 const FIELD_IDS = ["supplierId", "billNo", "billDate", "dueDate", "note", "billCgst", "billSgst", "billIgst", "printedTotal"];
 
-export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
+export function PurchaseForm({ bill, today, company }: Props) {
   const router = useRouter();
-  const pathname = usePathname();
   const [saved, setSaved] = useState(bill);
   const [baseline, setBaseline] = useState(() => toDraft(bill, today));
   const [draft, setDraft] = useState(baseline);
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** Why saving is blocked until a reload (STALE) or for good (no longer a draft). */
   const [blocked, setBlocked] = useState<"stale" | "closed" | null>(null);
-  const [receiving, setReceiving] = useState(Boolean(receiveNow && bill && company.complete));
+  const [receiving, setReceiving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -106,14 +103,11 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !cleared.some((c) => key === c || key.startsWith(`${c}.`)))));
   }
 
-  function save(thenReceive: boolean) {
-    if (sending.current || blocked) return;
-    sending.current = true;
-    const lines = draft.lines.filter((l) => !isBlank(l));
-    startTransition(async () => {
-      try {
-        const res = await savePurchaseDraftAction({
-          ...self,
+  const sentLines = () => draft.lines.filter((l) => !isBlank(l));
+
+  function toInput() {
+    return {
+      ...self,
           supplierId: draft.supplier?.id ?? "",
           billNo: draft.billNo,
           billDate: draft.billDate,
@@ -125,19 +119,35 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
           billCgst: supplyType === "INTRA" ? draft.billCgst : "",
           billSgst: supplyType === "INTRA" ? draft.billSgst : "",
           billIgst: supplyType === "INTER" ? draft.billIgst : "",
-          lines: lines.map(lineInput),
-        });
+      lines: sentLines().map(lineInput),
+    };
+  }
+
+  /** Puts a refusal under its fields; false when it names none. */
+  function showRefused(error: Parameters<typeof fieldErrors>[0]) {
+    const found = fieldErrors(error, sentLines().map((l) => l.key));
+    if (error.code === "RETRY" || Object.keys(found).length === 0) return false;
+    setErrors(found);
+    // The message under the field can be off screen, or already there from the preview.
+    toast.error(failMessage(error), { id: "purchase-form" });
+    const first = FIELD_IDS.find((f) => found[f]);
+    if (first) document.getElementById(first)?.focus();
+    return true;
+  }
+
+  function save(thenReceive: boolean) {
+    if (sending.current || blocked) return;
+    // A new bill is saved only when it is received, so a refused receive leaves no draft behind.
+    if (thenReceive && !saved) return setReceiving(true);
+    sending.current = true;
+    startTransition(async () => {
+      try {
+        const res = await savePurchaseDraftAction(toInput());
         if (!res.ok) {
           const { code } = res.error;
           if (code === "STALE") return setBlocked("stale");
           if (code === "WRONG_STATUS") return setBlocked("closed");
-          const found = fieldErrors(res.error, lines.map((l) => l.key));
-          if (code === "RETRY" || Object.keys(found).length === 0) return void toast.error(failMessage(res.error));
-          setErrors(found);
-          // The message under the field can be off screen, or already there from the preview.
-          toast.error(failMessage(res.error), { id: "purchase-form" });
-          const first = FIELD_IDS.find((f) => found[f]);
-          if (first) document.getElementById(first)?.focus();
+          if (!showRefused(res.error)) toast.error(failMessage(res.error));
           return;
         }
         const next = res.data.purchase!;
@@ -147,7 +157,7 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
         setDraft(values);
         setErrors({});
         if (!thenReceive) toast.success("Draft saved.", { id: "purchase-form" });
-        if (!bill) router.replace(`/purchases/${next.id}/edit${thenReceive ? "?receive=1" : ""}`);
+        if (!bill) router.replace(`/purchases/${next.id}/edit`);
         else if (thenReceive) setReceiving(true);
       } catch {
         toast.error(NOT_SAVED);
@@ -364,18 +374,21 @@ export function PurchaseForm({ bill, today, company, receiveNow }: Props) {
         onConfirm={() => router.push(listUrl("/purchases"))}
       />
       {saved && <DiscardDialog id={saved.id} version={saved.version} open={discarding} onOpenChange={setDiscarding} onDiscarded={() => router.push(listUrl("/purchases"))} />}
-      {receiving && saved && (
+      {receiving && (
         <ReceiveDialog
-          id={saved.id}
-          version={saved.version}
-          supplierName={saved.supplier.name}
+          target={
+            saved
+              ? { id: saved.id, version: saved.version }
+              : { draft: toInput(), lines: sentLines().map((l, i) => ({ lineNo: i + 1, itemName: l.item?.name ?? "", quantity: l.quantity, unitName: l.item?.unit ?? "" })) }
+          }
+          supplierName={draft.supplier?.name ?? "this supplier"}
           canEditCompany={company.canEdit}
-          onClose={(refused) => {
+          onClose={(refused?: Refusal) => {
             setReceiving(false);
             // The form then offers the same way out as a refused save.
-            if (refused === "STALE") setBlocked("stale");
-            if (refused === "WRONG_STATUS") setBlocked("closed");
-            if (receiveNow) router.replace(pathname, { scroll: false });
+            if (refused?.code === "STALE") setBlocked("stale");
+            else if (refused?.code === "WRONG_STATUS") setBlocked("closed");
+            else if (refused && !saved) showRefused(refused);
           }}
         />
       )}

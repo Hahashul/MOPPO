@@ -85,6 +85,11 @@ export function SalesList({ list, filters, customer, canCorrect }: Props) {
       <PageHeader title="Sales" caption="Invoices to your customers." action={total > 0 || filtered ? addInvoice : undefined} />
       <div className="group/data has-data-pending:[&_tbody]:opacity-50">
         <SaleFilters filters={filters} customer={customer} count={`${total} ${total === 1 ? "invoice" : "invoices"}`} />
+        {list.oldBalances > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Old balances also overdue, not listed here: {list.oldBalances}. See them on the contact&apos;s page.
+          </p>
+        )}
         <ReloadArea skeleton={<RecordTableSkeleton columns={shown.length} />}>
           <RecordTable
             columns={shown}
