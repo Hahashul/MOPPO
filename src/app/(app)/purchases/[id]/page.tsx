@@ -11,16 +11,17 @@ export const metadata = { title: "Bill" };
 export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
   await managerOnly();
   const { id } = await params;
-  const bill = await getPurchaseAction(id);
+  const session = (await getSession())!;
+  const [bill, activity] = await Promise.all([
+    getPurchaseAction(id),
+    listRecordActivity(session.companyId, "Purchase", id, 10, canSeeCosts(session.role)),
+  ]);
   if (!bill.ok) {
     if (bill.error.code === "NOT_FOUND") notFound();
     throw new Error(bill.error.message);
   }
   // A draft is worked on in its form.
   if (bill.data.status === "DRAFT") redirect(`/purchases/${id}/edit`);
-
-  const session = (await getSession())!;
-  const activity = await listRecordActivity(session.companyId, "Purchase", id, 10, canSeeCosts(session.role));
 
   return <PurchaseViewPage bill={bill.data} activity={activity} />;
 }

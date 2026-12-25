@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { prisma } from "../database/db";
+import { sessionRoles } from "../lib/authorize";
 
 const secret = process.env.AUTH_SECRET;
 if (!secret || secret.length < 32) {
@@ -62,6 +63,7 @@ const readSession = cache(async () => {
   `;
   if (!row || !row.isActive || row.authVersion !== authVersion) return null;
   const { role, companyName, deletedAt, ...user } = row;
+  if (!deletedAt) sessionRoles().set(`${companyId}:${userId}`, role);
   return { userId, companyId, companyName, role, user, deletedAt };
 });
 

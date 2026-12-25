@@ -441,50 +441,48 @@ const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REV
 async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const s = await client.sale.findFirst({ where: { id }, include: withLines, relationLoadStrategy: "join" });
   if (!s) throw new SaleRefusal(refuse.notFound());
-  const challan = s.challanId ? await client.challan.findFirst({ where: { id: s.challanId }, select: { id: true, number: true } }) : null;
-  const notes = await client.note.findMany({ where: { saleId: s.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const draft = s.status === "DRAFT";
+  // Everything that only needs the invoice itself is read together.
+  const [challan, notes, amendRows, company, wh, contact, bank, pay] = await Promise.all([
+    s.challanId ? client.challan.findFirst({ where: { id: s.challanId }, select: { id: true, number: true } }) : null,
+    client.note.findMany({ where: { saleId: s.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    client.auditLog.findMany({ where: { entity: "Sale", entityId: s.id, action: "AMEND" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    client.company.findUnique({ where: { id: s.companyId } }),
+    draft ? getDefaultWarehouse(client) : null,
+    client.contact.findFirst({ where: { id: s.contactId }, select: { address: true, phone: true } }),
+    // Staff print invoices, so they get this one account's details and nothing else about money.
+    client.moneyAccount.findFirst({ where: { showOnInvoice: true, isActive: true }, select: { name: true, bankName: true, accountNumber: true, ifsc: true } }),
+    paymentSummary(client, s.companyId, "SALE", s.id, s.total),
+  ]);
+  if (!company) throw new SaleRefusal(refuse.notFound());
   const originalLine = new Map(notes.flatMap((n) => n.lines.map((l) => [`${n.id}:${l.lineNo}`, l.originalLineNo] as const)));
   const returned = new Map<number, Decimal>();
   for (const n of notes) {
     if (n.status !== "ACTIVE" || n.kind !== "SALE_CREDIT") continue;
     for (const l of n.lines) returned.set(l.originalLineNo, (returned.get(l.originalLineNo) ?? ZERO).plus(l.quantity));
   }
-  const [moves, amendRows] = await Promise.all([
-
-    client.stockMovement.findMany({
-      where: {
-        OR: [
-          { refId: s.id, refType: { in: Object.values(REF) } },
-          { refId: { in: notes.map((n) => n.id) }, refType: { in: Object.values(NOTE_REF) } },
-        ],
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    }),
-    client.auditLog.findMany({ where: { entity: "Sale", entityId: s.id, action: "AMEND" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-  ]);
+  const moves = await client.stockMovement.findMany({
+    where: {
+      OR: [
+        { refId: s.id, refType: { in: Object.values(REF) } },
+        { refId: { in: notes.map((n) => n.id) }, refType: { in: Object.values(NOTE_REF) } },
+      ],
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
   const itemIds = unique([...s.lines.map((l) => l.itemId), ...moves.map((m) => m.itemId)]);
   const userIds = unique([s.createdById, s.issuedById, s.cancelledById, s.amendedById, ...notes.flatMap((n) => [n.createdById, n.cancelledById]), ...amendRows.map((a) => a.userId)].filter((u): u is string => !!u));
-  const draft = s.status === "DRAFT";
-  const [company, items, users, wh, contact, bank] = await Promise.all([
-    client.company.findUnique({ where: { id: s.companyId } }),
+  const [items, users, balances] = await Promise.all([
     client.item.findMany({
       relationLoadStrategy: "join",
       where: { id: { in: itemIds } },
       select: { id: true, name: true, kind: { select: { tracksStock: true } }, unitRelation: { select: { name: true, wholeNumbers: true } } },
     }),
     client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
-    draft ? getDefaultWarehouse(client) : null,
-    client.contact.findFirst({ where: { id: s.contactId }, select: { address: true, phone: true } }),
-    // Staff print invoices, so they get this one account's details and nothing else about money.
-    client.moneyAccount.findFirst({ where: { showOnInvoice: true, isActive: true }, select: { name: true, bankName: true, accountNumber: true, ifsc: true } }),
+    wh ? client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } }) : [],
   ]);
-  if (!company) throw new SaleRefusal(refuse.notFound());
-  const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
   const settled = { paid: new Decimal(pay.paid), credited: new Decimal(pay.credited), debits: new Decimal(pay.debitNotes), notes: notes.filter((n) => n.status === "ACTIVE").length };
   const state = paymentState(s, role, settled, company);
-  const balances = wh
-    ? await client.stockBalance.findMany({ where: { itemId: { in: itemIds }, warehouseId: wh.id }, select: { itemId: true, quantity: true } })
-    : [];
   const onHand = new Map(balances.map((b) => [b.itemId, b.quantity]));
   const info = new Map(items.map((i) => [i.id, i]));
   const names = new Map(users.map((u) => [u.id, u.name]));

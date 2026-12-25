@@ -78,9 +78,13 @@ const membershipOf = cache((companyId: string, userId: string) =>
   db(companyId).membership.findFirst({ where: { userId, user: { isActive: true }, company: { deletedAt: null } }, select: { role: true } })
 );
 
+/** Roles the session query already read in this request (session.ts fills it), so it is not asked twice. */
+export const sessionRoles = cache(() => new Map<string, Role>());
+
 /** Reads the person's membership in ctx.companyId and refuses (FORBIDDEN) what their role can't do. */
 export async function authorize(ctx: Ctx, action: Action): Promise<Role> {
-  const member = await membershipOf(ctx.companyId, ctx.userId);
+  const known = sessionRoles().get(`${ctx.companyId}:${ctx.userId}`);
+  const member = known ? { role: known } : await membershipOf(ctx.companyId, ctx.userId);
   if (!member) throw new Refusal({ code: "FORBIDDEN", message: "You are not a member of this company." });
   const denied = RULES[action];
   const allowed = OWNER_ONLY.has(action) ? member.role === "OWNER" && ctx.source !== "AGENT" : isManager(member.role);

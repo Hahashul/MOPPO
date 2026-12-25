@@ -195,9 +195,12 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
   });
   if (!p) throw new PaymentRefusal(refuse.notFound());
   seeSupplier(role, p.direction);
-  const settled = await settledFor(client, p.companyId, p.direction, unique(p.allocations.map(docIdOf)));
   const userIds = unique([p.createdById, p.cancelledById, ...p.allocations.map((a) => a.removedById)].filter((u): u is string => !!u));
-  const users = await client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
+  const [settled, users, other] = await Promise.all([
+    settledFor(client, p.companyId, p.direction, unique(p.allocations.map(docIdOf))),
+    client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
+    p.setOffId ? client.payment.findFirst({ where: { setOffId: p.setOffId, id: { not: p.id } }, select: { id: true, number: true } }) : null,
+  ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const by = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null });
 
@@ -217,7 +220,6 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
     });
   const live = p.status === "ACTIVE";
   const [back] = p.refundedBy;
-  const other = p.setOffId ? await client.payment.findFirst({ where: { setOffId: p.setOffId, id: { not: p.id } }, select: { id: true, number: true } }) : null;
   return {
     id: p.id, number: p.number, direction: p.direction, status: p.status, version: p.version, contactId: p.contactId, contactName: p.contactName,
     amount: text(p.amount), allocated: text(allocated), onAccount: live && !p.isRefund ? text(p.amount.minus(allocated)) : "0", mode: p.mode, reference: p.reference,

@@ -56,8 +56,8 @@ export async function settledOn(tx: StockTx, companyId: string, kind: DocKind, i
 
 /** Paid, credited, debit notes, due and the active payments on one document, for its view. */
 export async function paymentSummary(tx: StockTx, companyId: string, kind: DocKind, id: string, total: Decimal) {
-  const payments = await paymentsOn(tx, companyId, kind, id);
-  const s = (await settledOn(tx, companyId, kind, [id])).get(id) ?? NOTHING;
+  const [payments, settled] = await Promise.all([paymentsOn(tx, companyId, kind, id), settledOn(tx, companyId, kind, [id])]);
+  const s = settled.get(id) ?? NOTHING;
   return { paid: s.paid.toString(), credited: s.credited.toString(), debitNotes: s.debits.toString(), due: dueOf(total, s).toString(), payments };
 }
 

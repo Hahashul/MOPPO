@@ -231,7 +231,12 @@ export const previewOf = (p: Priced): DraftPreview => ({
 async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView> {
   const p = await client.purchase.findFirst({ where: { id }, include: withLines });
   if (!p) throw new PurchaseRefusal(refuse.notFound());
-  const notes = await client.note.findMany({ where: { purchaseId: p.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const linked = p.lines.find((l) => l.orderLineId)?.orderLineId;
+  const [notes, orderLine, pay] = await Promise.all([
+    client.note.findMany({ where: { purchaseId: p.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    linked ? client.purchaseOrderLine.findFirst({ where: { id: linked }, select: { order: { select: { id: true, number: true } } } }) : null,
+    paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total),
+  ]);
   const noteLineOf = new Map(notes.flatMap((n) => n.lines.map((l) => [`${n.id}:${l.lineNo}`, l.originalLineNo] as const)));
   const itemIds = unique(p.lines.map((l) => l.itemId));
   const userIds = unique([p.createdById, p.receivedById, p.cancelledById, ...notes.flatMap((n) => [n.createdById, n.cancelledById])].filter((u): u is string => !!u));
@@ -259,10 +264,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
   const complete = isProfileComplete(company);
   const draft = p.status === "DRAFT";
   const lineOf = new Map(p.lines.map((l) => [l.lineNo, l]));
-  const linked = p.lines.find((l) => l.orderLineId)?.orderLineId;
-  const order = linked ? (await client.purchaseOrderLine.findFirst({ where: { id: linked }, select: { order: { select: { id: true, number: true } } } }))?.order ?? null : null;
-
-  const pay = await paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total);
+  const order = orderLine?.order ?? null;
   const dueDay = dueDayOf(day(p.billDate), p.dueDate ? day(p.dueDate) : null); // no due date: 30 days after the bill date
   return {
     id: p.id,
