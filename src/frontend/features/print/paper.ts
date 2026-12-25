@@ -1,5 +1,6 @@
 // What goes on a printed paper, as plain text: one shape for every kind of document.
 import type { NoteView, SupplierReturnView } from "@/backend/modules/notes/schema";
+import type { QuotationView } from "@/backend/modules/quotations/schema";
 import type { SaleView } from "@/backend/modules/sales/schema";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
@@ -35,7 +36,7 @@ export type Paper = {
 const some = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean) as string[];
 const state = (name: string | null, code: string | null) => (name ? (code ? `${name} (${code})` : name) : "");
 
-const seller = (s: SaleView["seller"] | NoteView["seller"]) => ({
+const seller = (s: Omit<NoteView["seller"], "footer"> & { footer?: string | null }) => ({
   name: s.name,
   lines: some(
     s.gstin && `GSTIN ${s.gstin}`,
@@ -43,7 +44,7 @@ const seller = (s: SaleView["seller"] | NoteView["seller"]) => ({
     s.phone && `Phone ${s.phone}`,
     s.email
   ),
-  footer: s.footer,
+  footer: s.footer ?? null,
 });
 
 type TaxKey = "cgst" | "sgst" | "igst";
@@ -140,6 +141,49 @@ export function invoicePaper(sale: SaleView, today: string): Paper {
           b.contactPhone,
           `Hello ${b.name}, invoice ${number} dated ${formatDay(sale.invoiceDate)} from ${sale.seller.name}. Total ${formatMoney(sale.totals.total)}, ${owed}`
         ),
+  };
+}
+
+export function quotationPaper(q: QuotationView): Paper {
+  const b = q.buyer;
+  const a = b.address;
+  const taxCols = taxColsOf(q.supplyType);
+  const until = q.validUntil ? `, valid until ${formatDay(q.validUntil)}` : "";
+
+  return {
+    title: "Quotation, not a tax invoice",
+    number: q.number,
+    back: { href: `/quotations/${q.id}`, label: "Back to quotation" },
+    cancelled: false,
+    seller: seller(q.seller),
+    facts: some(`No. ${q.number}`, `Date ${formatDay(q.quoteDate)}`, q.validUntil && `Valid until ${formatDay(q.validUntil)}`),
+    copies: [],
+    parties: [
+      {
+        heading: "To",
+        name: b.name,
+        lines: some(
+          a && some(a.line1, some(a.city, a.pincode).join(" "), a.state).join(", "),
+          b.contactPhone && `Phone ${b.contactPhone}`,
+          b.gstin && `GSTIN ${b.gstin}`,
+          b.stateName && `State: ${state(b.stateName, b.stateCode)}`
+        ),
+      },
+    ],
+    notes: [],
+    columns: columnsOf(taxCols, true),
+    rows: q.lines.map((l) => [
+      String(l.lineNo), l.itemName, l.hsn ?? "", `${l.quantity} ${l.unitName}`, formatMoney(l.unitPrice), formatMoney(l.taxableAmount),
+      ...(taxCols.length ? [l.taxRate] : []),
+      ...taxCols.map((c) => formatMoney(l[c])),
+      formatMoney(l.lineTotal),
+    ]),
+    words: amountInWords(q.totals.total),
+    totals: totalsOf(q.totals, taxCols),
+    money: [],
+    bank: [],
+    after: some(q.note && `Note: ${q.note}`),
+    whatsapp: whatsappLink(b.contactPhone, `Hello ${b.name}, quotation ${q.number} dated ${formatDay(q.quoteDate)} from ${q.seller.name}. Total ${formatMoney(q.totals.total)}${until}.`),
   };
 }
 

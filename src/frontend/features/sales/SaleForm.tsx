@@ -6,13 +6,11 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { GST_STATES } from "@/backend/lib/gstin";
 import { amendInvoiceAction, getSaleAction, previewAmendAction, saveSaleDraftAction, walkInCustomerAction } from "@/backend/modules/sales/actions";
 import type { AmendPreview, CustomerOption, SaleView, SalePreview } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/frontend/components/ui/combobox";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
@@ -29,6 +27,7 @@ import { OldRates } from "./OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchCustomers } from "./lookups";
 import { DeliveryFields } from "./DeliveryFields";
+import { StateCombobox } from "./StateCombobox";
 import { ProfileMissing, TotalsRows } from "./Totals";
 import { usePreview } from "./use-preview";
 
@@ -38,12 +37,6 @@ type Props = {
   today: string;
   company: { complete: boolean; canEdit: boolean };
 };
-
-// A-Z for the person choosing; GST_STATES itself is keyed by code.
-const STATES = Object.entries(GST_STATES)
-  .map(([code, name]) => ({ id: code, name }))
-  .sort((a, b) => a.name.localeCompare(b.name));
-type State = (typeof STATES)[number];
 
 /** First day of the financial year (April 1) that `today` falls in; staff cannot date an invoice before it. */
 const financialYearStart = (today: string) => {
@@ -197,7 +190,6 @@ export function SaleForm({ sale, today, company }: Props) {
   const amend = preview?.amend ?? null;
   const shortages = amend?.shortages.length ?? 0;
 
-  const stateName = draft.buyerStateCode ? GST_STATES[draft.buyerStateCode as keyof typeof GST_STATES] : undefined;
   const fromGstin = Boolean(customer?.gstin);
 
   function edit(patch: Partial<Draft>, ...cleared: string[]) {
@@ -385,33 +377,12 @@ export function SaleForm({ sale, today, company }: Props) {
                       : "Decides CGST + SGST or IGST."
               }
             >
-              <Combobox
-                items={STATES}
-                value={STATES.find((s) => s.id === draft.buyerStateCode) ?? null}
-                onValueChange={(s: State | null) => edit({ buyerStateCode: s?.id ?? "" }, "buyerStateCode")}
-                itemToStringLabel={(s: State) => s.name}
-                isItemEqualToValue={(a: State, b: State) => a.id === b.id}
+              <StateCombobox
+                value={draft.buyerStateCode}
+                onChange={(code) => edit({ buyerStateCode: code }, "buyerStateCode")}
                 disabled={!customer || fromGstin || (amending && !company.canEdit)}
-              >
-                <ComboboxInput
-                  id="buyerStateCode"
-                  disabled={!customer || fromGstin || (amending && !company.canEdit)}
-                  placeholder={stateName ?? "Choose a state"}
-                  aria-invalid={Boolean(shown.buyerStateCode) || undefined}
-                  className={`${CONTROL} w-full`}
-                />
-                <ComboboxContent>
-                  <ComboboxEmpty>No state matches.</ComboboxEmpty>
-                  <ComboboxList>
-                    {(s: State) => (
-                      <ComboboxItem key={s.id} value={s}>
-                        <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">{s.id}</span>
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
+                invalid={Boolean(shown.buyerStateCode)}
+              />
             </FormField>
             <div className="space-y-4 sm:col-span-2">
               <label className="flex w-fit items-center gap-2 text-sm font-medium">
