@@ -28,7 +28,9 @@ export function DocumentPayments({ direction, documentId, contactId, paid, due, 
   // Nothing due: "Paid" when money came in, else "Credited".
   const chip =
     direction === "PAID"
-      ? Number(paid) > 0 && (Number(due) > 0 ? "Part paid" : "Paid in full")
+      ? Number(due) > 0
+        ? Number(paid) > 0 && "Part paid"
+        : Number(paid) > 0 ? "Paid in full" : Number(credited) > 0 && "Credited"
       : Number(due) > 0
         ? Number(paid) > 0 ? "Part paid" : "Unpaid"
         : Number(paid) > 0 ? "Paid" : "Credited";

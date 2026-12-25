@@ -44,7 +44,7 @@ export function ContactBalance({ balance, contactId, canOpenStatement, className
   const links = (dir: "RECEIVED" | "PAID"): SideLinks => ({
     open: canOpenStatement ? `/reports/statement/${contactId}?side=${dir === "RECEIVED" ? "RECEIVABLE" : "PAYABLE"}` : undefined,
     onAccount: `/payments?contact=${contactId}${dir === "PAID" ? "&direction=PAID" : ""}`,
-    credit: dir === "RECEIVED" ? `/notes?customer=${contactId}&kind=SALE_CREDIT` : undefined,
+    credit: dir === "RECEIVED" ? `/notes?customer=${contactId}&kind=SALE_CREDIT` : `/supplier-returns?supplier=${contactId}`,
   });
   const customer = balance.type !== "SUPPLIER";
   const supplier = balance.type !== "CUSTOMER";

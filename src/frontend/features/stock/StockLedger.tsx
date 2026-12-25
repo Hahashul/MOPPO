@@ -34,7 +34,9 @@ function entry(l: Line, manager: boolean) {
       : l.purchaseNumber
         ? // Staff may not open purchases.
           { href: manager ? `/purchases/${l.refId}` : null, number: l.purchaseNumber, label: cancelled ? "Purchase cancelled" : "Purchase" }
-        : l.noteNumber
+        : l.noteNumber?.startsWith("SR/")
+          ? { href: manager ? `/supplier-returns/${l.refId}` : null, number: l.noteNumber, label: cancelled ? "Return cancelled" : "Returned to supplier" }
+          : l.noteNumber
           ? { href: `/notes/${l.refId}`, number: l.noteNumber, label: cancelled ? "Return cancelled" : "Return" }
           : null;
   const text = from && (

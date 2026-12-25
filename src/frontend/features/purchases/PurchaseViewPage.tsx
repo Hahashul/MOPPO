@@ -15,6 +15,7 @@ import { BillButtons } from "./BillButtons";
 import { StatusChip } from "./StatusChip";
 import { TotalsRows } from "./Totals";
 
+const RETURN_KIND = { RETURNED: "Returned", RETURN_CANCELLED: "Return cancelled" } as const;
 const SUPPLY = { INTRA: "Same state — CGST + SGST", INTER: "Other state — IGST" };
 const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 // On a phone the table scrolls sideways; the line number and item stay put.
@@ -25,6 +26,8 @@ function eventText(e: PurchaseView["history"][number]) {
   if (e.event === "CREATED") return "Draft created";
   if (e.event === "RECEIVED") return `Received as ${e.detail}`;
   if (e.event === "CANCELLED") return `Cancelled: ${e.detail}`;
+  if (e.event === "SUPPLIER_RETURN") return `Supplier return ${e.detail} saved`;
+  if (e.event === "RETURN_CANCELLED") return `Supplier return ${e.detail} cancelled`;
   return "Draft discarded";
 }
 
@@ -48,6 +51,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  const live = bill.returns.filter((r) => !r.cancelled).map((r) => r.number);
 
   return (
     <div className="space-y-6">
@@ -64,6 +68,13 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
         action={<BillButtons bill={bill} />}
       />
       <CancelledNote bill={bill} />
+      {bill.status === "RECEIVED" && live.length > 0 && (
+        <Alert>
+          <AlertDescription>
+            This bill has {live.join(", ")}, so it can&apos;t be cancelled. Cancel the {live.length > 1 ? "returns" : "return"} first.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
@@ -124,6 +135,8 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                       </TableCell>
                       <TableCell className="text-right">
                         {l.quantity} {l.unitName}
+                        {Number(l.received) < Number(l.quantity) && <span className="block text-xs text-muted-foreground">{l.received} received</span>}
+                        {Number(l.returned) > 0 && <span className="block text-xs text-muted-foreground">{l.returned} returned</span>}
                       </TableCell>
                       <TableCell className="text-right">{formatMoney(l.rate)}</TableCell>
                       <TableCell className="text-right">{l.discountPercent}</TableCell>
@@ -148,7 +161,31 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
             </CardContent>
           </Card>
           {bill.status === "RECEIVED" && (
-            <DocumentPayments direction="PAID" documentId={bill.id} contactId={bill.supplier.id} paid={bill.paid} due={bill.due} payments={bill.payments} canPay={bill.can.pay} />
+            <DocumentPayments direction="PAID" documentId={bill.id} contactId={bill.supplier.id} paid={bill.paid} due={bill.due} credited={bill.credited} payments={bill.payments} canPay={bill.can.pay} />
+          )}
+          {bill.returns.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Supplier returns</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2 text-sm">
+                  {bill.returns.map((r) => (
+                    <li key={r.id} className="flex justify-between gap-3 tabular-nums">
+                      <span>
+                        <Link href={`/supplier-returns/${r.id}`} className={LINK}>
+                          {r.number}
+                        </Link>
+                        <span className="block text-xs text-muted-foreground">
+                          {[formatDay(r.date), r.short && "Short", r.cancelled && "Cancelled"].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <span className={r.cancelled ? "text-muted-foreground line-through" : undefined}>{formatMoney(r.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           )}
           <Card>
             <CardHeader>
@@ -159,12 +196,16 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
                 <p className="text-muted-foreground">No stock changes.</p>
               ) : (
                 <ul className="space-y-2">
-                  {bill.stock.map((s) => (
-                    <li key={`${s.kind}-${s.lineNo}`} className="flex justify-between gap-3 tabular-nums">
+                  {bill.stock.map((s, i) => (
+                    <li key={i} className="flex justify-between gap-3 tabular-nums">
                       <Link href={`/stock/${s.itemId}`} className={LINK}>
                         {formatSigned(s.quantity)} {s.unit} · {s.itemName}
                       </Link>
-                      {s.unitCost && <span className="shrink-0 text-muted-foreground">{formatMoney(s.unitCost)}</span>}
+                      {s.kind === "RETURNED" || s.kind === "RETURN_CANCELLED" ? (
+                        <span className="shrink-0 text-xs text-muted-foreground">{RETURN_KIND[s.kind]}</span>
+                      ) : (
+                        s.unitCost && <span className="shrink-0 text-muted-foreground">{formatMoney(s.unitCost)}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -179,7 +220,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
             <CardContent>
               <ol className="space-y-4">
                 {bill.history.map((e) => (
-                  <li key={e.event} className="space-y-1">
+                  <li key={`${e.event}-${e.at}-${e.detail}`} className="space-y-1">
                     <p className="text-sm text-foreground">{eventText(e)}</p>
                     <p className="text-xs text-muted-foreground" title={formatDayTime(e.at)}>
                       {[e.by.name, ago(new Date(e.at), now)].filter(Boolean).join(" · ")}

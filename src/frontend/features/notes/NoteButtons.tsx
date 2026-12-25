@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cancelNoteAction } from "@/backend/modules/notes/actions";
-import type { CancelNoteResult, NoteView } from "@/backend/modules/notes/schema";
+import type { CancelNoteInput, CancelNoteResult, NoteResult, NoteView } from "@/backend/modules/notes/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
@@ -26,13 +26,29 @@ export function NoteButtons({ note }: { note: NoteView }) {
           Cancel note
         </Button>
       )}
-      {cancelling && <CancelNoteDialog note={note} onClose={() => setCancelling(false)} />}
+      {cancelling && (
+        <CancelNoteDialog
+          note={note}
+          description="The invoice goes back to what it was before this note. The number is kept."
+          cancel={cancelNoteAction}
+          onClose={() => setCancelling(false)}
+        />
+      )}
     </>
   );
 }
 
-/** The reason, what leaves stock (a dry run), then the cancel. */
-function CancelNoteDialog({ note, onClose }: { note: NoteView; onClose: () => void }) {
+type CancelProps = {
+  note: { id: string; version: number; number: string };
+  description: string;
+  /** The confirm button, when it is not a note. */
+  label?: string;
+  cancel: (input: CancelNoteInput) => Promise<NoteResult<{ stock: CancelNoteResult["stock"] }>>;
+  onClose: () => void;
+};
+
+/** The reason, what moves in stock (a dry run), then the cancel. For notes and supplier returns. */
+export function CancelNoteDialog({ note, description, label = "Cancel note", cancel, onClose }: CancelProps) {
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [stock, setStock] = useState<CancelNoteResult["stock"] | null>(null);
@@ -43,7 +59,7 @@ function CancelNoteDialog({ note, onClose }: { note: NoteView; onClose: () => vo
 
   useEffect(() => {
     let stale = false;
-    cancelNoteAction({ id, version, dryRun: true })
+    cancel({ id, version, dryRun: true })
       .then((res) => {
         if (stale) return;
         if (res.ok) setStock(res.data.stock);
@@ -53,15 +69,15 @@ function CancelNoteDialog({ note, onClose }: { note: NoteView; onClose: () => vo
     return () => {
       stale = true;
     };
-  }, [id, version]);
+  }, [cancel, id, version]);
 
-  function cancel() {
+  function confirm() {
     if (sending.current || !stock) return;
     sending.current = true;
     setError(null);
     startTransition(async () => {
       try {
-        const res = await cancelNoteAction({ id, version, reason });
+        const res = await cancel({ id, version, reason });
         if (!res.ok) {
           sending.current = false;
           return setError(res.error.code === "RETRY" ? NOT_SAVED : res.error.message);
@@ -81,13 +97,13 @@ function CancelNoteDialog({ note, onClose }: { note: NoteView; onClose: () => vo
       open
       onOpenChange={(open) => !open && !pending && onClose()}
       title={`Cancel ${note.number}?`}
-      description="The invoice goes back to what it was before this note. The number is kept."
-      cancelLabel="Keep note"
-      confirmLabel="Cancel note"
+      description={description}
+      cancelLabel={label.replace("Cancel", "Keep")}
+      confirmLabel={label}
       pendingLabel="Cancelling…"
       pending={pending}
       confirmDisabled={!stock || reason.trim().length < 3}
-      onConfirm={cancel}
+      onConfirm={confirm}
       error={error}
       className="sm:max-w-[480px]"
     >

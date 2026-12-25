@@ -25,7 +25,7 @@ test("a purchase bill raises stock and shows the GST split", async ({ page }) =>
 
   await page.getByRole("button", { name: "Receive", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Receive bill", exact: true }).click();
-  await expect(page.getByText(/received/i).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel bill", exact: true })).toBeVisible({ timeout: 30_000 });
 
   const row = await onHandRow(page, wire);
   expect(row).toContain("10");

@@ -12,6 +12,7 @@ import {
   ReceiptTextIcon,
   SettingsIcon,
   ShoppingCartIcon,
+  Undo2Icon,
   UsersIcon,
   WarehouseIcon,
   type LucideIcon,
@@ -45,7 +46,10 @@ export const NAV: (NavLink | NavGroup)[] = [
     id: "buying",
     label: "Buying",
     icon: ShoppingCartIcon,
-    children: [{ href: "/purchases", label: "Purchases", icon: FileInputIcon, for: "manager" }],
+    children: [
+      { href: "/purchases", label: "Purchases", icon: FileInputIcon, for: "manager" },
+      { href: "/supplier-returns", label: "Supplier returns", icon: Undo2Icon, for: "manager" },
+    ],
   },
   {
     id: "selling",

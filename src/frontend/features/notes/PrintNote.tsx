@@ -1,31 +1,40 @@
 import Link from "next/link";
-import type { NoteView } from "@/backend/modules/notes/schema";
+import type { NoteView, SupplierReturnView } from "@/backend/modules/notes/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { formatMoney } from "@/frontend/features/items/format";
 import { PrintButton } from "@/frontend/features/sales/PrintButton";
 import { formatDay } from "@/frontend/features/stock/format";
-import { KIND_LABEL } from "./labels";
 
 const TH = "border-b border-neutral-300 px-2 py-1.5 text-left text-xs font-semibold";
 const TD = "border-b border-neutral-200 px-2 py-1.5 align-top";
 
-/** The print-ready note, laid out like the invoice: always a white page with dark text. */
-export function PrintNote({ note }: { note: NoteView }) {
+type Props = {
+  note: NoteView | SupplierReturnView;
+  title: string;
+  back: { href: string; label: string };
+  /** What it corrects: "Against invoice … dated …". */
+  against: string;
+  /** A request to the other side, under the reason. */
+  ask?: string;
+};
+
+/** The print-ready note or supplier return, laid out like the invoice: always a white page with dark text. */
+export function PrintNote({ note, title, back, against, ask }: Props) {
   const s = note.seller;
   const b = note.party;
   const taxCols = note.supplyType === "NONE" ? [] : note.supplyType === "INTER" ? (["igst"] as const) : (["cgst", "sgst"] as const);
   const address = [s.addressLine, [s.city, s.pincode].filter(Boolean).join(" "), s.stateName].filter(Boolean).join(", ");
   const buyerAddress = [b.address?.addressLine, [b.address?.city, b.address?.pincode].filter(Boolean).join(" "), b.address?.state].filter(Boolean).join(", ");
-  const title = KIND_LABEL[note.kind];
+  const roundOff = "roundOff" in note.totals ? Number(note.totals.roundOff) : 0;
   const cancelled = note.status === "CANCELLED";
 
   return (
     <div className="space-y-4">
       <RecordName name={note.number} />
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Button variant="outline" nativeButton={false} render={<Link href={`/notes/${note.id}`} />}>
-          Back to note
+        <Button variant="outline" nativeButton={false} render={<Link href={back.href} />}>
+          {back.label}
         </Button>
         <PrintButton />
       </div>
@@ -48,9 +57,7 @@ export function PrintNote({ note }: { note: NoteView }) {
             {cancelled && <p className="font-semibold text-red-700">CANCELLED</p>}
             <p>No. {note.number}</p>
             <p>Date {formatDay(note.date)}</p>
-            <p>
-              Against invoice {note.invoiceNumber} dated {formatDay(note.invoiceDate)}
-            </p>
+            <p>{against}</p>
           </div>
         </header>
 
@@ -112,6 +119,12 @@ export function PrintNote({ note }: { note: NoteView }) {
               <dd>{formatMoney(note.totals[c])}</dd>
             </div>
           ))}
+          {roundOff !== 0 && (
+            <div className="flex justify-between gap-4">
+              <dt>Round-off</dt>
+              <dd>{formatMoney(String(roundOff.toFixed(2)))}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-4 border-t border-neutral-300 pt-1 text-base font-semibold">
             <dt>Total</dt>
             <dd>{formatMoney(note.totals.total)}</dd>
@@ -119,6 +132,7 @@ export function PrintNote({ note }: { note: NoteView }) {
         </dl>
 
         <p className="mt-4 whitespace-pre-line">Reason: {note.reason}</p>
+        {ask && <p className="mt-2">{ask}</p>}
         <div className="mt-12 ml-auto w-56 border-t border-neutral-400 pt-1 text-center">For {s.name}</div>
         {s.footer && <footer className="mt-6 border-t border-neutral-300 pt-3 whitespace-pre-line text-neutral-700">{s.footer}</footer>}
       </article>

@@ -273,6 +273,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   payments: "Payments",
   notes: "Credit & debit notes",
   return: "Return or correct",
+  "supplier-returns": "Supplier returns",
   print: "Print",
   production: "Production",
   orders: "Orders",
@@ -313,6 +314,7 @@ function computeBreadcrumbs(pathname: string, recordName: string | null, side: s
     // A draft bill has no view page, so its form is just "Draft".
     if (segment === "edit" && segments[0] === "purchases") continue;
     let label = segments[0] === "reports" && segment === "production" ? "Production output" : SEGMENT_LABELS[segment];
+    if (segment === "return" && segments[0] === "purchases") label = "Return to supplier";
     if (segment === "new") label = segments[0] === "production" ? NEW_PRODUCTION[segments[1]] : NEW_LABELS[segments[0]];
     // "Production" names the area and is not a page, so not a link.
     if (segment === "production" && segments[0] !== "reports") {
