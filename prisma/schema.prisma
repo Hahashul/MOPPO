@@ -233,6 +233,7 @@ model Unit {
   companyId    String
   company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name         String // short name shown on items, e.g. "pcs"
+  gstCode      String? // official unit code for GST reports, e.g. NOS
   wholeNumbers Boolean  @default(false) // every quantity in this unit is a whole number
   sortOrder    Int      @default(0)
   isActive     Boolean  @default(true)

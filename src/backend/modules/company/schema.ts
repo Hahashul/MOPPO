@@ -68,6 +68,7 @@ export const companyProfileSchema = z.object({
   invoicePrefix: z.string().nullable(), // null: invoices are numbered INV/...
   invoiceFooter: z.string().nullable(), // printed at the foot of an invoice
   gstFiledUpTo: z.string().nullable(), // YYYY-MM
+  turnoverAbove5Cr: z.boolean(), // GST reports then need 6 HSN digits, not 4
   updatedAt: z.string(), // ISO; send it back with the next save, it is the version
   complete: z.boolean(), // enough to receive bills
   can: z.object({
@@ -127,6 +128,8 @@ export const updateCompanyInput = z
     invoiceFooter: optionalText(300),
     // "GST filed up to", YYYY-MM. Left out keeps the saved month; blank clears it.
     gstFiledUpTo: z.string().trim().refine((v) => v === "" || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Choose a month.").optional(),
+    // Turnover above ₹5 crore. Left out keeps the saved answer.
+    turnoverAbove5Cr: z.boolean().optional(),
     // The updatedAt of the profile this form was loaded from: a mismatch means STALE.
     updatedAt: z.string({ message: "Reload the page and try again." }).refine((v) => !Number.isNaN(Date.parse(v)), "Reload the page and try again."),
     dryRun: z.boolean().default(false),

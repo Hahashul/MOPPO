@@ -58,6 +58,7 @@ const toProfile = (c: Row, role: Role): CompanyProfile => ({
   invoicePrefix: setting(c.settings, "invoicePrefix"),
   invoiceFooter: setting(c.settings, "invoiceFooter"),
   gstFiledUpTo: setting(c.settings, "gstFiledUpTo"),
+  turnoverAbove5Cr: (c.settings as Record<string, unknown> | null)?.turnoverAbove5Cr === true,
   updatedAt: c.updatedAt.toISOString(),
   complete: isProfileComplete(c),
   can: { edit: isManager(role), delete: role === "OWNER" },
@@ -96,6 +97,10 @@ export async function updateCompanyProfile(ctx: Ctx, input: unknown): Promise<Co
       if (v.gstFiledUpTo >= todayIst().slice(0, 7)) throw new CompanyRefusal(refuse.filedMonth());
       if (v.gstFiledUpTo) settings.gstFiledUpTo = v.gstFiledUpTo;
       else delete settings.gstFiledUpTo;
+    }
+    if (v.turnoverAbove5Cr !== undefined) {
+      if (v.turnoverAbove5Cr) settings.turnoverAbove5Cr = true;
+      else delete settings.turnoverAbove5Cr;
     }
     const next = {
       name: v.name,

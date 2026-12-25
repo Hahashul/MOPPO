@@ -7,6 +7,7 @@ import {
   type KindInput,
   type UnitInput,
 } from "./schema";
+import { GST_CODES } from "./defaults";
 
 const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canSell: boolean; canBeInBom: boolean; canBeProduced: boolean; isActive: boolean }) => ({
   name: k.name,
@@ -17,7 +18,8 @@ const kindSnap = (k: { name: string; tracksStock: boolean; canBuy: boolean; canS
   canBeProduced: k.canBeProduced,
   isActive: k.isActive,
 });
-const unitSnap = (u: { name: string; wholeNumbers: boolean; isActive: boolean }) => ({
+const unitSnap = (u: { name: string; gstCode: string | null; wholeNumbers: boolean; isActive: boolean }) => ({
+  gstCode: u.gstCode,
   name: u.name,
   wholeNumbers: u.wholeNumbers,
   isActive: u.isActive,
@@ -177,7 +179,10 @@ export async function createUnit(companyId: string, input: UnitInput, userId: st
 
   return client.$transaction(async (tx) => {
     const unit = await tx.unit.create({
-      data: { companyId, name: data.name, wholeNumbers: data.wholeNumbers, sortOrder },
+      data: {
+        companyId, name: data.name, wholeNumbers: data.wholeNumbers, sortOrder,
+        gstCode: data.gstCode === undefined ? GST_CODES[data.name.toLowerCase()] : data.gstCode || null,
+      },
     });
     await writeAudit(tx, {
       companyId, userId, entity: "Unit", entityId: unit.id,
@@ -202,7 +207,8 @@ export async function renameUnit(
   const unit = await client.unit.findFirst({ where: { id } });
   if (!unit) throw new Error("Unit not found.");
   const wholeNumbers = data.wholeNumbers ?? unit.wholeNumbers;
-  if (unit.name === data.name && unit.wholeNumbers === wholeNumbers) return;
+  const gstCode = data.gstCode === undefined ? unit.gstCode : data.gstCode || null;
+  if (unit.name === data.name && unit.wholeNumbers === wholeNumbers && unit.gstCode === gstCode) return;
 
   const others = await client.unit.findMany({
     where: { NOT: { id } },
@@ -215,7 +221,7 @@ export async function renameUnit(
   await client.$transaction(async (tx) => {
     // The update comes first: its row lock makes item saves (which read the unit
     // FOR SHARE) wait, so the check below sees every committed quantity.
-    await tx.unit.updateMany({ where: { id }, data: { name: data.name, wholeNumbers } });
+    await tx.unit.updateMany({ where: { id }, data: { name: data.name, wholeNumbers, gstCode } });
     if (wholeNumbers && !unit.wholeNumbers) {
       const [n] = await tx.$queryRaw<{ items: number; moves: number }[]>`
         SELECT
@@ -238,7 +244,7 @@ export async function renameUnit(
     await tx.item.updateMany({ where: { unitId: unit.id }, data: { unit: data.name } });
     await writeAudit(tx, {
       companyId, userId, entity: "Unit", entityId: id, action: "UPDATE",
-      oldValue: unitSnap(unit), newValue: unitSnap({ ...unit, name: data.name, wholeNumbers }),
+      oldValue: unitSnap(unit), newValue: unitSnap({ ...unit, name: data.name, wholeNumbers, gstCode }),
     });
   });
 }

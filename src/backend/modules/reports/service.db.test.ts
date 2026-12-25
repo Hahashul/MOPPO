@@ -47,14 +47,26 @@ async function makeCompany(label: string) {
 type Co = Awaited<ReturnType<typeof makeCompany>>;
 
 type Amounts = { sub: string; cgst?: string; sgst?: string; igst?: string; total: string };
-const sale = (co: Co, o: Amounts & { contactId: string; date: string; status?: "ISSUED" | "CANCELLED"; supply?: "INTRA" | "INTER" | "NONE"; name?: string; at?: string }) =>
-  prisma.sale.create({
+// The GST reports add up lines, so every seeded invoice has one (of a service item, which stock reports leave out).
+const lineItems = new Map<string, Promise<{ id: string }>>();
+const sale = async (co: Co, o: Amounts & { contactId: string; date: string; status?: "ISSUED" | "CANCELLED"; supply?: "INTRA" | "INTER" | "NONE"; name?: string; at?: string }) => {
+  let item = lineItems.get(co.company.id);
+  if (!item) lineItems.set(co.company.id, (item = co.item("invoice line", { kindId: co.service.id })));
+  const itemId = (await item).id;
+  return prisma.sale.create({
     data: {
+      lines: {
+        create: {
+          companyId: co.company.id, lineNo: 1, itemId, itemName: "QA line", hsn: "9405", unitName: "Piece", quantity: "1", unitPrice: o.sub,
+          taxRate: "18", taxableAmount: o.sub, cgst: o.cgst ?? "0", sgst: o.sgst ?? "0", igst: o.igst ?? "0", lineTotal: o.total,
+        },
+      },
       companyId: co.company.id, status: o.status ?? "ISSUED", number: `QA/${++seq}`, contactId: o.contactId, buyerName: o.name ?? "QA buyer", invoiceDate: D(o.date),
       supplyType: o.supply ?? "INTRA", subtotal: o.sub, cgst: o.cgst ?? "0", sgst: o.sgst ?? "0", igst: o.igst ?? "0", total: o.total, requestKey: `k${seq}`,
       createdById: co.owner.userId, issuedAt: new Date(), ...(o.at ? { createdAt: T(o.at) } : {}),
     },
   });
+};
 
 type Line = { taxable: string; cgst?: string; sgst?: string; igst?: string; noClaim?: boolean };
 const purchase = (

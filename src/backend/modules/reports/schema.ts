@@ -94,6 +94,9 @@ export const REPORT_IDS = [
   "statement", "stock-valuation", "stock-movement", "low-stock", "production",
 ] as const;
 export type ReportId = (typeof REPORT_IDS)[number];
+/** The parts of the "For your accountant" page that download as CSV (`gstReturn` shows them). */
+export const GST_PARTS = ["gst-invoices", "gst-b2c", "gst-hsn", "gst-documents"] as const;
+export type GstPart = (typeof GST_PARTS)[number];
 /** What staff may open. */
 export const BASIC_REPORTS: readonly ReportId[] = ["sales-register", "stock-movement", "low-stock"];
 
@@ -117,7 +120,9 @@ export const valuationInput = z.object({
 export const movementInput = z.object({ ...dates, itemId: optionalId, kindId: optionalId, q: text, page });
 export const lowStockInput = z.object({ kindId: optionalId, q: text, page });
 export const productionInput = z.object({ ...dates, outputItemId: optionalId, page });
-export const exportInput = z.object({ report: z.enum(REPORT_IDS, { message: "Choose a report." }) }).loose();
+// Left out: last month.
+export const gstMonthInput = z.object({ month: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month.").optional() });
+export const exportInput = z.object({ report: z.enum([...REPORT_IDS, ...GST_PARTS], { message: "Choose a report." }) }).loose();
 
 // ---------- Outputs ----------
 
@@ -159,6 +164,28 @@ export type GstTotals = Omit<GstMonth, "month">;
 export type GstSummary = { rows: GstMonth[]; totals: GstTotals; basis: string; note: string };
 export const GST_NOTE = "For your accountant to file. Moppo does not file GST.";
 
+type GstMoney = { taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
+export type GstDoc = "INVOICE" | "SALE_CREDIT" | "SALE_DEBIT";
+/** A B2B or large B2C document, one row per tax rate. Credit notes are negative. */
+export type GstInvoiceRow = GstMoney & {
+  class: "B2B" | "B2CL"; doc: GstDoc; number: string; date: string; originalNumber: string | null; documentTotal: DecimalText;
+  buyerName: string; gstin: string | null; stateCode: string | null; stateName: string | null; rate: DecimalText; href: string;
+};
+/** Small B2C, netted by state and rate. */
+export type GstB2cRow = GstMoney & { stateCode: string | null; stateName: string | null; supplyType: "INTRA" | "INTER"; rate: DecimalText };
+export type GstHsnRow = GstMoney & {
+  section: "B2B" | "B2C" | "BOS"; hsn: string | null; fromItem: boolean; unitCode: string | null; rate: DecimalText; quantity: DecimalText;
+};
+export type GstDocumentRow = { type: GstDoc; series: string; first: string; last: string; total: number; cancelled: number; net: number; otherMonths: number };
+export type GstFix = { number: string; href: string; itemName: string; itemHref: string; noHsn: boolean; noUnit: boolean };
+export type GstReturn = {
+  month: string; open: boolean; digits: 4 | 6; basis: string; note: string;
+  split: { b2b: GstMoney; b2cLarge: GstMoney; b2cSmall: GstMoney; billOfSupply: GstMoney; total: GstMoney };
+  invoices: GstInvoiceRow[]; b2c: GstB2cRow[]; hsn: GstHsnRow[]; documents: GstDocumentRow[];
+  needsFixing: GstFix[];
+  returnsWaiting: number; // supplier returns not counted until the supplier's credit note arrives
+};
+
 export type AgeingRow = {
   contactId: string; contactName: string; b0_30: DecimalText; b31_60: DecimalText; b61_90: DecimalText; b90plus: DecimalText;
   open: DecimalText; onAccount: DecimalText; net: DecimalText; statementHref: string;
@@ -197,7 +224,9 @@ const span = (r: Range) => `${longDay(r.from)} to ${longDay(r.to)}`;
 export const BASIS = {
   sales: (r: Range) => `Sum of issued invoices dated ${span(r)}. Cancelled invoices are listed at 0 and not counted.`,
   purchases: (r: Range) => `Sum of received bills dated ${span(r)}. Cancelled bills are listed at 0 and not counted.`,
-  gst: (r: Range) => `By month, from issued invoices and received bills dated ${span(r)}. Input tax is only what your bills mark as claimable.`,
+  gst: (r: Range) =>
+    `By month, from issued invoices, credit and debit notes and received bills dated ${span(r)}. Supplier returns count in the month of the supplier's credit note. Input tax is only what your bills mark as claimable.`,
+  gstReturn: (r: Range) => `Issued invoices, credit notes and debit notes dated ${span(r)}. Credit notes take away.`,
   receivables: (today: string) => `Open amounts of issued invoices, by invoice date, as of ${longDay(today)}.`,
   payables: (today: string) => `Open amounts of received bills, by bill date, as of ${longDay(today)}.`,
   statement: (r: Range, side: "RECEIVABLE" | "PAYABLE") =>

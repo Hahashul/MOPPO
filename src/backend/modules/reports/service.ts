@@ -7,12 +7,15 @@ import { containsText, escapeLike } from "@/backend/lib/filters";
 import { runService } from "@/backend/lib/service-run";
 import { onAccountOf, openByAge } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
+import { GST_STATES } from "@/backend/lib/gstin";
+import { gstB2cRows, gstDocumentRows, gstFixRows, gstHsnRows, gstInvoiceRows, gstSplitRows, salesLines, type Sums } from "./gst";
 import { lookupInput } from "@/backend/modules/sales/schema";
 import {
   counted,
   ageingInput, BASIC_REPORTS, BASIS, BUCKETS, EXPORT_BATCH, exportInput, GST_NOTE, invalidFrom, istEnd, istStart,
   lowStockInput, MAX_EXPORT_ROWS, monthsOf, movementInput, productionInput, rangeInput, rangeOf, REPORT_IDS, REPORT_PAGE_SIZE, type ReportItemOption,
-  refuse, registerInput, ReportRefusal, statementInput, valuationInput,
+  refuse, registerInput, ReportRefusal, gstMonthInput,
+  type GstB2cRow, type GstDoc, type GstDocumentRow, type GstHsnRow, type GstInvoiceRow, type GstPart, type GstReturn, statementInput, valuationInput,
   type AgeingChart, type AgeingRow, type AgeingTotals, type ByMonth, type MovementChart, type ProductionChart, type PurchaseChart, type SalesChart, type TopContact, type ValuationChart, type ExportFile, type GstMonth, type GstSummary, type GstTotals, type LowStockRow, type MovementRow,
   type Page, type ProductionRow, type PurchaseRow, type PurchaseTotals, type Range, type ReportError, type ReportId, type ReportResult,
   type SalesRow, type SalesTotals, type StatementRow, type StatementTotals, type ValuationRow,
@@ -233,11 +236,11 @@ const gstMonths = once(async (client: Db, co: string, f: Range): Promise<GstMont
   const returned = Prisma.sql`n."companyId" = ${co} AND n.kind = 'PURCHASE_RETURN' AND n.status = 'ACTIVE' AND n."gstMonth" BETWEEN ${f.from.slice(0, 7)} AND ${f.to.slice(0, 7)}`;
   const [sales, bills, claim] = await Promise.all([
     client.$queryRaw<Parts[]>`
-      SELECT to_char("invoiceDate", 'YYYY-MM') AS m,
-        COALESCE(SUM(subtotal) FILTER (WHERE "supplyType" <> 'NONE'), 0) AS "outTaxable",
-        COALESCE(SUM(subtotal) FILTER (WHERE "supplyType" = 'NONE'), 0) AS bos,
+      SELECT to_char(date, 'YYYY-MM') AS m,
+        COALESCE(SUM(taxable) FILTER (WHERE "supplyType" <> 'NONE'), 0) AS "outTaxable",
+        COALESCE(SUM(taxable) FILTER (WHERE "supplyType" = 'NONE'), 0) AS bos,
         SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst
-      FROM "Sale" WHERE "companyId" = ${co} AND status = 'ISSUED' AND "invoiceDate" ${between} GROUP BY 1`,
+      FROM (${salesLines(co, f)}) x GROUP BY 1`,
     client.$queryRaw<Parts[]>`
       SELECT m, SUM(taxable) AS taxable, SUM(cgst) AS cgst, SUM(sgst) AS sgst, SUM(igst) AS igst, SUM("roundOff") AS "roundOff" FROM (
         SELECT to_char("billDate", 'YYYY-MM') AS m, subtotal AS taxable, cgst, sgst, igst, "roundOff"
@@ -297,6 +300,107 @@ const gstDef: Def<Range, GstMonth, GstTotals> = {
   file: (f) => `gst-summary_${f.from}_${f.to}.csv`,
   tail: [GST_NOTE],
 };
+
+// ---------- "For your accountant": the parts of one month (batch 6) ----------
+
+type GstFilter = { month: string } & Range;
+
+const parseMonth = (input: unknown): GstFilter => {
+  const today = todayIst();
+  const before = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
+  before.setUTCDate(0);
+  const month = parse(gstMonthInput, input).month ?? day(before).slice(0, 7);
+  const end = new Date(`${month}-01T00:00:00.000Z`);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  return { month, from: `${month}-01`, to: day(end) };
+};
+
+const gstMoney = (r?: Partial<Sums>) => ({ taxable: m2(r?.taxable), cgst: m2(r?.cgst), sgst: m2(r?.sgst), igst: m2(r?.igst), total: m2(r?.total) });
+const stateName = (code: string | null) => (code ? (GST_STATES as Record<string, string>)[code] ?? null : null);
+const docHref = (doc: GstDoc, id: string) => (doc === "INVOICE" ? `/sales/${id}` : `/notes/${id}`);
+const hsnDigits = once(async (client: Db, co: string): Promise<4 | 6> => {
+  const c = await client.company.findUnique({ where: { id: co }, select: { settings: true } });
+  return (c?.settings as Record<string, unknown> | null)?.turnoverAbove5Cr === true ? 6 : 4;
+});
+
+// shortcut: a month is read whole, without pages; page these when one month passes a few thousand documents.
+const gstInvoices = once(async (client: Db, co: string, f: GstFilter): Promise<GstInvoiceRow[]> =>
+  (await gstInvoiceRows(client, co, f)).map((r) => ({
+    class: r.class, doc: r.doc, number: r.number, date: day(r.date), originalNumber: r.originalNumber,
+    documentTotal: m2(r.docTotal), buyerName: r.buyerName, gstin: r.gstin || null, stateCode: r.state, stateName: stateName(r.state),
+    rate: m2(r.rate), ...gstMoney(r), href: docHref(r.doc, r.docId),
+  })));
+const gstB2c = once(async (client: Db, co: string, f: GstFilter): Promise<GstB2cRow[]> =>
+  (await gstB2cRows(client, co, f)).map((r) => ({ stateCode: r.state, stateName: stateName(r.state), supplyType: r.supplyType, rate: m2(r.rate), ...gstMoney(r) })));
+const gstHsn = once(async (client: Db, co: string, f: GstFilter): Promise<GstHsnRow[]> =>
+  (await gstHsnRows(client, co, f, await hsnDigits(client, co, f))).map((r) => ({
+    section: r.section, hsn: r.hsn, fromItem: r.fromItem, unitCode: r.unitCode, rate: m2(r.rate), quantity: q3(r.quantity), ...gstMoney(r),
+  })));
+const gstDocuments = once(async (client: Db, co: string, f: GstFilter): Promise<GstDocumentRow[]> =>
+  (await gstDocumentRows(client, co, f)).map((r) => ({ ...r, net: r.total - r.cancelled })));
+
+const GST_DOC_WORD: Record<GstDoc, string> = { INVOICE: "Invoice", SALE_CREDIT: "Credit note", SALE_DEBIT: "Debit note" };
+const MONEY_HEADERS = ["Taxable value", "CGST", "SGST", "IGST", "Total"];
+const moneyCells = (r: ReturnType<typeof gstMoney>) => [r.taxable, r.cgst, r.sgst, r.igst, r.total];
+
+function gstPart<R>(
+  part: GstPart, rows: (client: Db, co: string, f: GstFilter) => Promise<R[]>, headers: string[],
+  cells: (r: R) => string[], totalCells: (all: R[]) => string[]
+): Def<GstFilter, R, R[]> {
+  return {
+    access: "report.full", parse: parseMonth, rows,
+    count: async (client, co, f) => (await rows(client, co, f)).length,
+    totals: rows,
+    basis: (f) => BASIS.gstReturn(f),
+    headers, cells, totalCells,
+    file: (f) => `${part}_${f.month}.csv`,
+    tail: [GST_NOTE],
+  };
+}
+const moneyTotal = <R extends ReturnType<typeof gstMoney>>(all: R[]) =>
+  (["taxable", "cgst", "sgst", "igst", "total"] as const).map((k) => m2(sumOf(all.map((r) => dec(r[k])))));
+
+const gstPartDefs = {
+  "gst-invoices": gstPart("gst-invoices", gstInvoices,
+    ["Class", "Document", "Number", "Date", "Against invoice", "Buyer", "GSTIN", "State", "Document value", "Rate %", ...MONEY_HEADERS],
+    (r) => [r.class === "B2B" ? "B2B" : "B2C large", GST_DOC_WORD[r.doc], r.number, r.date, r.originalNumber ?? "", r.buyerName, r.gstin ?? "", r.stateName ?? "", r.documentTotal, r.rate, ...moneyCells(r)],
+    (all) => ["Total", "", "", "", "", "", "", "", "", "", ...moneyTotal(all)]),
+  "gst-b2c": gstPart("gst-b2c", gstB2c, ["State", "Supply", "Rate %", ...MONEY_HEADERS],
+    (r) => [r.stateName ?? "", r.supplyType === "INTER" ? "Inter-state" : "Within the state", r.rate, ...moneyCells(r)],
+    (all) => ["Total", "", "", ...moneyTotal(all)]),
+  "gst-hsn": gstPart("gst-hsn", gstHsn, ["Part", "HSN", "From the item", "Unit code", "Rate %", "Quantity", ...MONEY_HEADERS],
+    (r) => [r.section === "BOS" ? "Bill of supply" : r.section, r.hsn ?? "No HSN", r.fromItem ? "Yes" : "", r.unitCode ?? "", r.rate, r.quantity, ...moneyCells(r)],
+    (all) => ["Total", "", "", "", "", "", ...moneyTotal(all)]),
+  "gst-documents": gstPart("gst-documents", gstDocuments, ["Document", "Series", "First", "Last", "Total", "Cancelled", "Net", "Numbers from other months"],
+    (r) => [GST_DOC_WORD[r.type], r.series, r.first, r.last, String(r.total), String(r.cancelled), String(r.net), String(r.otherMonths)],
+    (all) => ["Total", "", "", "", ...(["total", "cancelled", "net"] as const).map((k) => String(all.reduce((n, r) => n + r[k], 0))), ""]),
+};
+
+/** Everything on the "For your accountant" page, for one month. */
+export function gstReturn(ctx: Ctx, input: unknown): Promise<ReportResult<GstReturn>> {
+  return run(ctx, "report.full", async (ctx, client) => {
+    const co = ctx.companyId;
+    const f = parseMonth(input);
+    const digits = await hsnDigits(client, co, f);
+    const [split, invoices, b2c, hsn, documents, fixes, returnsWaiting] = await Promise.all([
+      gstSplitRows(client, co, f), gstInvoices(client, co, f), gstB2c(client, co, f), gstHsn(client, co, f), gstDocuments(client, co, f),
+      gstFixRows(client, co, f, digits),
+      client.note.count({ where: { kind: "PURCHASE_RETURN", status: "ACTIVE", gstMonth: null, date: { lte: new Date(f.to) } } }),
+    ]);
+    const part = (c: string) => gstMoney(split.find((r) => r.class === c));
+    const all = (k: keyof Sums) => sumOf(split.map((r) => dec(r[k])));
+    return {
+      month: f.month, open: f.month >= todayIst().slice(0, 7), digits, basis: BASIS.gstReturn(f), note: GST_NOTE,
+      split: {
+        b2b: part("B2B"), b2cLarge: part("B2CL"), b2cSmall: part("B2CS"), billOfSupply: part("BOS"),
+        total: gstMoney({ taxable: all("taxable"), cgst: all("cgst"), sgst: all("sgst"), igst: all("igst"), total: all("total") }),
+      },
+      invoices, b2c, hsn, documents,
+      needsFixing: fixes.map((x) => ({ number: x.number, href: docHref(x.doc, x.docId), itemName: x.itemName, itemHref: `/items/${x.itemId}`, noHsn: x.noHsn, noUnit: x.noUnit })),
+      returnsWaiting,
+    };
+  });
+}
 
 // ---------- R4 and R5: ageing ----------
 
@@ -671,7 +775,8 @@ export function searchReportItems(ctx: Ctx, input: unknown): Promise<ReportResul
 
 // The rows and cells of every report have different types; the export only moves them from rows to cells.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const DEFS: Record<ReportId, Def<any, any, any, any>> = {
+const DEFS: Record<ReportId | GstPart, Def<any, any, any, any>> = {
+  ...gstPartDefs,
   "sales-register": salesDef, "purchase-register": purchaseDef, "gst-summary": gstDef, receivables: ageingDef("RECEIVED"), payables: ageingDef("PAID"),
   statement: statementDef, "stock-valuation": valuationDef, "stock-movement": movementDef, "low-stock": lowStockDef, production: productionDef,
 };

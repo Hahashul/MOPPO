@@ -30,6 +30,11 @@ export const DEFAULT_UNITS = [
   "Sheet",
 ] as const;
 
+/** Official GST unit codes of common unit names (lower case). */
+export const GST_CODES: Record<string, string> = {
+  piece: "PCS", pcs: "PCS", nos: "NOS", set: "SET", box: "BOX", metre: "MTR", roll: "ROL", kilogram: "KGS", kg: "KGS", dozen: "DOZ",
+};
+
 // Counted, never split: these start as whole numbers only.
 const WHOLE_NUMBER_UNITS = new Set<string>(["Piece", "Set", "Box"]);
 
@@ -63,7 +68,7 @@ export async function seedItemSetup(
   for (const name of DEFAULT_UNITS) {
     if (knownUnits.has(name.toLowerCase())) continue;
     await tx.unit.create({
-      data: { companyId, name, wholeNumbers: WHOLE_NUMBER_UNITS.has(name), sortOrder: unitOrder++ },
+      data: { companyId, name, gstCode: GST_CODES[name.toLowerCase()], wholeNumbers: WHOLE_NUMBER_UNITS.has(name), sortOrder: unitOrder++ },
     });
   }
 }

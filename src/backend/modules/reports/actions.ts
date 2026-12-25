@@ -19,6 +19,9 @@ export async function purchaseRegisterAction(input?: unknown) {
 export async function gstSummaryAction(input?: unknown) {
   return call((ctx) => reports.gstSummary(ctx, input));
 }
+export async function gstReturnAction(input?: unknown) {
+  return call((ctx) => reports.gstReturn(ctx, input));
+}
 export async function receivablesAgeingAction(input?: unknown) {
   return call((ctx) => reports.receivablesAgeing(ctx, input));
 }

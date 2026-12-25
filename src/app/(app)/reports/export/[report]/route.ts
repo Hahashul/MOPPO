@@ -1,6 +1,6 @@
 import { sessionCtx } from "@/backend/lib/action";
 import { csvStream } from "@/backend/modules/reports/csv";
-import { REPORT_IDS, type ReportId } from "@/backend/modules/reports/schema";
+import { GST_PARTS, REPORT_IDS, type GstPart, type ReportId } from "@/backend/modules/reports/schema";
 import { exportReport } from "@/backend/modules/reports/service";
 import { queryOf, toInput } from "@/frontend/features/reports/params";
 
@@ -10,12 +10,13 @@ const fail = (status: number, code: string, message: string) => Response.json({ 
 
 export async function GET(request: Request, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
-  if (!REPORT_IDS.includes(report as ReportId)) return fail(404, "NOT_FOUND", "This report doesn't exist.");
+  const gstPart = GST_PARTS.includes(report as GstPart); // one month of the accountant's page
+  if (!gstPart && !REPORT_IDS.includes(report as ReportId)) return fail(404, "NOT_FOUND", "This report doesn't exist.");
   const ctx = await sessionCtx().catch(() => null);
   if (!ctx) return fail(401, "FORBIDDEN", "Sign in again to download this report.");
 
   const sp = queryOf(Object.fromEntries(new URL(request.url).searchParams));
-  const res = await exportReport(ctx, { report, ...toInput(report as ReportId, sp) }).catch(() => null);
+  const res = await exportReport(ctx, { report, ...(gstPart ? (sp.month ? { month: sp.month } : {}) : toInput(report as ReportId, sp)) }).catch(() => null);
   if (!res) return fail(500, "RETRY", "We couldn't load the report. Try again.");
   if (!res.ok) {
     const status = res.error.code === "FORBIDDEN" ? 403 : res.error.code === "RATE_LIMITED" ? 429 : res.error.code === "RETRY" ? 500 : 400;
