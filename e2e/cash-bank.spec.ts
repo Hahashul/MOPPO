@@ -95,6 +95,12 @@ test("accounts, money out, a transfer and a cancelled entry move the right balan
   await expect(page.getByText("Entry cancelled.")).toBeVisible();
   await expect(row(page, "Shed rent")).toHaveCount(0);
   await expect(account(page, CASH)).toContainText("₹800.00");
+
+  // "Show cancelled" lists the cancelled entry again, without moving a balance.
+  await page.getByRole("checkbox", { name: "Show cancelled" }).click();
+  await expect(row(page, "Shed rent")).toContainText("Cancelled, not counted.");
+  await expect(page.getByRole("button", { name: "Actions for Rent" })).toHaveCount(0);
+  await expect(row(page, `To ${BANK}`)).toContainText("₹800.00");
 });
 
 test("a receipt goes into the chosen account and can be moved to another", async ({ page }) => {

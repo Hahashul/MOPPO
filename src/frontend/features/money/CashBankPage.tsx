@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { setAccountActiveAction } from "@/backend/modules/money/actions";
-import type { AccountView, DayBook, DayBookRow, MoneyOverview } from "@/backend/modules/money/schema";
+import { BEFORE_OPENING, type AccountView, type DayBook, type DayBookRow, type MoneyOverview } from "@/backend/modules/money/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
+import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { ListPager } from "@/frontend/components/moppo/list-pager";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
@@ -17,19 +18,20 @@ import { DateFilter } from "@/frontend/features/sales/SaleFilters";
 import { formatDay } from "@/frontend/features/stock/format";
 import { AccountDialog, CancelEntryDialog, CATEGORY_LABELS, EntryDialog } from "./dialogs";
 
-type Props = { overview: MoneyOverview; accountId: string; book: DayBook | null; from: string; to: string };
+type Props = { overview: MoneyOverview; accountId: string; book: DayBook | null; from: string; to: string; cancelled: boolean };
 type Open = { kind: "entry" | "transfer" } | { kind: "account"; account: AccountView | null } | { kind: "cancel"; id: string } | null;
 
 const LINK = "text-primary underline-offset-4 hover:underline";
 
-export function CashBankPage({ overview, accountId, book, from, to }: Props) {
+export function CashBankPage({ overview, accountId, book, from, to, cancelled }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState<Open>(null);
   const [archived, setArchived] = useState(false);
   const { accounts, total, paymentsWithNoAccount: missing } = overview;
   const active = accounts.filter((a) => a.isActive);
   const close = () => setOpen(null);
-  const go = (change: { from?: string; to?: string }) => router.push(`/cash-bank?${new URLSearchParams({ account: accountId, from, to, ...change })}`, { scroll: false });
+  const filters = { account: accountId, from, to, ...(cancelled && { cancelled: "1" }) };
+  const go = (change: { from?: string; to?: string; cancelled?: string }) => router.push(`/cash-bank?${new URLSearchParams({ ...filters, ...change })}`, { scroll: false });
 
   async function setActive(account: AccountView, next: boolean) {
     const res = await setAccountActiveAction({ id: account.id, active: next }).catch(() => null);
@@ -119,6 +121,10 @@ export function CashBankPage({ overview, accountId, book, from, to }: Props) {
             <h2 className="mr-auto text-base font-medium">{book.account.name} day book</h2>
             <DateFilter label="From" value={from} onChange={(v) => go({ from: v })} />
             <DateFilter label="To" value={to} onChange={(v) => go({ to: v })} />
+            <label className="flex h-9 items-center gap-2 text-sm">
+              <Checkbox checked={cancelled} onCheckedChange={(c) => go({ cancelled: c === true ? "1" : "" })} />
+              Show cancelled
+            </label>
           </div>
           <div className="rounded-lg border">
             <Table>
@@ -154,7 +160,7 @@ export function CashBankPage({ overview, accountId, book, from, to }: Props) {
               </TableBody>
             </Table>
           </div>
-          <ListPager basePath="/cash-bank" params={{ account: accountId, from, to }} page={book.page} pageCount={book.pageCount} />
+          <ListPager basePath="/cash-bank" params={filters} page={book.page} pageCount={book.pageCount} />
         </section>
       )}
 
@@ -175,13 +181,13 @@ function Row({ row: r, onCancel }: { row: DayBookRow; onCancel: () => void }) {
       <TableCell className="whitespace-normal">
         {details}
         {r.note && !payment && <span className="block text-xs text-muted-foreground">{r.note}</span>}
-        {!r.counted && <span className="block text-xs text-muted-foreground">Not counted, it is before the opening balance.</span>}
+        {!r.counted && <span className="block text-xs text-muted-foreground">{r.cancelled ? "Cancelled, not counted." : BEFORE_OPENING}</span>}
       </TableCell>
       <TableCell>{payment ? <Link href={`/payments/${r.id}`} className={LINK}>{r.number}</Link> : transfer ? "Transfer" : ""}</TableCell>
       <TableCell className="text-right">{Number(r.moneyIn) > 0 && formatMoney(r.moneyIn)}</TableCell>
       <TableCell className="text-right">{Number(r.moneyOut) > 0 && formatMoney(r.moneyOut)}</TableCell>
       <TableCell className={`text-right ${r.balance.startsWith("-") ? "text-destructive" : ""}`}>{r.counted ? formatMoney(r.balance) : "—"}</TableCell>
-      <TableCell>{!payment && <RowMenu label={`Actions for ${details}`} items={[{ label: "Cancel entry", onSelect: onCancel, destructive: true }]} />}</TableCell>
+      <TableCell>{!payment && !r.cancelled && <RowMenu label={`Actions for ${details}`} items={[{ label: "Cancel entry", onSelect: onCancel, destructive: true }]} />}</TableCell>
     </TableRow>
   );
 }

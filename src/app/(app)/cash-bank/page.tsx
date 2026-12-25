@@ -5,7 +5,7 @@ import { managerOnly } from "../purchases/manager-only";
 
 export const metadata = { title: "Cash and bank" };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ account?: string; from?: string; to?: string; page?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ account?: string; from?: string; to?: string; page?: string; cancelled?: string }> }) {
   await managerOnly();
   const sp = await searchParams;
   const overview = await moneyOverviewAction();
@@ -16,7 +16,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const today = indiaToday();
   const from = sp.from ?? `${today.slice(0, 7)}-01`;
   const to = sp.to ?? today;
-  const book = chosen ? await dayBookAction({ accountId: chosen.id, from: from || undefined, to: to || undefined, page: Number(sp.page) || 1 }) : null;
+  const cancelled = sp.cancelled === "1";
+  const book = chosen ? await dayBookAction({ accountId: chosen.id, from: from || undefined, to: to || undefined, page: Number(sp.page) || 1, includeCancelled: cancelled }) : null;
   if (book && !book.ok) throw new Error(book.error.message);
-  return <CashBankPage overview={overview.data} accountId={chosen?.id ?? ""} book={book ? book.data : null} from={from} to={to} />;
+  return <CashBankPage overview={overview.data} accountId={chosen?.id ?? ""} book={book ? book.data : null} from={from} to={to} cancelled={cancelled} />;
 }
