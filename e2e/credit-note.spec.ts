@@ -90,6 +90,8 @@ test("sell, get paid, return 2 good and 1 damaged: stock, balance and statement;
 
   await onHandRow(page, s.item);
   await page.getByRole("link", { name: s.item }).first().click();
+  // The dev server can take over 20 s to answer this click in a full run.
+  await expect(page).toHaveURL(/\/stock\/[a-z0-9]+$/, { timeout: 60_000 });
   await expect(page.getByRole("link", { name: `Return ${note}` })).toHaveAttribute("href", noteUrl);
 
   await page.goto(s.url);
