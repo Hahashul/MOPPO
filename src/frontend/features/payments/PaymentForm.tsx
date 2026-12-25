@@ -40,7 +40,7 @@ type Props = {
 
 const CONTROL = "h-11 sm:h-9";
 const OWN_FIELDS = ["amount", "paidOn", "mode", "accountId", "reference", "note", "contactId"];
-type Loaded = { contactId: string; docs: OpenDocument[]; balance: ContactBalance | null };
+type Loaded = { contactId: string; docs: OpenDocument[] | null; balance: ContactBalance | null };
 
 /** Record money in or out, and say which invoices or bills it settles. The service does every sum. */
 export function PaymentForm({ direction, today, contact: initialContact, documentId }: Props) {
@@ -74,26 +74,28 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
     (async () => {
       const [docs, balance] = await Promise.all([listOpenDocumentsAction({ direction, contactId }), contactBalanceAction(contactId)]);
       if (stale) return;
-      const list = docs.ok ? docs.data.documents : [];
+      const list = docs.ok ? docs.data.documents : null;
       setLoaded({ contactId, docs: list, balance: balance.ok ? balance.data : null });
-      const first = list.find((x) => x.documentId === focusDoc.current);
+      const first = list?.find((x) => x.documentId === focusDoc.current);
       focusDoc.current = null;
       follow.current = first ?? null;
       if (first) {
         setSettle({ [first.documentId]: first.due });
         setAmount((a) => a || first.due);
       }
-    })().catch(() => !stale && setLoaded({ contactId, docs: [], balance: null }));
+    })().catch(() => !stale && setLoaded({ contactId, docs: null, balance: null }));
     return () => {
       stale = true;
     };
   }, [contactId, direction]);
 
-  const docs = loaded && loaded.contactId === contactId ? loaded.docs : [];
+  const docs = (loaded && loaded.contactId === contactId && loaded.docs) || [];
+  // Without the list nothing can be settled, so nothing is saved: the money would all stay on account unnoticed.
+  const failed = loaded?.contactId === contactId && loaded?.docs === null;
   const balance = loaded && loaded.contactId === contactId ? loaded.balance : null;
   const loading = Boolean(contactId) && loaded?.contactId !== contactId;
   const allocations = allocationsOf(settle);
-  const ready = Boolean(contactId && amount.trim() && paidOn && !loading);
+  const ready = Boolean(contactId && amount.trim() && paidOn && !loading && !failed);
   const key = ready ? JSON.stringify([contactId, amount.trim(), paidOn, mode, accountId, allocations]) : null;
   const { result, checking } = useDryRun(key, () =>
     recordPaymentAction({ requestId, direction, contactId: contactId!, amount: amount.trim(), mode, accountId, paidOn, allocations, dryRun: true })
@@ -218,6 +220,8 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
                 <p className="text-sm text-muted-foreground">Choose a {d.who.toLowerCase()} to see their open {d.docs}.</p>
               ) : loading ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
+              ) : failed ? (
+                <p role="alert" className="text-sm text-destructive">Couldn&apos;t load the open {d.docs}. Check your connection and reload the page.</p>
               ) : docs.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No open {d.docs}. The whole amount stays on account.</p>
               ) : (

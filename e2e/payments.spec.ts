@@ -123,6 +123,17 @@ test("1b from an invoice the Settle box follows the Amount until the user edits 
   await box.fill("200");
   await page.locator("#amount:visible").fill("700");
   await expect(box).toHaveValue("200");
+
+  // The open invoices don't load: it says so, and nothing can be saved.
+  await page.route("**/payments/new*", (route) => {
+    const body = route.request().postData() ?? "";
+    return body.includes('"direction"') && !body.includes('"requestId"') ? route.abort() : route.continue();
+  });
+  await page.reload();
+  await expect(page.getByText("Couldn't load the open invoices.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  await page.locator("#amount:visible").fill("50");
+  await page.waitForTimeout(2_000);
+  await expect(page.getByRole("button", { name: "Save receipt", exact: true })).toBeDisabled();
 });
 
 test("1c a link clicked while the receipt is saving is held back and the save finishes; amounts are left aligned", async ({ page }) => {
