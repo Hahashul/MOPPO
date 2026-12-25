@@ -112,7 +112,7 @@ test("add a person, set a password, change the role, turn access off", async ({ 
   await person.goto("/items");
   await expect(person).toHaveURL(/\/login/);
   await signInPerson();
-  await expect(person.locator("#login-error")).toHaveText(/Wrong email or password/);
+  await expect(person.locator("#login-error")).toHaveText(/Your access is turned off/);
   await context.close();
 });
 
