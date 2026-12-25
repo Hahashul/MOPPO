@@ -19,6 +19,9 @@ import type { FilterFields } from "./ReportFilters";
 import { dateText, isZero, money, moneyOrDash, monthDates, monthText, qty } from "./format";
 import { ReportTable, type Detail } from "./view";
 import { ReportChart } from "./Charts";
+import { formatMoney } from "@/frontend/features/items/format";
+import { whatsappLink } from "@/frontend/features/print/text";
+import { WhatsAppShare } from "@/frontend/features/print/WhatsAppShare";
 import { StockMeter } from "@/frontend/components/moppo/stock-meter";
 import { fullMoney } from "./chart-format";
 
@@ -34,6 +37,8 @@ export type View = {
   strip: Detail[];
   stripNote?: string;
   heading?: { title: string; caption: string };
+  /** Beside Export and Print. */
+  action?: ReactNode;
   /** Under the table, above the basis line. */
   after?: ReactNode;
   /** Above the totals strip: the report's charts, on screen only. */
@@ -70,6 +75,7 @@ function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
   foot?: (t: T, total: number) => Record<string, ReactNode>;
   after?: (rows: R[]) => ReactNode;
   heading?: (d: D, c: Ctx) => { title: string; caption: string };
+  action?: (d: D, input: Record<string, unknown>, c: Ctx) => ReactNode;
 }): Def["run"] {
   return async (input, all, c) => {
     const first = await o.load(input);
@@ -87,7 +93,7 @@ function paged<R, T, D extends Page<R, T> = Page<R, T>>(o: {
       ok: true,
       data: {
         total: d.total, page: d.page, pageCount: d.pageCount, basis: d.basis,
-        strip: o.strip(d.totals), stripNote: o.stripNote, heading: o.heading?.(d, c), after: o.after?.(rows), chart: o.chart?.(d, input, c),
+        strip: o.strip(d.totals), stripNote: o.stripNote, heading: o.heading?.(d, c), action: o.action?.(d, input, c), after: o.after?.(rows), chart: o.chart?.(d, input, c),
         table: (mode, empty) => {
           const columns = o.columns(rows, c);
           return mode === "print" ? (
@@ -424,6 +430,12 @@ const statement: Def = {
     foot: (t) => ({ doc: "Closing", debit: money(t.debit), credit: money(t.credit), balance: balanceText(t.closing) }),
     after: (rows) => (rows.every((r) => r.type === "OPENING") ? <p className="mt-2 text-sm text-muted-foreground">No entries in this period.</p> : null),
     heading: (d) => ({ title: d.contact.name, caption: d.side === "RECEIVABLE" ? "Customer" : "Supplier" }),
+    action: (d, input, c) => {
+      const to = typeof input.to === "string" && input.to ? input.to : c.today;
+      const due = d.totals.closing.startsWith("-") ? "0" : d.totals.closing;
+      const href = whatsappLink(d.contact.phone, `Hello ${d.contact.name}, your statement up to ${dateText(to)}. Balance due ${formatMoney(due)}.`);
+      return href && <WhatsAppShare href={href} />;
+    },
   }),
 };
 

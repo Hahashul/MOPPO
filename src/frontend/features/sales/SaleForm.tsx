@@ -21,12 +21,14 @@ import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
+import { Switch } from "@/frontend/components/ui/switch";
 import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { formatMoney } from "@/frontend/features/items/format";
 import { fieldErrors, isBlank, isComplete, lineInput, toDraft, type Draft } from "./draft";
 import { OldRates } from "./OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchCustomers } from "./lookups";
+import { DeliveryFields } from "./DeliveryFields";
 import { ProfileMissing, TotalsRows } from "./Totals";
 import { usePreview } from "./use-preview";
 
@@ -51,7 +53,7 @@ const financialYearStart = (today: string) => {
 
 const CONTROL = "h-11 sm:h-9";
 // Where focus goes for a refused field, in page order.
-const FIELD_IDS = ["contactId", "invoiceDate", "dueDate", "buyerStateCode", "note", "reason"];
+const FIELD_IDS = ["contactId", "invoiceDate", "dueDate", "buyerStateCode", "deliveryAddress.line1", "deliveryAddress.city", "deliveryAddress.state", "deliveryAddress.pincode", "note", "reason"];
 
 type PreviewInput = {
   id?: string;
@@ -61,22 +63,23 @@ type PreviewInput = {
   dueDate: string;
   buyerStateCode?: string;
   note: string;
+  deliveryAddress: Draft["delivery"];
   lines: ReturnType<typeof lineInput>[];
 };
 /** What the totals card and the lines show, whichever question was asked. */
-type Shown = Pick<SalePreview, "supplyType" | "supplyTypeKnown" | "lines" | "totals"> & { amend: AmendPreview | null };
+type Shown = Pick<SalePreview, "supplyType" | "supplyTypeKnown" | "lines" | "totals" | "warnings"> & { amend: AmendPreview | null };
 
 async function askDraft(i: PreviewInput) {
-  const res = await saveSaleDraftAction({ contactId: i.contactId, invoiceDate: i.invoiceDate, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines, dryRun: true });
+  const res = await saveSaleDraftAction({ contactId: i.contactId, invoiceDate: i.invoiceDate, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, deliveryAddress: i.deliveryAddress, lines: i.lines, dryRun: true });
   if (!res.ok) return res;
   return { ok: true as const, data: { ...res.data.preview!, amend: null } satisfies Shown };
 }
 
 async function askAmend(i: PreviewInput) {
-  const res = await previewAmendAction({ id: i.id!, version: i.version!, contactId: i.contactId, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, lines: i.lines });
+  const res = await previewAmendAction({ id: i.id!, version: i.version!, contactId: i.contactId, dueDate: i.dueDate, buyerStateCode: i.buyerStateCode, note: i.note, deliveryAddress: i.deliveryAddress, lines: i.lines });
   if (!res.ok) return res;
   const d = res.data;
-  return { ok: true as const, data: { supplyType: d.supplyTypeAfter, supplyTypeKnown: true, lines: d.lines, totals: d.totalsAfter, amend: d } satisfies Shown };
+  return { ok: true as const, data: { supplyType: d.supplyTypeAfter, supplyTypeKnown: true, lines: d.lines, totals: d.totalsAfter, warnings: d.warnings, amend: d } satisfies Shown };
 }
 
 const SUPPLY_WORDS = { INTRA: "CGST + SGST", INTER: "IGST", NONE: "no GST" };
@@ -128,6 +131,25 @@ function Changes({ amend }: { amend: AmendPreview | null }) {
   );
 }
 
+/** What will print under the customer's name. */
+function PrintedAddress({ customer }: { customer: CustomerOption }) {
+  const a = customer.address;
+  // A state on its own is not an address.
+  const text = a && (a.line1 || a.city || a.pincode) && [a.line1, [a.city, a.pincode].filter(Boolean).join(" "), a.state].filter(Boolean).join(", ");
+  return (
+    <p className="mt-2 text-sm text-muted-foreground">
+      {text || (
+        <>
+          No address saved.{" "}
+          <Link href={`/contacts/${customer.id}/edit`} target="_blank" className="text-primary underline-offset-4 hover:underline">
+            Edit contact
+          </Link>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function SaleForm({ sale, today, company }: Props) {
   const router = useRouter();
   const amending = sale?.status === "ISSUED";
@@ -160,6 +182,7 @@ export function SaleForm({ sale, today, company }: Props) {
           dueDate: draft.dueDate,
           buyerStateCode: draft.buyerStateCode || undefined,
           note: draft.note,
+          deliveryAddress: draft.delivery,
           lines: priced.map(lineInput),
         }
       : null,
@@ -183,7 +206,8 @@ export function SaleForm({ sale, today, company }: Props) {
   }
 
   function pickCustomer(c: CustomerOption | null) {
-    edit({ customer: c, buyerStateCode: c?.stateCode ?? "" }, "contactId", "buyerStateCode");
+    // The delivery address belongs to the customer it was typed for.
+    edit({ customer: c, buyerStateCode: c?.stateCode ?? "", delivery: null }, "contactId", "buyerStateCode", "deliveryAddress");
   }
 
   const [walkInBusy, setWalkInBusy] = useState(false);
@@ -211,6 +235,7 @@ export function SaleForm({ sale, today, company }: Props) {
           dueDate: draft.dueDate,
           buyerStateCode: draft.buyerStateCode || undefined,
           note: draft.note,
+          deliveryAddress: draft.delivery,
           lines: lines.map(lineInput),
         };
         const res = amending
@@ -314,6 +339,7 @@ export function SaleForm({ sale, today, company }: Props) {
                 className={`${CONTROL} w-full`}
               />
               {amending && !company.canEdit && <p className="mt-2 text-sm text-muted-foreground">Only an owner or admin can change the customer of an issued invoice.</p>}
+              {customer && <PrintedAddress customer={customer} />}
               {!amending && (
                 <Button type="button" variant="outline" className="mt-2 h-11 w-full sm:h-9 sm:w-auto" onClick={pickWalkIn} disabled={walkInBusy}>
                   {walkInBusy ? "Finding…" : "Walk-in customer"}
@@ -387,6 +413,18 @@ export function SaleForm({ sale, today, company }: Props) {
                 </ComboboxContent>
               </Combobox>
             </FormField>
+            <div className="space-y-4 sm:col-span-2">
+              <label className="flex w-fit items-center gap-2 text-sm font-medium">
+                <Switch
+                  checked={draft.delivery !== null}
+                  onCheckedChange={(on) => edit({ delivery: on ? { line1: "", city: "", state: "", pincode: "" } : null }, "deliveryAddress")}
+                />
+                Deliver to another address
+              </label>
+              {draft.delivery && (
+                <DeliveryFields value={draft.delivery} errors={shown} onChange={(delivery, field) => edit({ delivery }, `deliveryAddress.${field}`)} />
+              )}
+            </div>
             <FormField label="Note" optional id="note" error={shown.note} wide>
               <Textarea id="note" rows={2} maxLength={500} value={draft.note} onChange={(e) => edit({ note: e.target.value }, "note")} />
             </FormField>
@@ -431,6 +469,11 @@ export function SaleForm({ sale, today, company }: Props) {
                   </AlertDescription>
                 </Alert>
               )}
+              {preview?.warnings.map((w) => (
+                <Alert key={w}>
+                  <AlertDescription>{w}</AlertDescription>
+                </Alert>
+              ))}
               {result?.failed && !calculating ? (
                 <div className="text-sm">
                   <p className="text-muted-foreground">Couldn&apos;t work out the totals.</p>

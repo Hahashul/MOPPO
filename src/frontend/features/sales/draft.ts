@@ -1,6 +1,6 @@
 // The invoice form's values and how they map to the service's input and error paths.
 // No money maths: amounts and totals only ever come back from the service.
-import type { CustomerOption, SaleError, SaleView, SellableItemOption } from "@/backend/modules/sales/schema";
+import type { CustomerOption, PostalAddress, SaleError, SaleView, SellableItemOption } from "@/backend/modules/sales/schema";
 
 export type LineItem = Pick<SellableItemOption, "id" | "name" | "unit" | "wholeNumbers" | "tracksStock"> & { onHand?: string | null };
 
@@ -20,6 +20,8 @@ export type Draft = {
   /** The buyer's state, 2 digits; the customer's GSTIN overrides it. */
   buyerStateCode: string;
   note: string;
+  /** Delivered somewhere else than the customer's address; null: not. */
+  delivery: PostalAddress | null;
   /** Only when editing an issued invoice. */
   reason: string;
   lines: DraftLine[];
@@ -28,14 +30,15 @@ export type Draft = {
 export const emptyLine = (key: string): DraftLine => ({ key, item: null, quantity: "", unitPrice: "", taxRate: "" });
 
 export function toDraft(sale: SaleView | null, today: string): Draft {
-  if (!sale) return { customer: null, invoiceDate: today, dueDate: "", buyerStateCode: "", note: "", reason: "", lines: [emptyLine("l0")] };
+  if (!sale) return { customer: null, invoiceDate: today, dueDate: "", buyerStateCode: "", note: "", delivery: null, reason: "", lines: [emptyLine("l0")] };
   const b = sale.buyer;
   return {
-    customer: { id: b.contactId, name: b.name, gstin: b.gstin, stateCode: b.stateCode, stateName: b.stateName },
+    customer: { id: b.contactId, name: b.name, gstin: b.gstin, stateCode: b.stateCode, stateName: b.stateName, address: b.address },
     invoiceDate: sale.invoiceDate,
     dueDate: sale.dueDate ?? "",
     buyerStateCode: b.stateCode ?? "",
     note: sale.note ?? "",
+    delivery: sale.deliveryAddress,
     reason: "",
     lines: sale.lines.map((l) => ({
       key: `l${l.lineNo}`,

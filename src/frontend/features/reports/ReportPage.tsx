@@ -135,7 +135,14 @@ export async function ReportPage({ report, path, sp, contactId, tabs, title, cap
         caption={
           heading ? [heading.caption, statementContact?.code].filter(Boolean).join(" · ") : (caption ?? def.caption(ctx)) || undefined
         }
-        action={forbidden ? undefined : <ReportActions report={report} query={query} disabled={!view || view.total === 0} />}
+        action={
+          forbidden ? undefined : (
+            <>
+              {view?.action}
+              <ReportActions report={report} query={query} disabled={!view || view.total === 0} />
+            </>
+          )
+        }
       />
       {!forbidden && tabs}
       {forbidden ? (

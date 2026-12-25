@@ -76,6 +76,12 @@ export function SaleViewPage({ sale, shortages, canEditCompany, creditLimit }: P
         action={<SaleButtons sale={sale} shortages={shortages} creditLimit={creditLimit} />}
       />
       <CancelledNote sale={sale} />
+      {sale.status !== "CANCELLED" &&
+        sale.warnings.map((w) => (
+          <Alert key={w}>
+            <AlertDescription>{w}</AlertDescription>
+          </Alert>
+        ))}
       {sale.closed && (
         <Alert>
           <AlertDescription>
