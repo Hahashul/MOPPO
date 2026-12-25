@@ -4,9 +4,12 @@ import { callService } from "@/backend/lib/action";
 import type { Ctx } from "@/backend/lib/ctx";
 import type {
   CancelInput,
+  CancelRunInput,
+  CloseOrderInput,
   CompleteInput,
   CreateOrderInput,
   CreateRecipeInput,
+  FinishRunInput,
   ListOrdersInput,
   ListRecipesInput,
   LookupInput,
@@ -18,10 +21,13 @@ import type {
 } from "./schema";
 import {
   cancelOrder,
+  cancelRun,
+  closeOrder,
   completeOrder,
   createOrder,
   createRecipe,
   discardOrder,
+  finishRun,
   getOrder,
   getRecipe,
   listOrders,
@@ -86,6 +92,15 @@ export async function completeOrderAction(input: CompleteInput) {
 }
 export async function cancelOrderAction(input: CancelInput) {
   return call((ctx) => cancelOrder(ctx, input), isWrite(input) ? PRODUCTION_AND_STOCK : undefined);
+}
+export async function finishRunAction(input: FinishRunInput) {
+  return call((ctx) => finishRun(ctx, input), isWrite(input) ? PRODUCTION_AND_STOCK : undefined);
+}
+export async function closeOrderAction(input: CloseOrderInput) {
+  return call((ctx) => closeOrder(ctx, input), PRODUCTION);
+}
+export async function cancelRunAction(input: CancelRunInput) {
+  return call((ctx) => cancelRun(ctx, input), isWrite(input) ? PRODUCTION_AND_STOCK : undefined);
 }
 export async function getOrderAction(id: string) {
   return call((ctx) => getOrder(ctx, { id }));

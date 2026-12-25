@@ -101,6 +101,7 @@ async function fill({ company, owner }: Co) {
     },
   });
   await prisma.productionOrderLine.create({ data: { ...line, orderId: order.id, role: "CONSUME", quantity: "1" } });
+  await prisma.productionRun.create({ data: { companyId, orderId: order.id, runNo: 1, goodQuantity: "1", rejectedQuantity: "0", materialCost: "1", date: new Date(), requestKey: "qa-run", createdById } });
   await prisma.auditLog.create({ data: { companyId, entity: "Item", action: "CREATE" } });
 }
 

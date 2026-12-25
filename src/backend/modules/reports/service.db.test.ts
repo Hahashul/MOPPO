@@ -231,6 +231,13 @@ beforeAll(async () => {
       },
     });
     orders.push(o.id);
+    // A completed order has one run, dated by its India day; a cancelled one's run doesn't count.
+    await prisma.productionRun.create({
+      data: {
+        companyId: T7.company.id, orderId: o.id, runNo: 1, status: status === "COMPLETED" ? "ACTIVE" : "CANCELLED", goodQuantity: quantity, rejectedQuantity: "0", materialCost: cost ?? "0",
+        date: new Date(T(at ?? "2026-05-02T10:00:00Z").getTime() + 330 * 60_000), requestKey: `r${++seq}`, createdById: T7.owner.userId,
+      },
+    });
     return o;
   };
   const o1 = await order("COMPLETED", "10", "50", "2026-04-12T10:00:00Z");

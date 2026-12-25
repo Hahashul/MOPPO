@@ -3,6 +3,7 @@ import { Badge } from "@/frontend/components/ui/badge";
 
 const CHIPS: Record<OrderView["status"], [label: string, tone: string]> = {
   DRAFT: ["Draft", "text-foreground"],
+  PART_DONE: ["Part done", "text-foreground"],
   COMPLETED: ["Completed", "text-success"],
   CANCELLED: ["Cancelled", "text-muted-foreground"],
 };

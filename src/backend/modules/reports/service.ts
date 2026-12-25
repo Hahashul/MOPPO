@@ -694,40 +694,42 @@ const lowStockDef: Def<LowFilter, LowStockRow, { count: number }> = {
 // ---------- R10: production output ----------
 
 type ProductionFilter = Range & { outputItemId?: string; page: number };
+// Active runs, by the date of the run: an order made in parts counts each part when it was made.
 const productionSql = (co: string, f: ProductionFilter) => Prisma.sql`
-  FROM "ProductionOrder" o WHERE o."companyId" = ${co} AND o.status = 'COMPLETED'
-  AND o."completedAt" >= ${istStart(f.from)} AND o."completedAt" < ${istEnd(f.to)} ${f.outputItemId ? Prisma.sql`AND o."outputItemId" = ${f.outputItemId}` : Prisma.empty}`;
+  FROM "ProductionRun" r JOIN "ProductionOrder" o ON o.id = r."orderId" AND o."companyId" = ${co}
+  WHERE r."companyId" = ${co} AND r.status = 'ACTIVE'
+  AND r.date >= ${f.from}::date AND r.date <= ${f.to}::date ${f.outputItemId ? Prisma.sql`AND o."outputItemId" = ${f.outputItemId}` : Prisma.empty}`;
 
 const productionDef: Def<ProductionFilter, ProductionRow, { orders: number; componentCost: string }, ProductionChart> = {
   access: "report.full",
   parse: withRange(productionInput),
   rows: async (client, co, f, skip, take) => {
-    const rows = await client.$queryRaw<{ recipeId: string; outputItemId: string; name: string; unit: string; orders: number; quantity: unknown; cost: unknown }[]>`
-      SELECT o."recipeId", (array_agg(o."outputItemId" ORDER BY o."completedAt" DESC))[1] AS "outputItemId",
-        (array_agg(o."outputItemName" ORDER BY o."completedAt" DESC))[1] AS name, (array_agg(o."outputUnitName" ORDER BY o."completedAt" DESC))[1] AS unit,
-        count(*)::int AS orders, SUM(o.quantity) AS quantity, COALESCE(SUM(o."componentCost"), 0) AS cost
+    const rows = await client.$queryRaw<{ recipeId: string; outputItemId: string; name: string; unit: string; orders: number; good: unknown; rejected: unknown; cost: unknown }[]>`
+      SELECT o."recipeId", (array_agg(o."outputItemId" ORDER BY r.date DESC, r."createdAt" DESC))[1] AS "outputItemId",
+        (array_agg(o."outputItemName" ORDER BY r.date DESC, r."createdAt" DESC))[1] AS name, (array_agg(o."outputUnitName" ORDER BY r.date DESC, r."createdAt" DESC))[1] AS unit,
+        count(DISTINCT o.id)::int AS orders, SUM(r."goodQuantity") AS good, SUM(r."rejectedQuantity") AS rejected, SUM(r."materialCost") AS cost
       ${productionSql(co, f)} GROUP BY o."recipeId" ORDER BY 3, o."recipeId" LIMIT ${take} OFFSET ${skip}`;
     return rows.map((r) => ({
-      recipeId: r.recipeId, outputItemId: r.outputItemId, outputItemName: r.name, unit: r.unit, orders: r.orders, quantity: q3(r.quantity), componentCost: m2(r.cost),
+      recipeId: r.recipeId, outputItemId: r.outputItemId, outputItemName: r.name, unit: r.unit, orders: r.orders, quantity: q3(r.good), rejected: q3(r.rejected), componentCost: m2(r.cost),
       href: `/production/recipes/${r.recipeId}/edit`,
     }));
   },
   count: async (client, co, f) => (await client.$queryRaw<{ n: number }[]>`SELECT count(DISTINCT o."recipeId")::int AS n ${productionSql(co, f)}`)[0].n,
   totals: async (client, co, f) => {
-    const [r] = await client.$queryRaw<{ orders: number; cost: unknown }[]>`SELECT count(*)::int AS orders, COALESCE(SUM(o."componentCost"), 0) AS cost ${productionSql(co, f)}`;
+    const [r] = await client.$queryRaw<{ orders: number; cost: unknown }[]>`SELECT count(DISTINCT o.id)::int AS orders, COALESCE(SUM(r."materialCost"), 0) AS cost ${productionSql(co, f)}`;
     return { orders: r.orders, componentCost: m2(r.cost) };
   },
   chart: async (client, co, f) => {
     const months = await client.$queryRaw<{ m: string; orders: number; quantity: unknown }[]>`
-      SELECT to_char((o."completedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS m, count(*)::int AS orders, COALESCE(SUM(o.quantity), 0) AS quantity
+      SELECT to_char(r.date, 'YYYY-MM') AS m, count(DISTINCT o.id)::int AS orders, SUM(r."goodQuantity") AS quantity
       ${productionSql(co, f)} GROUP BY 1`;
     const by = new Map(months.map((x) => [x.m, x]));
     return { byMonth: monthsOf(f).map((month) => ({ month, orders: by.get(month)?.orders ?? 0, quantity: f.outputItemId ? q3(by.get(month)?.quantity) : null })) };
   },
   basis: (f) => BASIS.production(f),
-  headers: ["Item made", "Unit", "Orders", "Quantity made", "Component cost"],
-  cells: (r) => [r.outputItemName, r.unit, String(r.orders), r.quantity, r.componentCost],
-  totalCells: (t) => ["Total", "", String(t.orders), "", t.componentCost],
+  headers: ["Item made", "Unit", "Orders", "Good", "Rejected", "Component cost"],
+  cells: (r) => [r.outputItemName, r.unit, String(r.orders), r.quantity, r.rejected, r.componentCost],
+  totalCells: (t) => ["Total", "", String(t.orders), "", "", t.componentCost],
   file: (f) => `production_${f.from}_${f.to}.csv`,
 };
 

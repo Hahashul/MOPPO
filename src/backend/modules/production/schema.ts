@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { isoDate } from "@/backend/lib/date";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
-import { quantitySchema, MAX_QUANTITY, REF } from "@/backend/modules/stock/schema";
+import { quantityProblem, quantitySchema, MAX_QUANTITY, REF } from "@/backend/modules/stock/schema";
 
 // The production module's contract (T08 plan): every input, output, error code and
 // idempotency key. Screens and the future Moppo agent use exactly these shapes.
@@ -30,6 +31,9 @@ export const PRODUCTION_ERROR_CODES = [
   "NO_ACTIVE_RECIPE",
   "ORDER_NOT_DRAFT",
   "ORDER_NOT_COMPLETED",
+  "ORDER_NOT_PART_DONE",
+  "NOT_LAST_RUN",
+  "TOO_MANY_PIECES",
   "INSUFFICIENT_STOCK",
   "OUTPUT_IN_USE",
   "NO_LOCATION",
@@ -112,7 +116,12 @@ export const refuse = {
   }),
   keyReused: (): ProductionError => ({ code: "KEY_REUSED", message: "This request was already used for a different order. Reload the page and try again." }),
   notDraft: (): ProductionError => ({ code: "ORDER_NOT_DRAFT", message: "This order is no longer a draft." }),
-  notCompleted: (): ProductionError => ({ code: "ORDER_NOT_COMPLETED", message: "Only a completed order can be cancelled. Discard a draft instead." }),
+  notCompleted: (): ProductionError => ({ code: "ORDER_NOT_COMPLETED", message: "Only an order with something made can be cancelled. Discard a draft instead." }),
+  notPartDone: (): ProductionError => ({ code: "ORDER_NOT_PART_DONE", message: "Only an order that is part done can be closed." }),
+  notLastRun: (): ProductionError => ({ code: "NOT_LAST_RUN", message: "Cancel the last run first." }),
+  runNotFound: (): ProductionError => ({ code: "NOT_FOUND", message: "This run doesn't exist. Reload the page and try again." }),
+  tooManyPieces: (left: string): ProductionError => ({ code: "TOO_MANY_PIECES", message: `Only ${left} left to make.`, field: "good" }),
+  futureDate: (): ProductionError => ({ code: "INVALID_INPUT", message: "The date can't be in the future.", field: "date" }),
   tooMany: (): ProductionError => ({ code: "INVALID_INPUT", message: `A recipe can have up to ${MAX_LINES} parts.`, field: "lines" }),
   noLines: (): ProductionError => ({ code: "INVALID_INPUT", message: "Add at least one part.", field: "lines" }),
   duplicate: (name: string, field: string): ProductionError => ({ code: "INVALID_INPUT", message: `${name} is listed twice. Merge the two lines into one.`, field }),
@@ -126,9 +135,9 @@ export const refuse = {
     message: `The quantity of ${name} for this order is too large.`,
     field,
   }),
-  outputInUse: (name: string, onHand: string, made: string, unit: string): ProductionError => ({
+  outputInUse: (name: string, onHand: string, made: string, unit: string, by: "order" | "run"): ProductionError => ({
     code: "OUTPUT_IN_USE",
-    message: `Can't cancel: only ${onHand} of the ${made} ${unit} of ${name} made by this order are still in stock.`,
+    message: `Can't cancel: only ${onHand} of the ${made} ${unit} of ${name} made ${by === "run" ? "in this run" : "by this order"} are still in stock.`,
     details: { onHand, made, unit },
   }),
   retry: (): ProductionError => ({
@@ -148,8 +157,10 @@ export { REF };
 export const keys = {
   newRecipe: (requestId: string) => `RECIPE_NEW:${requestId}`,
   newOrder: (requestId: string) => `PRODUCTION_NEW:${requestId}`,
-  stock: (orderId: string, lineNo: number) => `${REF.PRODUCTION}:${orderId}:${lineNo}`,
-  stockBack: (orderId: string, lineNo: number) => `${REF.PRODUCTION_CANCEL}:${orderId}:${lineNo}`,
+  // Run 1 keeps the key orders had before there were runs; later runs add their number.
+  stock: (orderId: string, lineNo: number, runNo = 1) => `${REF.PRODUCTION}:${orderId}:${lineNo}${runNo > 1 ? `:${runNo}` : ""}`,
+  stockBack: (orderId: string, lineNo: number, runNo = 1) => `${REF.PRODUCTION_CANCEL}:${orderId}:${lineNo}${runNo > 1 ? `:${runNo}` : ""}`,
+  run: (requestId: string) => `PRODUCTION_RUN:${requestId}`,
 };
 
 // ---------- Pure rules ----------
@@ -234,6 +245,33 @@ export type OrderRefInput = z.input<typeof orderRefInput>;
 export const completeInput = z.object({ id: id("Choose an order."), version, dryRun });
 export type CompleteInput = z.input<typeof completeInput>;
 
+// Good or rejected pieces of one run: 0 or blank is allowed for one of the two.
+const pieces = z.string({ message: "Enter a quantity." }).trim().default("0").transform((v) => v || "0").superRefine((v, c) => {
+  const problem = /^0+(\.0{1,3})?$/.test(v) ? null : quantityProblem(v);
+  if (problem) c.addIssue({ code: "custom", message: problem });
+});
+
+export const finishRunInput = z
+  .object({
+    id: id("Choose an order."),
+    version,
+    requestId: requestId("run"),
+    good: pieces,
+    rejected: pieces,
+    date: z.string().refine(isoDate, "Enter a date.").optional(), // today (India) when left out
+    note: notes,
+    dryRun,
+  })
+  .refine((v) => Number(v.good) + Number(v.rejected) > 0, { path: ["good"], message: "Enter good or rejected pieces." });
+export type FinishRunInput = z.input<typeof finishRunInput>;
+
+export const closeOrderInput = z.object({
+  id: id("Choose an order."),
+  version,
+  reason: z.string({ message: "Give a reason." }).trim().min(3, "Give a reason of at least 3 characters.").max(200, "Keep the reason to 200 characters."),
+});
+export type CloseOrderInput = z.input<typeof closeOrderInput>;
+
 export const cancelInput = z.object({
   id: id("Choose an order."),
   version,
@@ -241,6 +279,9 @@ export const cancelInput = z.object({
   dryRun,
 });
 export type CancelInput = z.input<typeof cancelInput>;
+
+export const cancelRunInput = cancelInput.extend({ runNo: z.number().int().min(1) });
+export type CancelRunInput = z.input<typeof cancelRunInput>;
 
 export const idInput = z.object({ id: id("Choose a record.") });
 
@@ -255,7 +296,7 @@ export type ListRecipesInput = z.input<typeof listRecipesInput>;
 
 export const listOrdersInput = z.object({
   q: z.string().trim().max(100).optional().catch(undefined), // number or output item name
-  status: z.enum(["all", "DRAFT", "COMPLETED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
+  status: z.enum(["all", "DRAFT", "PART_DONE", "COMPLETED", "CANCELLED", "DISCARDED"]).default("all").catch("all"), // "all" leaves discarded drafts out
   page: z.coerce.number().int().min(1).default(1).catch(1),
 });
 export type ListOrdersInput = z.input<typeof listOrdersInput>;
@@ -320,14 +361,15 @@ export type OrderLineView = {
   unitName: string;
   quantity: DecimalText;
   recipeQuantity: DecimalText | null; // CONSUME lines: the recipe's own quantity
-  unitCost: DecimalText | null; // null until completed
-  lineCost: DecimalText | null;
+  unitCost: DecimalText | null; // null until the first run
+  lineCost: DecimalText | null; // parts: what the runs used; output: what the order cost
+  used: DecimalText | null; // parts: used by the active runs; output: good pieces made
 };
 
 export type OrderView = {
   id: string;
-  status: "DRAFT" | "COMPLETED" | "CANCELLED";
-  number: string | null; // PRD/2026-27/0001 once completed; null for a draft and a discarded draft
+  status: OrderStatus;
+  number: string | null; // PRD/2026-27/0001 from the first run; null for a draft and a discarded draft
   version: number;
   recipeId: string;
   recipeVersion: number;
@@ -351,13 +393,29 @@ export type OrderView = {
   cancelledAt: string | null;
   source: "USER" | "AGENT" | "SYSTEM";
   agentId: string | null;
-  can: { editQuantity: boolean; refresh: boolean; complete: boolean; discard: boolean; cancel: boolean };
+  madeQuantity: DecimalText; // good pieces in active runs
+  rejectedQuantity: DecimalText;
+  leftQuantity: DecimalText; // still to make; "0" once completed or closed
+  runs: RunView[];
+  closed: { by: Person; at: string; reason: string } | null;
+  itemCost: DecimalText | null; // the made item's cost today
+  // complete covers "Finish the rest" and "Finish some". cancel: the only run (cancelOrderAction); cancelRun: the last of several.
+  can: { editQuantity: boolean; refresh: boolean; complete: boolean; discard: boolean; cancel: boolean; close: boolean; cancelRun: boolean };
+};
+
+export type OrderStatus = "DRAFT" | "PART_DONE" | "COMPLETED" | "CANCELLED";
+export type RunView = {
+  runNo: number; status: "ACTIVE" | "CANCELLED"; date: string; good: DecimalText; rejected: DecimalText;
+  cost: DecimalText | null; costPerPiece: DecimalText | null; note: string | null; by: Person; createdAt: string;
+  cancelledBy: Person | null; cancelledAt: string | null; cancelReason: string | null;
 };
 
 export type OrderSummary = {
   id: string;
-  status: "DRAFT" | "COMPLETED" | "CANCELLED";
+  status: OrderStatus;
   number: string | null;
+  madeQuantity: DecimalText;
+  rejectedQuantity: DecimalText;
   outputItemName: string;
   recipeName: string; // a recipe is named after the item it makes
   unit: string;
@@ -368,7 +426,9 @@ export type OrderSummary = {
 };
 export type OrderList = { items: OrderSummary[]; total: number; page: number; pageSize: number };
 
-export type DraftLine = { lineNo: number; role: "CONSUME" | "PRODUCE"; itemId: string; itemName: string; unitName: string; quantity: DecimalText; recipeQuantity: DecimalText | null };
+export type DraftLine = { lineNo: number; role: "CONSUME" | "PRODUCE"; itemId: string; itemName: string; unitName: string; quantity: DecimalText; recipeQuantity: DecimalText | null;
+  onHand?: DecimalText; shortBy?: DecimalText; // parts, on a createOrder dry run only
+};
 export type SaveOrderResult = { order: OrderView | null; lines: DraftLine[]; changed: boolean; replayed: boolean };
 
 /** One line of the shortage check, for the preview and the dry run. */
@@ -385,5 +445,10 @@ export type StockCheckLine = {
 };
 export type CompletionPreview = { ok: boolean; lines: StockCheckLine[]; shortages: StockCheckLine[]; costExcludes: string[] };
 
-export type CompleteResult = { order: OrderView; lines: StockCheckLine[]; costExcludes: string[]; replayed: boolean };
+// What a run makes and does to cost. itemCost -> newItemCost: newItemCost is null when the item's cost stays.
+export type RunPreview = {
+  good: DecimalText; rejected: DecimalText; madeAfter: DecimalText; rejectedAfter: DecimalText;
+  costPerPiece: DecimalText | null; itemCost: DecimalText | null; newItemCost: DecimalText | null;
+};
+export type CompleteResult = { order: OrderView; lines: StockCheckLine[]; costExcludes: string[]; replayed: boolean; run: RunPreview | null };
 export type CancelResult = { order: OrderView; lines: StockCheckLine[]; replayed: boolean };

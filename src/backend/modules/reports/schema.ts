@@ -209,7 +209,7 @@ export type LowStockRow = {
   itemId: string; name: string; sku: string; unit: string; onHand: DecimalText; reorderLevel: DecimalText; shortBy: DecimalText; href: string;
 };
 export type ProductionRow = {
-  recipeId: string; outputItemId: string; outputItemName: string; unit: string; orders: number; quantity: DecimalText; componentCost: DecimalText; href: string;
+  recipeId: string; outputItemId: string; outputItemName: string; unit: string; orders: number; quantity: DecimalText /* good */; rejected: DecimalText; componentCost: DecimalText; href: string;
 };
 
 export type ExportFile = { filename: string; rows: AsyncIterable<string[]> };
@@ -234,7 +234,7 @@ export const BASIS = {
   valuation: () => "On hand times the item's current cost price.",
   movement: (r: Range) => `Stock lines dated ${span(r)}: opening, what came in, what went out, and closing.`,
   lowStock: () => "Active items at or below their reorder level now.",
-  production: (r: Range) => `Completed production orders finished ${span(r)}, per recipe.`,
+  production: (r: Range) => `Good and rejected pieces and part cost of production runs dated ${span(r)}, per recipe. Cancelled runs are left out.`,
 };
 
 /** One choice in a report's item picker. */

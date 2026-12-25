@@ -164,7 +164,7 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
         });
         return { rows: rows.map((r) => ({ invoiceId: r.id, number: r.number, customer: r.buyerName, date: day(r.invoiceDate), total: m2(r.total), status: r.status })) };
       }],
-      "orders-to-finish": ["production.read", async () => ({ count: await client.productionOrder.count({ where: { status: "DRAFT" } }) })],
+      "orders-to-finish": ["production.read", async () => ({ count: await client.productionOrder.count({ where: { status: { in: ["DRAFT", "PART_DONE"] } } }) })],
       "low-stock": ["stock.read", async () => {
         const r = await low();
         return {
@@ -202,7 +202,7 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
     const [tracked, recipes, openOrders, any] = await Promise.all([
       client.itemKind.count({ where: { tracksStock: true }, take: 1 }),
       client.recipe.count({ where: { isActive: true }, take: 1 }),
-      client.productionOrder.count({ where: { status: "DRAFT" }, take: 1 }),
+      client.productionOrder.count({ where: { status: { in: ["DRAFT", "PART_DONE"] } }, take: 1 }),
       anyInvoices(),
     ]);
     const list = cardsFor(role, view).filter(

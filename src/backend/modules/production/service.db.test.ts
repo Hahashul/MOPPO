@@ -9,7 +9,10 @@ import { checkBalances, getItemLedger, postAdjustment, postOpeningStock } from "
 import type { OrderView } from "./schema";
 import {
   cancelOrder,
+  cancelRun,
+  closeOrder,
   completeOrder,
+  finishRun,
   createOrder,
   createRecipe,
   discardOrder,
@@ -348,7 +351,7 @@ describe("completing", () => {
       ["PRODUCTION_IN", "PRODUCTION", "3", `PRODUCTION:${d.id}:3`],
     ]);
     // the output's own cost price is never changed by production
-    expect(await costOf(widget.id)).toBe("0");
+    expect(await costOf(widget.id)).toBe("23.5"); // D21: the run sets the made item's cost
     expect(await costOf(steel.id)).toBe("10");
     expect(await audits(A.company.id, "ProductionOrder", "COMPLETE")).toBeGreaterThanOrEqual(1);
 
@@ -404,16 +407,9 @@ describe("completing", () => {
 
   it("a refused completion leaves no stock and no number, and numbers have no gaps", async () => {
     const { widget, steel, screw } = await widgetSetup(A, "10", "10");
-    const d = await draft(A.owner, widget.id, "1");
-    // a fraction on a line whose unit then becomes whole-numbers-only: refused, nothing posted
-    await prisma.productionOrderLine.updateMany({ where: { orderId: d.id, itemId: steel.id }, data: { quantity: "2.5" } });
-    await prisma.unit.update({ where: { id: A.kg.id }, data: { wholeNumbers: true } });
-    try {
-      const r = await completeOrder(A.owner, { id: d.id, version: d.version });
-      expect(r).toMatchObject({ ok: false, error: { code: "WHOLE_NUMBER_REQUIRED", message: expect.stringContaining(steel.name) } });
-    } finally {
-      await prisma.unit.update({ where: { id: A.kg.id }, data: { wholeNumbers: false } });
-    }
+    const d = await draft(A.owner, widget.id, "100"); // more than the parts on hand
+    const r = await completeOrder(A.owner, { id: d.id, version: d.version });
+    expect(r).toMatchObject({ ok: false, error: { message: expect.stringContaining(steel.name) } });
     expect(await onHand(steel.id)).toBe("10");
     expect(await onHand(screw.id)).toBe("10");
     expect(await moves(d.id)).toHaveLength(0);
@@ -647,16 +643,14 @@ describe("costs, replays and locks", () => {
     expect(await createOrder(A.owner, { requestId, outputItemId: other.widget.id, quantity: "2" })).toMatchObject({ ok: false, error: { code: "KEY_REUSED" } });
   });
 
-  it("refuses to cancel when the stock lines don't match the order lines", async () => {
+  it("refuses to cancel when the stock lines don't match what the run made", async () => {
     const { widget } = await widgetSetup(A);
     const done = await complete(A.owner, await draft(A.owner, widget.id, "1"));
-    const extra = await prisma.productionOrderLine.create({
-      data: { companyId: A.company.id, orderId: done.order.id, lineNo: 9, role: "CONSUME", itemId: widget.id, itemName: widget.name, unitName: "pcs", quantity: "1" },
-    });
+    await prisma.productionRun.updateMany({ where: { orderId: done.order.id }, data: { goodQuantity: "2" } });
     const r = await cancelOrder(A.owner, { id: done.order.id, version: done.order.version, reason: "qa mismatch" }).catch((e: Error) => e);
     expect(r instanceof Error || r.ok === false).toBe(true);
     expect((await prisma.productionOrder.findUniqueOrThrow({ where: { id: done.order.id } })).status).toBe("COMPLETED");
-    await prisma.productionOrderLine.delete({ where: { id: extra.id } });
+    await prisma.productionRun.updateMany({ where: { orderId: done.order.id }, data: { goodQuantity: "1" } });
   });
 
   it("completing waits for a recipe that is being changed (the recipe row is held FOR SHARE)", async () => {
@@ -677,4 +671,129 @@ describe("costs, replays and locks", () => {
     await holder;
     expect(await completing).toMatchObject({ ok: true });
   });
+});
+
+describe("in parts", () => {
+  /** 100 widgets need 200 kg steel (cost 10) and 100 screws (3.50); stock is topped up to cover rejects. */
+  async function hundred() {
+    const s = await widgetSetup(A);
+    for (const [itemId, quantity] of [[s.steel.id, "110"], [s.screw.id, "5"]]) {
+      expect(await postAdjustment(A.owner, { itemId, direction: "IN", quantity, note: "QA top up", requestId: randomUUID() })).toMatchObject({ ok: true });
+    }
+    return { ...s, d: await draft(A.owner, s.widget.id, "100") };
+  }
+  const some = (o: OrderView, good: string, rejected = "0", over: Record<string, unknown> = {}) =>
+    finishRun(A.staff, { id: o.id, version: o.version, requestId: randomUUID(), good, rejected, ...over });
+  const must = async <T>(p: Promise<{ ok: true; data: T } | { ok: false; error: unknown }>) => {
+    const r = await p;
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    return r.data;
+  };
+  const view = async (id: string) => must(getOrder(A.owner, { id }));
+  const itemCost = async (id: string) => (await prisma.item.findUniqueOrThrow({ where: { id } })).costPrice.toString();
+  const why = "qa wrong count";
+
+  it("40, then 57 good with 3 rejected: not done at 97; run 2 short, cancelled and made again with new keys", async () => {
+    const { widget, steel, screw, d } = await hundred();
+    const req = randomUUID();
+    const input = { id: d.id, version: d.version, requestId: req, good: "40", note: "QA first" };
+    const first = await must(finishRun(A.staff, input));
+    expect(first.order).toMatchObject({ status: "PART_DONE", madeQuantity: "40", leftQuantity: "60", componentCost: null });
+    expect(first.run).toMatchObject({ costPerPiece: null, newItemCost: null }); // staff see no cost
+    expect(await must(finishRun(A.staff, input))).toMatchObject({ replayed: true }); // double tap
+    expect(await finishRun(A.staff, { ...input, good: "41" })).toMatchObject({ ok: false, error: { code: "KEY_REUSED" } });
+    expect(await onHand(widget.id)).toBe("40");
+    expect(await itemCost(widget.id)).toBe("23.5");
+
+    let o = await view(d.id);
+    expect(await some(o, "61")).toMatchObject({ ok: false, error: { code: "TOO_MANY_PIECES", message: "Only 60 left to make." } });
+    expect(await some(o, "0", "0")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    expect(await some(o, "1", "0", { date: "2999-01-01" })).toMatchObject({ ok: false, error: { field: "date" } });
+    expect(await some(o, "60", "900")).toMatchObject({ ok: false, error: { code: "INSUFFICIENT_STOCK" } });
+    expect(await discardOrder(A.owner, { id: o.id, version: o.version })).toMatchObject({ ok: false, error: { code: "ORDER_NOT_DRAFT" } });
+
+    const dry = await must(finishRun(A.owner, { id: o.id, version: o.version, requestId: randomUUID(), good: "57", rejected: "3", dryRun: true }));
+    expect(dry.run).toMatchObject({ madeAfter: "97", rejectedAfter: "3", costPerPiece: "24.7368", itemCost: "23.5", newItemCost: "24.74" });
+    expect((await view(d.id)).runs).toHaveLength(1);
+
+    const second = await must(some(o, "57", "3"));
+    expect(second.order).toMatchObject({ status: "PART_DONE", madeQuantity: "97", rejectedQuantity: "3", leftQuantity: "3" });
+    o = await view(d.id);
+    expect(o.componentCost).toBe("2350");
+    expect(o.lines.map((l) => [l.used, l.lineCost])).toEqual([["200", "2000"], ["100", "350"], ["97", "2350"]]);
+    expect(o.can).toMatchObject({ complete: true, close: true, cancel: false, cancelRun: true });
+    expect(await itemCost(widget.id)).toBe("24.74");
+    expect(await onHand(steel.id)).toBe("10");
+    expect(await cancelOrder(A.owner, { id: o.id, version: o.version, reason: why })).toMatchObject({ ok: false, error: { code: "NOT_LAST_RUN" } });
+    expect(await cancelRun(A.owner, { id: o.id, version: o.version, runNo: 1, reason: why })).toMatchObject({ ok: false, error: { code: "NOT_LAST_RUN" } });
+    expect(await cancelRun(A.staff, { id: o.id, version: o.version, runNo: 2, reason: why })).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+
+    const cancel = { id: o.id, version: o.version, runNo: 2, reason: why };
+    expect((await must(cancelRun(A.owner, cancel))).order).toMatchObject({ status: "PART_DONE", madeQuantity: "40", componentCost: "940" });
+    expect(await must(cancelRun(A.owner, cancel))).toMatchObject({ replayed: true });
+    expect([await onHand(steel.id), await onHand(screw.id), await onHand(widget.id)]).toEqual(["130", "65", "40"]);
+    expect(await itemCost(widget.id)).toBe("24.74"); // a cancel doesn't put the old cost back
+
+    expect((await must(some(await view(d.id), "10"))).order.runs.map((r) => [r.runNo, r.status])).toEqual([[1, "ACTIVE"], [2, "CANCELLED"], [3, "ACTIVE"]]);
+    const keysUsed = (await moves(d.id)).map((m) => m.idempotencyKey);
+    expect(keysUsed).toContain(`PRODUCTION:${d.id}:1:3`);
+    expect(keysUsed).toContain(`PRODUCTION_CANCEL:${d.id}:1:2`);
+
+    // A sale after production has a cost: the item carries it.
+    expect(await itemCost(widget.id)).toBe("23.5");
+    const listed = await must(listOrders(A.owner, { status: "PART_DONE" }));
+    expect(listed.items.find((x) => x.id === d.id)).toMatchObject({ madeQuantity: "50", rejectedQuantity: "0", quantity: "100" });
+  }, 240_000);
+
+  it("closes short with a reason; cancelling its runs reopens it, then cancels it", async () => {
+    const { widget, d } = await hundred();
+    expect(await closeOrder(A.staff, { id: d.id, version: d.version, reason: why })).toMatchObject({ ok: false, error: { code: "ORDER_NOT_PART_DONE" } });
+    const allReject = await must(some(d, "0", "3"));
+    expect(allReject.order).toMatchObject({ status: "PART_DONE", madeQuantity: "0", rejectedQuantity: "3" });
+    expect(allReject.order.number).toMatch(/^PRD/);
+    expect(await onHand(widget.id)).toBe("0");
+    expect(await itemCost(widget.id)).toBe("0"); // nothing good made: cost left alone
+
+    let o = (await must(closeOrder(A.staff, { id: d.id, version: allReject.order.version, reason: "qa stop here" }))).order;
+    expect(o).toMatchObject({ status: "COMPLETED", leftQuantity: "0", closed: { reason: "qa stop here" } });
+    expect(await must(closeOrder(A.staff, { id: d.id, version: allReject.order.version, reason: "qa stop here" }))).toMatchObject({ replayed: true });
+
+    o = await view(d.id);
+    expect(o.can).toMatchObject({ cancel: true, cancelRun: false });
+    const gone = await must(cancelRun(A.owner, { id: d.id, version: o.version, runNo: 1, reason: why }));
+    expect(gone.order).toMatchObject({ status: "CANCELLED", number: o.number, madeQuantity: "0" });
+  }, 180_000);
+
+  it("parts that don't divide evenly use the same total over three runs; a whole-number part rounds up", async () => {
+    const thread = A.item({ costPrice: "3" });
+    const box = A.item({ unitId: A.piece.id, costPrice: "5" });
+    const [kg, pcs] = await Promise.all([thread, box]);
+    const bag = await A.item({ kindId: A.product.id, unitId: A.piece.id });
+    await add(A, A.owner, kg.id, "50");
+    await add(A, A.owner, pcs.id, "50");
+    // 3 bags need 1 kg of thread and 1 box
+    const r = await createRecipe(A.owner, { requestId: randomUUID(), outputItemId: bag.id, outputQuantity: "3", lines: [{ itemId: kg.id, quantity: "1" }, { itemId: pcs.id, quantity: "1" }] });
+    expect(r).toMatchObject({ ok: true });
+    let o: OrderView = await draft(A.owner, bag.id, "6");
+    for (const good of ["1", "1"]) o = (await must(some(o, good))).order;
+    o = (await must(completeOrder(A.owner, { id: o.id, version: o.version }))).order;
+    expect(o).toMatchObject({ status: "COMPLETED", madeQuantity: "6" });
+    expect(o.lines.map((l) => l.used)).toEqual(["2", "2", "6"]);
+    expect((await moves(o.id)).filter((m) => m.itemId === kg.id).map((m) => m.quantity.toString())).toEqual(["-0.333", "-0.334", "-1.333"]);
+    // the box: 1 for the first bag, none for the second (already enough), 1 for the last four
+    expect((await moves(o.id)).filter((m) => m.itemId === pcs.id).map((m) => m.quantity.toString())).toEqual(["-1", "-1"]);
+  }, 180_000);
+
+  it("an order completed before runs existed gets run 1 from the migration and can be cancelled", async () => {
+    const { widget, steel } = await widgetSetup(A);
+    const done = await complete(A.owner, await draft(A.owner, widget.id, "2"));
+    await prisma.productionRun.deleteMany({ where: { orderId: done.order.id } });
+    const sql = readFileSync("prisma/migrations/20261226150000_production_runs/migration.sql", "utf8");
+    const backfill = sql.slice(sql.indexOf('INSERT INTO "ProductionRun"'), sql.lastIndexOf(";"));
+    expect(await prisma.$executeRawUnsafe(`${backfill} AND o."id" = '${done.order.id}'`)).toBe(1);
+    const o = await view(done.order.id);
+    expect(o.runs).toMatchObject([{ runNo: 1, status: "ACTIVE", good: "2", cost: "47" }]);
+    expect((await must(cancelOrder(A.owner, { id: o.id, version: o.version, reason: why }))).order.status).toBe("CANCELLED");
+    expect(await onHand(steel.id)).toBe("100");
+  }, 120_000);
 });

@@ -29,6 +29,7 @@ const TENANT_MODELS = [
   "RecipeLine",
   "ProductionOrder",
   "ProductionOrderLine",
+  "ProductionRun",
   "NumberSequence",
   "AuditLog",
   "Membership",

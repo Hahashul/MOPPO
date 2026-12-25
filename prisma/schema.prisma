@@ -148,6 +148,7 @@ model Company {
   openingDues OpeningDue[]
   moneyAccounts    MoneyAccount[]
   moneyEntries     MoneyEntry[]
+  productionRuns   ProductionRun[]
 }
 
 // What is left of an erased company (docs/T12_PLAN.md section 13).
@@ -654,7 +655,13 @@ model NumberSequence {
 
 enum ProductionStatus {
   DRAFT
+  PART_DONE
   COMPLETED
+  CANCELLED
+}
+
+enum ProductionRunStatus {
+  ACTIVE
   CANCELLED
 }
 
@@ -721,6 +728,9 @@ model ProductionOrder {
   cancelledAt          DateTime?
   cancelledById        String?
   cancelReason         String?
+  closeReason          String? // set when the order was closed short
+  closedAt             DateTime?
+  closedById           String?
   version              Int                   @default(1)
   createdById          String
   source               MovementSource        @default(USER)
@@ -728,10 +738,39 @@ model ProductionOrder {
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
   lines                ProductionOrderLine[]
+  runs                 ProductionRun[]
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])
   @@index([companyId, status, createdAt])
+}
+
+// One go at making an order. Its materials are the stock lines keyed with its number.
+model ProductionRun {
+  id               String              @id @default(cuid())
+  companyId        String
+  company          Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  orderId          String
+  order            ProductionOrder     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  runNo            Int
+  status           ProductionRunStatus @default(ACTIVE)
+  goodQuantity     Decimal             @db.Decimal(14, 3)
+  rejectedQuantity Decimal             @db.Decimal(14, 3)
+  materialCost     Decimal             @db.Decimal(14, 2)
+  date             DateTime            @db.Date
+  note             String?
+  requestKey       String
+  createdById      String
+  source           MovementSource      @default(USER)
+  agentId          String?
+  createdAt        DateTime            @default(now())
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelReason     String?
+
+  @@unique([orderId, runNo])
+  @@unique([companyId, requestKey])
+  @@index([companyId, status, date])
 }
 
 model ProductionOrderLine {
