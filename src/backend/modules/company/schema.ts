@@ -69,6 +69,7 @@ export const companyProfileSchema = z.object({
   invoiceFooter: z.string().nullable(), // printed at the foot of an invoice
   gstFiledUpTo: z.string().nullable(), // YYYY-MM
   turnoverAbove5Cr: z.boolean(), // GST reports then need 6 HSN digits, not 4
+  ewayBillLimit: z.string().nullable(), // own-state e-way limit in rupees; null: 1,00,000 in Maharashtra, else 50,000
   updatedAt: z.string(), // ISO; send it back with the next save, it is the version
   complete: z.boolean(), // enough to receive bills
   can: z.object({
@@ -130,6 +131,8 @@ export const updateCompanyInput = z
     gstFiledUpTo: z.string().trim().refine((v) => v === "" || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Choose a month.").optional(),
     // Turnover above ₹5 crore. Left out keeps the saved answer.
     turnoverAbove5Cr: z.boolean().optional(),
+    // E-way bill limit inside the state, whole rupees. Left out keeps it; blank goes back to the usual one.
+    ewayBillLimit: z.string().trim().refine((v) => v === "" || /^\d{1,9}$/.test(v), "Enter the limit in whole rupees.").optional(),
     // The updatedAt of the profile this form was loaded from: a mismatch means STALE.
     updatedAt: z.string({ message: "Reload the page and try again." }).refine((v) => !Number.isNaN(Date.parse(v)), "Reload the page and try again."),
     dryRun: z.boolean().default(false),

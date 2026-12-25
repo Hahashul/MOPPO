@@ -250,6 +250,7 @@ export type NoteView = {
   agentId: string | null;
   cancelReason: string | null;
   closed: string | null; // why it can't be cancelled because of its month
+  ewayBill: { number: string | null; date: string | null }; // save with setEwayBillAction
   can: { cancel: boolean };
 };
 

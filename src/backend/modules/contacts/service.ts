@@ -275,6 +275,15 @@ export async function deleteContact(
   if (await client.note.count({ where: { contactId: id } })) {
     return { errors: ["This contact is used by credit or debit notes. Archive it instead."] };
   }
+  if (await client.quotation.count({ where: { contactId: id } })) {
+    return { errors: ["This contact is used by quotations. Archive it instead."] };
+  }
+  if (await client.purchaseOrder.count({ where: { supplierId: id } })) {
+    return { errors: ["This contact is used by purchase orders. Archive it instead."] };
+  }
+  if (await client.challan.count({ where: { contactId: id } })) {
+    return { errors: ["This contact is used by delivery challans. Archive it instead."] };
+  }
 
   await client.$transaction(async (tx) => {
     const res = await tx.contact.deleteMany({ where: { id } });

@@ -527,6 +527,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<NoteView> {
     agentId: n.agentId,
     cancelReason: n.cancelReason,
     closed,
+    ewayBill: { number: n.ewayBillNo, date: n.ewayBillDate },
     can: { cancel: active && !closed && isManager(role) },
   };
 }

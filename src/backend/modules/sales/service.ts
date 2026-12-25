@@ -6,6 +6,7 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { byStatus, containsText } from "@/backend/lib/filters";
 import { chargesGst } from "@/backend/lib/gst";
 import { closedReason } from "@/backend/lib/gst-lock";
+import { ewayLimit, ewayMayBeNeeded } from "@/backend/lib/eway";
 import { GST_STATES, isGstin, stateCodeOf } from "@/backend/lib/gstin";
 import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
@@ -146,7 +147,7 @@ export async function loadContact(tx: StockTx, companyId: string, contactId: str
 }
 
 const NAME_TO_CODE = new Map(Object.entries(GST_STATES).map(([code, name]) => [name.toLowerCase(), code]));
-const addressState = (address: unknown): string | null => {
+export const addressState = (address: unknown): string | null => {
   const s = (address as { state?: unknown } | null)?.state;
   return typeof s === "string" ? (NAME_TO_CODE.get(s.trim().toLowerCase()) ?? null) : null;
 };
@@ -222,7 +223,7 @@ async function lockSale(tx: StockTx, companyId: string, id: string, lock: boolea
 type LineIn = { itemId: string; quantity: Decimal; unitPrice: Decimal | null; taxRate: Decimal | null };
 
 /** Every line's item must exist, be active and sellable, and fit its unit; one refusal names all bad lines. */
-function checkLines(lines: LineIn[], items: Map<string, ItemRow>) {
+function checkLines(lines: LineIn[], items: Map<string, ItemRow>, anyItem = false) {
   const details: Record<string, string> = {};
   let first: SaleError | null = null;
   lines.forEach((l, i) => {
@@ -234,7 +235,7 @@ function checkLines(lines: LineIn[], items: Map<string, ItemRow>) {
     };
     if (!it) say("ITEM_NOT_FOUND", "itemId", "Choose an item from the list.");
     else if (!it.isActive) say("ITEM_ARCHIVED", "itemId", `${it.name} is archived.`);
-    else if (!it.canSell) say("NOT_SELLABLE", "itemId", `${it.name}'s type can't be sold. Change it in Item types and units.`);
+    else if (!it.canSell && !anyItem) say("NOT_SELLABLE", "itemId", `${it.name}'s type can't be sold. Change it in Item types and units.`);
     else if (it.wholeNumbers && !l.quantity.isInteger()) say("WHOLE_NUMBER_REQUIRED", "quantity", wholeNumberMessage(it.unitName));
   });
   if (first) throw new SaleRefusal({ ...(first as SaleError), details });
@@ -263,10 +264,11 @@ type Prepared = { items: Map<string, ItemRow>; lines: LineIn[]; buyer: Buyer | n
 
 /** Checks and prices the lines for a buyer. `company` is the registration and state the invoice is (or will be) filed under. */
 export async function prepare(
-  tx: StockTx, co: string, lines: LineIn[], contact: ContactRow | null, chosenState: string | undefined, company: CompanyTax, keep?: Buyer
+  tx: StockTx, co: string, lines: LineIn[], contact: ContactRow | null, chosenState: string | undefined, company: CompanyTax, keep?: Buyer,
+  anyItem = false // a challan also carries goods that are never sold (job work material)
 ): Promise<Prepared> {
   const items = await loadItems(tx, co, unique(lines.map((l) => l.itemId)));
-  checkLines(lines, items);
+  checkLines(lines, items, anyItem);
   const buyer = contact ? buyerOf(contact, chosenState, keep) : null;
   const { supply, known } = supplyOf(company, buyer ? buyer.stateCode : (chosenState ?? null));
   const priced = priceSale(
@@ -439,6 +441,7 @@ const KIND_OF = { [REF.SALE]: "SOLD", [REF.AMEND]: "AMENDED_OUT", [REF.AMEND_REV
 async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const s = await client.sale.findFirst({ where: { id }, include: withLines, relationLoadStrategy: "join" });
   if (!s) throw new SaleRefusal(refuse.notFound());
+  const challan = s.challanId ? await client.challan.findFirst({ where: { id: s.challanId }, select: { id: true, number: true } }) : null;
   const notes = await client.note.findMany({ where: { saleId: s.id }, include: { lines: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   const originalLine = new Map(notes.flatMap((n) => n.lines.map((l) => [`${n.id}:${l.lineNo}`, l.originalLineNo] as const)));
   const returned = new Map<number, Decimal>();
@@ -518,6 +521,17 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
       contactPhone: contact?.phone ?? null,
     },
     deliveryAddress: addressOf(s.deliveryAddress),
+    challan,
+    ewayBill: {
+      number: s.ewayBillNo,
+      date: s.ewayBillDate,
+      mayBeNeeded:
+        s.status !== "CANCELLED" &&
+        ewayMayBeNeeded({
+          lines: s.lines, companyStateCode: stateCode, limit: ewayLimit(company.settings, stateCode),
+          placeStateCode: addressState(s.deliveryAddress) ?? s.buyerStateCode,
+        }),
+    },
     reverseCharge: s.reverseCharge,
     bank,
     warnings: draft ? warningsFor(s.buyerGstin, contact?.address, s.subtotal, s.buyerStateCode, s.deliveryAddress) : [],

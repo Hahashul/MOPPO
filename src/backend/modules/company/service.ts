@@ -59,6 +59,7 @@ const toProfile = (c: Row, role: Role): CompanyProfile => ({
   invoiceFooter: setting(c.settings, "invoiceFooter"),
   gstFiledUpTo: setting(c.settings, "gstFiledUpTo"),
   turnoverAbove5Cr: (c.settings as Record<string, unknown> | null)?.turnoverAbove5Cr === true,
+  ewayBillLimit: setting(c.settings, "ewayBillLimit"),
   updatedAt: c.updatedAt.toISOString(),
   complete: isProfileComplete(c),
   can: { edit: isManager(role), delete: role === "OWNER" },
@@ -101,6 +102,10 @@ export async function updateCompanyProfile(ctx: Ctx, input: unknown): Promise<Co
     if (v.turnoverAbove5Cr !== undefined) {
       if (v.turnoverAbove5Cr) settings.turnoverAbove5Cr = true;
       else delete settings.turnoverAbove5Cr;
+    }
+    if (v.ewayBillLimit !== undefined) {
+      if (v.ewayBillLimit) settings.ewayBillLimit = v.ewayBillLimit;
+      else delete settings.ewayBillLimit;
     }
     const next = {
       name: v.name,

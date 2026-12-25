@@ -408,6 +408,15 @@ export async function deleteItem(
   if (await client.noteLine.count({ where: { itemId: id } })) {
     return { errors: ["This item is on credit or debit notes. Archive it instead."] };
   }
+  if (await client.quotationLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is on quotations. Archive it instead."] };
+  }
+  if (await client.purchaseOrderLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is on purchase orders. Archive it instead."] };
+  }
+  if (await client.challanLine.count({ where: { itemId: id } })) {
+    return { errors: ["This item is on delivery challans. Archive it instead."] };
+  }
   if (
     (await client.recipeLine.count({ where: { componentItemId: id } })) ||
     (await client.recipe.count({ where: { outputItemId: id } }))

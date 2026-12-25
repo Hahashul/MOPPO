@@ -361,6 +361,8 @@ export type SaleView = {
     contactPhone: string | null; // the customer's phone as saved now, for WhatsApp
   };
   deliveryAddress: PostalAddress | null; // null: deliver to the customer's address
+  challan: { id: string; number: string } | null; // the delivery challan it was made from
+  ewayBill: { number: string | null; date: string | null; mayBeNeeded: boolean }; // save with setEwayBillAction
   reverseCharge: boolean; // always false for now
   warnings: string[]; // drafts only; they never block
   bank: { name: string; bankName: string | null; accountNumber: string | null; ifsc: string | null } | null; // the account marked "Show on invoice"
