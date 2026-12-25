@@ -10,6 +10,7 @@ import type {
   LookupInput,
   PurchaseResult,
   ReceiveInput,
+  ReceiveNewInput,
   SaveDraftInput,
 } from "./schema";
 import {
@@ -19,6 +20,7 @@ import {
   getPurchase,
   getSupplierSummary,
   listPurchases,
+  receiveNewPurchase,
   receivePurchase,
   savePurchaseDraft,
   searchPurchaseItems,
@@ -46,6 +48,11 @@ export async function savePurchaseDraftAction(input: SaveDraftInput) {
 
 export async function receivePurchaseAction(input: ReceiveInput) {
   return call((ctx) => receivePurchase(ctx, input), isWrite(input) ? BILLS_AND_STOCK : undefined);
+}
+
+/** A new bill saved and received in one go; a refused receive leaves no draft behind. */
+export async function receiveNewPurchaseAction(input: ReceiveNewInput) {
+  return call((ctx) => receiveNewPurchase(ctx, input), isWrite(input) ? BILLS_AND_STOCK : undefined);
 }
 
 export async function cancelPurchaseAction(input: CancelInput) {

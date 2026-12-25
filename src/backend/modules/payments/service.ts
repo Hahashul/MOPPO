@@ -81,9 +81,9 @@ async function loadContact(tx: StockTx, companyId: string, contactId: string, sh
 
 const fitsDirection = (c: ContactRow, d: Direction) => c.type === "BOTH" || c.type === (d === "RECEIVED" ? "CUSTOMER" : "SUPPLIER");
 
-type DocRow = { id: string; number: string | null; status: string; contactId: string; total: Decimal; date: Date };
+type DocRow = { id: string; kind: DocKind; number: string | null; status: string; contactId: string; total: Decimal; date: Date };
 
-/** The invoices (receipt) or bills (payment) by id, locked in id order on a real write. */
+/** The invoices (receipt) or bills (payment), and opening dues the same way round, by id; locked in that order, by id, on a real write. */
 async function loadDocuments(tx: StockTx, companyId: string, d: Direction, ids: string[], lock: boolean): Promise<Map<string, DocRow>> {
   const rows =
     d === "RECEIVED"
@@ -93,10 +93,17 @@ async function loadDocuments(tx: StockTx, companyId: string, d: Direction, ids: 
       : await tx.$queryRaw<DocRow[]>`
           SELECT id, number, status::text AS status, "supplierId" AS "contactId", total, "billDate" AS date FROM "Purchase"
           WHERE "companyId" = ${companyId} AND id = ANY(${ids}) ORDER BY id ${lockClause(lock)}`;
-  return new Map(rows.map((r) => [r.id, r]));
+  const old = await tx.$queryRaw<DocRow[]>`
+    SELECT id, "billNo" AS number, status::text AS status, "contactId", amount AS total, "billDate" AS date FROM "OpeningDue"
+    WHERE "companyId" = ${companyId} AND direction = ${d}::"PaymentDirection" AND id = ANY(${ids}) ORDER BY id ${lockClause(lock)}`;
+  return new Map([...rows.map((r) => ({ ...r, kind: kindOf(d) })), ...old.map((r) => ({ ...r, kind: "OPENING" as const }))].map((r) => [r.id, r]));
 }
 
-const isOpen = (d: Direction, status: string) => status === (d === "RECEIVED" ? "ISSUED" : "RECEIVED");
+const isOpen = (d: Direction, doc: DocRow) => doc.status === (doc.kind === "OPENING" ? "ACTIVE" : d === "RECEIVED" ? "ISSUED" : "RECEIVED");
+
+/** What is settled on invoices or bills and opening dues together; their ids never clash. */
+const settledFor = async (tx: StockTx, co: string, d: Direction, ids: string[]) =>
+  new Map([...(await settledOn(tx, co, kindOf(d), ids)), ...(await settledOn(tx, co, "OPENING", ids))]);
 
 type PaymentRow = Prisma.PaymentGetPayload<{ include: { allocations: true } }>;
 
@@ -109,11 +116,11 @@ async function lockPayment(tx: StockTx, companyId: string, id: string, lock: boo
 }
 
 const activeOf = (p: PaymentRow) => p.allocations.filter((a) => !a.removedAt);
-const docIdOf = (a: { saleId: string | null; purchaseId: string | null }) => (a.saleId ?? a.purchaseId) as string;
+const docIdOf = (a: { saleId: string | null; purchaseId: string | null; openingDueId: string | null }) => (a.saleId ?? a.purchaseId ?? a.openingDueId) as string;
 
 // ---------- Checking allocations ----------
 
-type Slice = { documentId: string; number: string | null; amount: Decimal; dueBefore: Decimal };
+type Slice = { documentId: string; kind: DocKind; number: string | null; amount: Decimal; dueBefore: Decimal };
 
 /**
  * Checks new allocations against the locked documents: each must exist, belong
@@ -124,7 +131,7 @@ async function checkSlices(
   tx: StockTx, co: string, d: Direction, contactId: string, paymentAmount: Decimal, held: { documentId: string; amount: Decimal }[],
   adds: AllocationInput[], docs: Map<string, DocRow>, paidDate: string
 ): Promise<Slice[]> {
-  const settled = await settledOn(tx, co, kindOf(d), [...docs.keys()]);
+  const settled = await settledFor(tx, co, d, [...docs.keys()]);
   const seen = new Set(held.map((h) => h.documentId));
   const slices: Slice[] = [];
   adds.forEach((a, i) => {
@@ -135,11 +142,11 @@ async function checkSlices(
     const doc = docs.get(a.documentId);
     if (!doc) throw new PaymentRefusal(refuse.documentNotFound(i, d));
     if (doc.contactId !== contactId) throw new PaymentRefusal(refuse.wrongContact(i, d));
-    if (!isOpen(d, doc.status)) throw new PaymentRefusal(refuse.notOpen(i, doc.number, d));
+    if (!isOpen(d, doc)) throw new PaymentRefusal(refuse.notOpen(i, doc.number, d));
     if (paidDate < day(doc.date)) throw new PaymentRefusal(refuse.beforeDocument(i, doc.number, day(doc.date), d));
     const due = dueOf(doc.total, settled.get(doc.id));
     if (amount.gt(due)) throw new PaymentRefusal(refuse.overDue(i, doc.number as string, due));
-    slices.push({ documentId: doc.id, number: doc.number, amount, dueBefore: due });
+    slices.push({ documentId: doc.id, kind: doc.kind, number: doc.number, amount, dueBefore: due });
   });
   const left = paymentAmount.minus(sum(held.map((h) => h.amount)));
   if (sum(slices.map((s) => s.amount)).gt(left)) throw new PaymentRefusal(refuse.exceeds(left));
@@ -163,12 +170,15 @@ function seeSupplier(role: Role, direction: Direction) {
 async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> {
   const p = await client.payment.findFirst({
     where: { id },
-    include: { allocations: { include: { sale: { select: { number: true, total: true } }, purchase: { select: { number: true, total: true } } } } },
+    include: {
+      allocations: {
+        include: { sale: { select: { number: true, total: true } }, purchase: { select: { number: true, total: true } }, openingDue: { select: { billNo: true, amount: true } } },
+      },
+    },
   });
   if (!p) throw new PaymentRefusal(refuse.notFound());
   seeSupplier(role, p.direction);
-  const kind = kindOf(p.direction);
-  const settled = await settledOn(client, p.companyId, kind, unique(p.allocations.map(docIdOf)));
+  const settled = await settledFor(client, p.companyId, p.direction, unique(p.allocations.map(docIdOf)));
   const userIds = unique([p.createdById, p.cancelledById, ...p.allocations.map((a) => a.removedById)].filter((u): u is string => !!u));
   const users = await client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
   const names = new Map(users.map((u) => [u.id, u.name]));
@@ -179,9 +189,9 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PaymentView> 
   const allocations: AllocationView[] = [...p.allocations]
     .sort((a, b) => Number(!!a.removedAt) - Number(!!b.removedAt) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
     .map((a) => {
-      const doc = (a.sale ?? a.purchase) as { number: string | null; total: Decimal };
+      const doc = a.openingDue ? { number: a.openingDue.billNo, total: a.openingDue.amount } : ((a.sale ?? a.purchase) as { number: string | null; total: Decimal });
       return {
-        id: a.id, documentType: kind, documentId: docIdOf(a), documentNumber: doc.number, documentTotal: text(doc.total),
+        id: a.id, documentType: a.openingDue ? "OPENING" : kindOf(p.direction), documentId: docIdOf(a), documentNumber: doc.number, documentTotal: text(doc.total),
         documentDue: text(dueOf(doc.total, settled.get(docIdOf(a)))), amount: text(a.amount), createdAt: a.createdAt.toISOString(),
         removedAt: a.removedAt?.toISOString() ?? null, removedBy: a.removedAt ? by(a.removedById) : null,
       };
@@ -270,7 +280,7 @@ export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v:
       createdById: ctx.userId, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
     },
   });
-  await writeSlices(tx, co, created.id, v.direction, slices, ctx.userId);
+  await writeSlices(tx, co, created.id, slices, ctx.userId);
   await writeAudit(tx, {
     companyId: co, userId: ctx.userId, entity: "Payment", entityId: created.id, action: "RECORD",
     newValue: {
@@ -282,10 +292,11 @@ export async function writePayment(tx: StockTx, ctx: Ctx, requestKey: string, v:
   return { id: created.id, replayed: false };
 }
 
-const writeSlices = (tx: StockTx, co: string, paymentId: string, d: Direction, slices: Slice[], userId: string) =>
+const writeSlices = (tx: StockTx, co: string, paymentId: string, slices: Slice[], userId: string) =>
   tx.paymentAllocation.createMany({
     data: slices.map((s) => ({
-      companyId: co, paymentId, amount: s.amount, createdById: userId, ...(d === "RECEIVED" ? { saleId: s.documentId } : { purchaseId: s.documentId }),
+      companyId: co, paymentId, amount: s.amount, createdById: userId,
+      ...(s.kind === "SALE" ? { saleId: s.documentId } : s.kind === "PURCHASE" ? { purchaseId: s.documentId } : { openingDueId: s.documentId }),
     })),
   });
 
@@ -327,7 +338,7 @@ export async function allocatePayment(ctx: Ctx, input: unknown): Promise<Payment
     }
     await client.$transaction(async (tx) => {
       const { cur, slices } = await work(tx, true);
-      await writeSlices(tx, co, cur.id, cur.direction, slices, ctx.userId);
+      await writeSlices(tx, co, cur.id, slices, ctx.userId);
       await tx.payment.updateMany({ where: { id: cur.id }, data: { version: { increment: 1 } } });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "Payment", entityId: cur.id, action: "ALLOCATE",
@@ -353,7 +364,7 @@ export async function removeAllocation(ctx: Ctx, input: unknown): Promise<Paymen
       const a = activeOf(cur).find((x) => x.id === v.allocationId);
       if (!a) throw new PaymentRefusal(refuse.allocationNotFound());
       const doc = (await loadDocuments(tx, co, cur.direction, [docIdOf(a)], false)).get(docIdOf(a)) as DocRow;
-      const due = dueOf(doc.total, (await settledOn(tx, co, kindOf(cur.direction), [doc.id])).get(doc.id));
+      const due = dueOf(doc.total, (await settledFor(tx, co, cur.direction, [doc.id])).get(doc.id));
       return { cur, a, doc, due };
     };
 
@@ -399,7 +410,7 @@ export async function cancelPayment(ctx: Ctx, input: unknown): Promise<PaymentRe
     if (dryRun) {
       const { cur, held } = await work(client, false);
       const docs = await loadDocuments(client, co, cur.direction, unique(held.map(docIdOf)), false);
-      const settled = await settledOn(client, co, kindOf(cur.direction), [...docs.keys()]);
+      const settled = await settledFor(client, co, cur.direction, [...docs.keys()]);
       const changes = held.map((a) => {
         const doc = docs.get(docIdOf(a)) as DocRow;
         const due = dueOf(doc.total, settled.get(doc.id));
@@ -489,7 +500,7 @@ export function listOpenDocuments(ctx: Ctx, input: unknown): Promise<PaymentResu
     if (!fitsDirection(contact, direction)) throw new PaymentRefusal(refuse.direction(direction));
     const documents: OpenDocument[] = (await openDocuments(client, ctx.companyId, direction, contactId))
       .map((r) => ({
-        documentId: r.id, documentType: kindOf(direction), number: r.number, billNo: r.billNo, date: day(r.date),
+        documentId: r.id, documentType: r.kind, number: r.number, billNo: r.billNo, date: day(r.date),
         total: text(r.total), paid: text(r.paid), credited: text(r.credited), debitNotes: text(r.debits), due: text(dueOf(r.total, { ...r, notes: 0 })),
       }));
     return { contactId, contactName: contact.name, documents };

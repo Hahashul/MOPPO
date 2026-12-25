@@ -1060,6 +1060,7 @@ export function listSales(ctx: Ctx, input: unknown): Promise<SaleResult<SaleList
       page: f.page,
       pageCount: Math.max(1, Math.ceil(total / SALE_PAGE_SIZE)),
       can: { cancel: isManager(role) },
+      oldBalances: late?.filter((d) => d.kind === "OPENING" && (!f.contactId || d.contactId === f.contactId)).length ?? 0,
     };
   });
 }

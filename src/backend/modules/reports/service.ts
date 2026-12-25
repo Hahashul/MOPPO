@@ -362,6 +362,9 @@ function entries(co: string, f: StatementFilter) {
         SELECT 'INVOICE' AS type, s.id, s."invoiceDate" AS date, s.number, NULL::text AS ref, s.total AS debit, 0::numeric AS credit, s."createdAt" AS at
         FROM "Sale" s WHERE s."companyId" = ${co} AND s."contactId" = ${f.contactId} AND s.status = 'ISSUED' AND s."invoiceDate" <= ${f.to}::date
         UNION ALL
+        SELECT 'OLD_BILL', o.id, o."billDate", o."billNo", NULL::text, o.amount, 0::numeric, o."createdAt"
+        FROM "OpeningDue" o WHERE o."companyId" = ${co} AND o."contactId" = ${f.contactId} AND o.direction = 'RECEIVED' AND o.status = 'ACTIVE' AND o."billDate" <= ${f.to}::date
+        UNION ALL
         SELECT 'RECEIPT', p.id, p."paidOn", p.number, p.reference, 0::numeric, p.amount, p."createdAt"
         FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'RECEIVED' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
         UNION ALL
@@ -371,6 +374,9 @@ function entries(co: string, f: StatementFilter) {
     : Prisma.sql`
         SELECT 'BILL' AS type, s.id, s."billDate" AS date, s.number, s."billNo" AS ref, 0::numeric AS debit, s.total AS credit, s."createdAt" AS at
         FROM "Purchase" s WHERE s."companyId" = ${co} AND s."supplierId" = ${f.contactId} AND s.status = 'RECEIVED' AND s."billDate" <= ${f.to}::date
+        UNION ALL
+        SELECT 'OLD_BILL', o.id, o."billDate", o."billNo", NULL::text, 0::numeric, o.amount, o."createdAt"
+        FROM "OpeningDue" o WHERE o."companyId" = ${co} AND o."contactId" = ${f.contactId} AND o.direction = 'PAID' AND o.status = 'ACTIVE' AND o."billDate" <= ${f.to}::date
         UNION ALL
         SELECT 'PAYMENT', p.id, p."paidOn", p.number, p.reference, p.amount, 0::numeric, p."createdAt"
         FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'PAID' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
@@ -394,7 +400,7 @@ const statementTotals = once(async (client: Db, co: string, f: StatementFilter):
 });
 
 const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes", SUPPLIER_RETURN: "supplier-returns" } as const;
-const TYPE_WORD = { OPENING: "Opening balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note", SUPPLIER_RETURN: "Supplier return" } as const;
+const TYPE_WORD = { OPENING: "Opening balance", OLD_BILL: "Old balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note", SUPPLIER_RETURN: "Supplier return" } as const;
 
 const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
   access: "report.full",
@@ -414,14 +420,14 @@ const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
     const opening: StatementRow[] = skip === 0 ? [{ date: null, type: "OPENING", number: null, ref: null, debit: "0.00", credit: "0.00", balance: totals.opening, href: null }] : [];
     const offset = Math.max(0, skip - 1);
     const limit = skip === 0 ? take - 1 : take;
-    const rows = await client.$queryRaw<{ type: keyof typeof HREF; id: string; date: Date; number: string; ref: string | null; debit: unknown; credit: unknown; balance: unknown }[]>`
+    const rows = await client.$queryRaw<{ type: keyof typeof HREF | "OLD_BILL"; id: string; date: Date; number: string; ref: string | null; debit: unknown; credit: unknown; balance: unknown }[]>`
       WITH e AS (${entries(co, f)}),
       r AS (SELECT e.*, SUM(${owed(f)}) OVER (ORDER BY date, at, id) AS balance FROM e)
       SELECT * FROM r WHERE date >= ${f.from}::date ORDER BY date, at, id LIMIT ${limit} OFFSET ${offset}`;
     return [
       ...opening,
       ...rows.map((r) => ({
-        date: day(r.date), type: r.type, number: r.number, ref: r.ref, debit: m2(r.debit), credit: m2(r.credit), balance: m2(r.balance), href: `/${HREF[r.type]}/${r.id}`,
+        date: day(r.date), type: r.type, number: r.number, ref: r.ref, debit: m2(r.debit), credit: m2(r.credit), balance: m2(r.balance), href: r.type === "OLD_BILL" ? `/contacts/${f.contactId}` : `/${HREF[r.type]}/${r.id}`,
       })),
     ];
   },

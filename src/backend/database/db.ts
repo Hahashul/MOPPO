@@ -20,6 +20,7 @@ const TENANT_MODELS = [
   "SaleLine",
   "Payment",
   "PaymentAllocation",
+  "OpeningDue",
   "Note",
   "NoteLine",
   "Recipe",

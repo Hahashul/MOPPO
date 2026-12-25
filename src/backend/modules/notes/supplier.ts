@@ -4,6 +4,8 @@ import type { db } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { containsText } from "@/backend/lib/filters";
 import { closedReason, closedUpTo } from "@/backend/lib/gst-lock";
+import { perUnit } from "@/backend/lib/money";
+import { costBase } from "@/backend/lib/gst";
 import { financialYear, formatNumber, takeNumber } from "@/backend/lib/numbering";
 import { invalidFrom } from "@/backend/lib/result";
 import { dueOf, NOTHING, settledOn } from "@/backend/modules/payments/due";
@@ -65,9 +67,20 @@ async function loadBill(tx: StockTx, co: string, id: string, lock: boolean): Pro
 
 const activeReturns = (tx: StockTx, purchaseId: string) => tx.note.findMany({ where: { purchaseId, status: "ACTIVE" }, include: withLines });
 
-/** The stock the bill put in, by bill line number. Its cost is what a return takes out. */
-const receivedByLine = async (tx: StockTx, purchaseId: string) =>
-  new Map((await tx.stockMovement.findMany({ where: { refType: "PURCHASE", refId: purchaseId } })).map((m) => [lineNoOfKey(m.idempotencyKey), m]));
+/**
+ * The bill lines whose goods are in stock, by line number, with the cost a return takes out. A line "already in
+ * the opening stock" has no movement of its own, so its cost is worked out from the bill; the return still takes stock.
+ */
+async function receivedByLine(tx: StockTx, bill: BillRow) {
+  const moved = await tx.stockMovement.findMany({ where: { refType: "PURCHASE", refId: bill.id } });
+  return new Map<number, { unitCost: Decimal | null }>([
+    ...moved.map((m) => [lineNoOfKey(m.idempotencyKey), m] as const),
+    ...bill.lines.filter((l) => l.stockAlreadyCounted).map((l) => {
+      const amounts = { taxable: l.taxableAmount, cgst: l.cgst, sgst: l.sgst, igst: l.igst, total: l.lineTotal } as Parameters<typeof costBase>[0];
+      return [l.lineNo, { unitCost: perUnit(costBase(amounts, bill.companyGstRegistration!, l.gstNotClaimable), l.quantity, 4) }] as const;
+    }),
+  ]);
+}
 
 /** Pieces of a bill line that can still be sent back: received, less already sent back, and never more than is uncredited. */
 function returnable(bill: BillRow, notes: NoteWithLines[], left: Map<number, Left>, lineNo: number): Decimal {
@@ -214,7 +227,7 @@ export function getSupplierReturnForm(ctx: Ctx, input: unknown): Promise<NoteRes
     const itemIds = unique(bill.lines.map((l) => l.itemId));
     const [notes, got, company, whole, settled, warehouse] = await Promise.all([
       activeReturns(client, bill.id),
-      receivedByLine(client, bill.id),
+      receivedByLine(client, bill),
       companyOf(client, co),
       unitsOf(client, itemIds),
       settledOn(client, co, "PURCHASE", [bill.id]),
@@ -331,7 +344,7 @@ export async function createSupplierReturn(ctx: Ctx, input: unknown): Promise<No
 
       const [notes, got, whole, settledMap, contact] = await Promise.all([
         activeReturns(tx, bill.id),
-        receivedByLine(tx, bill.id),
+        receivedByLine(tx, bill),
         unitsOf(tx, unique(bill.lines.map((l) => l.itemId))),
         settledOn(tx, co, "PURCHASE", [bill.id]),
         tx.contact.findFirst({ where: { id: bill.supplierId }, select: { address: true } }),

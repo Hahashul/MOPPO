@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma, type Role } from "@prisma/client";
 import { writeAudit } from "@/backend/database/audit";
 import type { db } from "@/backend/database/db";
@@ -17,7 +18,7 @@ import { shortKey, shortReturn } from "@/backend/modules/notes/supplier";
 import { openWithDue, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
-import { StockRefusal } from "@/backend/modules/stock/schema";
+import { REF as STOCK_REF, StockRefusal } from "@/backend/modules/stock/schema";
 import {
   cancelInput,
   copyInput,
@@ -34,6 +35,7 @@ import {
   PURCHASE_PAGE_SIZE,
   PurchaseRefusal,
   receiveInput,
+  receiveNewInput,
   REF,
   refuse,
   saveDraftInput,
@@ -295,7 +297,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
       lineNo: l.lineNo, itemId: l.itemId, itemName: l.itemName, hsn: l.hsn, unitName: l.unitName,
       quantity: text(l.quantity), rate: text(l.rate), discountPercent: text(l.discountPercent), taxRate: text(l.taxRate),
       taxableAmount: text(l.taxableAmount), cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.lineTotal),
-      gstNotClaimable: l.gstNotClaimable,
+      gstNotClaimable: l.gstNotClaimable, alreadyCounted: l.stockAlreadyCounted,
       tracksStock: flags.get(l.itemId)?.kind.tracksStock ?? false,
       wholeNumbers: flags.get(l.itemId)?.unitRelation.wholeNumbers ?? false,
       received: text(l.receivedQuantity ?? l.quantity),
@@ -398,6 +400,73 @@ const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; d
     discountPercent: new Decimal(l.discountPercent), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate), gstNotClaimable: l.gstNotClaimable,
   }));
 
+/** The checks and the write of one draft save. Saving and "save and receive" both use it, so they follow the same rules. */
+function drafting(ctx: Ctx, v: ReturnType<typeof saveDraftInput.parse>) {
+  const co = ctx.companyId;
+  const typed = (s: string) => (s ? new Decimal(s) : null);
+  const printed = typed(v.printedTotal);
+  const entered = { cgst: typed(v.billCgst), sgst: typed(v.billSgst), igst: typed(v.billIgst) };
+
+  // Everything a save checks, in lock order; `lock` is false for a preview.
+  const check = async (tx: StockTx, lock: boolean) => {
+    const supplier = v.supplierId ? await loadSupplier(tx, co, v.supplierId, lock) : null; // null: a preview only
+    const company = await loadCompany(tx, co, false);
+    const self = v.id ? { id: v.id } : v.requestId ? { requestKey: keys.newPurchase(v.requestId) } : undefined;
+    await assertNoDuplicate(tx, v.supplierId, v.billNo, self);
+    const lines = inLines(v);
+    const ids = unique(lines.map((l) => l.itemId));
+    if (lock) await lockItems(tx, co, ids);
+    const items = await loadItems(tx, co, ids);
+    checkLines(lines, items, false);
+    const snap = supplier ? supplierSnapshot(supplier) : { gstin: null, stateCode: null };
+    return { supplier, snap, items, lines, priced: price(lines, items, company, snap.gstin, v.supplyType ?? "INTRA", printed, entered) };
+  };
+
+  const write = async (tx: StockTx) => {
+    let current: PurchaseRow | null = null;
+    if (v.id) {
+      current = await lockPurchase(tx, co, v.id, true);
+      if (current.status !== "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("This bill is no longer a draft."));
+      if (current.version !== v.version) throw new PurchaseRefusal(refuse.stale());
+    } else {
+      const done = await tx.purchase.findFirst({ where: { requestKey: keys.newPurchase(v.requestId as string) }, select: { id: true } });
+      if (done) return { id: done.id, changed: false, replayed: true };
+    }
+
+    const c = await check(tx, true);
+    const { bill } = c.priced;
+    const header: Header = {
+      supplierId: v.supplierId, supplierName: c.supplier!.name, supplierGstin: c.snap.gstin, supplierStateCode: c.snap.stateCode,
+      billNo: v.billNo, billDate: dayDate(v.billDate), dueDate: v.dueDate ? dayDate(v.dueDate) : null, supplyType: c.priced.supply,
+      subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total, note: v.note || null,
+      billCgst: entered.cgst, billSgst: entered.sgst, billIgst: entered.igst,
+    };
+    const rows = lineRows(bill, c.lines, c.items);
+    const after = snapshotOf(header, rows);
+
+    if (current) {
+      const before = snapshotOf(headerOf(current), current.lines);
+      if (JSON.stringify(before) === JSON.stringify(after)) return { id: current.id, changed: false, replayed: false };
+      await tx.purchase.updateMany({ where: { id: current.id }, data: { ...header, version: { increment: 1 } } });
+      await tx.purchaseLine.deleteMany({ where: { purchaseId: current.id } });
+      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: (current as PurchaseRow).id })) });
+      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: current.id, action: "UPDATE", oldValue: before, newValue: after });
+      return { id: current.id, changed: true, replayed: false };
+    }
+
+    const created = await tx.purchase.create({
+      data: {
+        companyId: co, ...header, requestKey: keys.newPurchase(v.requestId as string), createdById: ctx.userId,
+        source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+      },
+    });
+    await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: created.id })) });
+    await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: created.id, action: "CREATE", newValue: after });
+    return { id: created.id, changed: true, replayed: false };
+  };
+  return { check, write };
+}
+
 /**
  * Saves a draft, or with dryRun works out its totals without locks or writes.
  * New: send `requestId` (a retry returns the draft it already made). Existing:
@@ -411,78 +480,29 @@ export async function savePurchaseDraft(ctx: Ctx, input: unknown): Promise<Purch
   if (v.lines.length > MAX_LINES) return { ok: false, error: refuse.tooManyLines() };
 
   return run(ctx, "purchase.save", async (ctx, client, role) => {
-    const co = ctx.companyId;
-    const typed = (s: string) => (s ? new Decimal(s) : null);
-    const printed = typed(v.printedTotal);
-    const entered = { cgst: typed(v.billCgst), sgst: typed(v.billSgst), igst: typed(v.billIgst) };
-
-    // Everything a save checks, in lock order; `lock` is false for a preview.
-    const check = async (tx: StockTx, lock: boolean) => {
-      const supplier = v.supplierId ? await loadSupplier(tx, co, v.supplierId, lock) : null; // null: a preview only
-      const company = await loadCompany(tx, co, false);
-      const self = v.id ? { id: v.id } : v.requestId ? { requestKey: keys.newPurchase(v.requestId) } : undefined;
-      await assertNoDuplicate(tx, v.supplierId, v.billNo, self);
-      const lines = inLines(v);
-      const ids = unique(lines.map((l) => l.itemId));
-      if (lock) await lockItems(tx, co, ids);
-      const items = await loadItems(tx, co, ids);
-      checkLines(lines, items, false);
-      const snap = supplier ? supplierSnapshot(supplier) : { gstin: null, stateCode: null };
-      return { supplier, snap, items, lines, priced: price(lines, items, company, snap.gstin, v.supplyType ?? "INTRA", printed, entered) };
-    };
-
+    const { check, write } = drafting(ctx, v);
     if (v.dryRun) {
       const c = await check(client, false);
       return { purchase: null, preview: previewOf(c.priced), changed: true, replayed: false };
     }
 
-    const saved = await client.$transaction(async (tx) => {
-      let current: PurchaseRow | null = null;
-      if (v.id) {
-        current = await lockPurchase(tx, co, v.id, true);
-        if (current.status !== "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("This bill is no longer a draft."));
-        if (current.version !== v.version) throw new PurchaseRefusal(refuse.stale());
-      } else {
-        const done = await tx.purchase.findFirst({ where: { requestKey: keys.newPurchase(v.requestId as string) }, select: { id: true } });
-        if (done) return { id: done.id, changed: false, replayed: true };
-      }
-
-      const c = await check(tx, true);
-      const { bill } = c.priced;
-      const header: Header = {
-        supplierId: v.supplierId, supplierName: c.supplier!.name, supplierGstin: c.snap.gstin, supplierStateCode: c.snap.stateCode,
-        billNo: v.billNo, billDate: dayDate(v.billDate), dueDate: v.dueDate ? dayDate(v.dueDate) : null, supplyType: c.priced.supply,
-        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total, note: v.note || null,
-        billCgst: entered.cgst, billSgst: entered.sgst, billIgst: entered.igst,
-      };
-      const rows = lineRows(bill, c.lines, c.items);
-      const after = snapshotOf(header, rows);
-
-      if (current) {
-        const before = snapshotOf(headerOf(current), current.lines);
-        if (JSON.stringify(before) === JSON.stringify(after)) return { id: current.id, changed: false, replayed: false };
-        await tx.purchase.updateMany({ where: { id: current.id }, data: { ...header, version: { increment: 1 } } });
-        await tx.purchaseLine.deleteMany({ where: { purchaseId: current.id } });
-        await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: (current as PurchaseRow).id })) });
-        await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: current.id, action: "UPDATE", oldValue: before, newValue: after });
-        return { id: current.id, changed: true, replayed: false };
-      }
-
-      const created = await tx.purchase.create({
-        data: {
-          companyId: co, ...header, requestKey: keys.newPurchase(v.requestId as string), createdById: ctx.userId,
-          source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
-        },
-      });
-      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: created.id })) });
-      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: created.id, action: "CREATE", newValue: after });
-      return { id: created.id, changed: true, replayed: false };
-    });
+    const saved = await client.$transaction(write);
     return { purchase: await viewOf(client, role, saved.id), preview: null, changed: saved.changed, replayed: saved.replayed };
   });
 }
 
 // ---------- Receive ----------
+
+/** The India day each item's opening stock was entered (one not reversed). Items without one are not in the map. */
+async function openingDays(tx: StockTx, co: string, itemIds: string[]): Promise<Map<string, string>> {
+  const rows = await tx.$queryRaw<{ itemId: string; at: string }[]>`
+    SELECT m."itemId", to_char(MIN(m."createdAt") + interval '330 minutes', 'YYYY-MM-DD') AS at
+    FROM "StockMovement" m
+    WHERE m."companyId" = ${co} AND m."itemId" = ANY(${itemIds}) AND m."refType" = ${STOCK_REF.OPENING}
+      AND NOT EXISTS (SELECT 1 FROM "StockMovement" r WHERE r."companyId" = ${co} AND r."refType" = ${STOCK_REF.REVERSAL} AND r."refId" = m.id)
+    GROUP BY m."itemId"`;
+  return new Map(rows.map((r) => [r.itemId, r.at]));
+}
 
 type StockChange = { lineNo: number; itemId: string; itemName: string; unit: string; tracksStock: boolean; onHandBefore: string | null; onHandAfter: string | null };
 
@@ -507,136 +527,197 @@ const asLineIn = (l: PurchaseRow["lines"][number]): LineIn => ({
 export async function receivePurchase(ctx: Ctx, input: unknown): Promise<PurchaseResult<ReceiveResult>> {
   const p = receiveInput.safeParse(input);
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
-  const { id, dryRun } = p.data;
+  const v = p.data;
 
   return run(ctx, "purchase.receive", async (ctx, client, role) => {
-    const co = ctx.companyId;
-    const work = async (tx: StockTx) => {
-      const lock = !dryRun;
-      const cur = await lockPurchase(tx, co, id, lock);
-      if (cur.status === "RECEIVED") {
-        const made = await tx.note.findFirst({ where: { requestKey: shortKey(cur.id) }, select: { id: true, number: true, total: true } });
-        const short = made && { id: made.id, number: made.number, total: text(made.total), youWillOwe: text(Decimal.max(cur.total.minus(made.total), 0)) };
-        return { replayed: true, lines: [], shortReturn: short };
-      }
-      if (cur.status === "CANCELLED") throw new PurchaseRefusal(refuse.wrongStatus("This bill was cancelled, so it can't be received."));
-      if (cur.version !== p.data.version) throw new PurchaseRefusal(refuse.stale());
-
-      const company = await loadCompany(tx, co, lock);
-      if (!isProfileComplete(company)) throw new PurchaseRefusal(refuse.profileMissing());
-      const registration = company.gstRegistration as NonNullable<CompanyRow["gstRegistration"]>;
-      const supplier = await loadSupplier(tx, co, cur.supplierId, lock, "SHARE");
-      await assertNoDuplicate(tx, cur.supplierId, cur.billNo, { id: cur.id });
-      if (cur.lines.length === 0) throw new PurchaseRefusal(refuse.noLines());
-
-      const lines = cur.lines.map(asLineIn);
-      const itemIds = unique(lines.map((l) => l.itemId));
-      if (lock) await lockItems(tx, co, itemIds);
-      const items = await loadItems(tx, co, itemIds);
-      checkLines(lines, items, true);
-
-      // What came: a line left out came in full.
-      const came = new Map<number, Decimal>();
-      p.data.received.forEach((r, i) => {
-        const line = cur.lines.find((l) => l.lineNo === r.lineNo);
-        const quantity = new Decimal(r.quantity);
-        const bad = (message: string) => new PurchaseRefusal(refuse.invalid(message, `received.${i}.quantity`));
-        if (!line || came.has(r.lineNo)) throw bad("Choose each bill line once.");
-        if (quantity.gt(line.quantity)) throw bad(`Line ${r.lineNo}: only ${text(line.quantity)} on the bill.`);
-        const item = items.get(line.itemId) as ItemRow;
-        if (item.wholeNumbers && !quantity.isInteger()) throw bad(`Line ${r.lineNo}: ${wholeNumberMessage(item.unitName)}`);
-        came.set(r.lineNo, quantity);
-      });
-      const gotOf = (l: PurchaseRow["lines"][number]) => came.get(l.lineNo) ?? l.quantity;
-      const short = cur.lines.flatMap((l) => (gotOf(l).lt(l.quantity) ? [{ lineNo: l.lineNo, quantity: l.quantity.minus(gotOf(l)) }] : []));
-
-      // Redo the maths with what is true now. A bill entered with a printed total keeps that total.
-      const snap = supplierSnapshot(supplier);
-      const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total, { cgst: cur.billCgst, sgst: cur.billSgst, igst: cur.billIgst });
-      const { bill } = priced;
-
-      const note = `Bill ${cur.billNo} from ${supplier.name}`;
-      const newCost = new Map<string, Decimal>();
-      const moves: MovementLine[] = [];
-      const moveLine: number[] = []; // moves[k] is bill line moveLine[k]
-      for (const [i, l] of cur.lines.entries()) {
-        const item = items.get(l.itemId) as ItemRow;
-        const base = costBase(bill.lines[i], registration, l.gstNotClaimable);
-        const got = gotOf(l);
-        if (got.isZero()) continue; // nothing came: no stock, and the cost price stays
-        newCost.set(item.id, perUnit(base, l.quantity, 2)); // the last line of an item wins
-        if (!item.tracksStock) continue;
-        moveLine.push(i);
-        moves.push({
-          itemId: item.id, quantity: got, type: "PURCHASE_IN", refType: REF.PURCHASE, refId: cur.id,
-          idempotencyKey: keys.stockIn(cur.id, l.lineNo), note, unitCost: perUnit(base, l.quantity, 4),
-        });
-      }
-      const posted = await postMovements(tx, ctx, moves, { dryRun }).catch((e) => {
-        throw e instanceof StockRefusal ? lineRefusal(e, moveLine[e.index]) : e;
-      });
-      const changes = cur.lines.map((l, i) => {
-        const item = items.get(l.itemId) as ItemRow;
-        const k = moveLine.indexOf(i);
-        return {
-          lineNo: l.lineNo, itemId: item.id, itemName: item.name, unit: item.unitName, tracksStock: item.tracksStock,
-          onHandBefore: posted[k]?.onHandBefore ?? null, onHandAfter: posted[k]?.onHandAfter ?? null,
-          unitCost: k < 0 ? null : text(moves[k].unitCost!),
-          costPriceBefore: text(item.costPrice), costPriceAfter: text(newCost.get(item.id) ?? item.costPrice),
-        };
-      });
-      const header: Header = {
-        ...headerOf(cur), supplierName: supplier.name, supplierGstin: snap.gstin, supplierStateCode: snap.stateCode, supplyType: priced.supply,
-        subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total,
-      };
-      const rows = lineRows(bill, lines, items);
-      const makeShort = (number: string | null) =>
-        short.length
-          ? shortReturn(tx, ctx, { ...header, id, number, companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration, lines: rows }, short, dryRun)
-          : null;
-      if (dryRun) return { replayed: false, lines: changes, shortReturn: await makeShort(null) };
-
-      // Cost prices first (the items are locked), then the number as late as possible: its row lock lasts to commit.
-      const priceChanges = [...newCost].filter(([itemId, cost]) => !cost.equals((items.get(itemId) as ItemRow).costPrice));
-      if (priceChanges.length) {
-        await tx.$executeRaw`
-          UPDATE "Item" i SET "costPrice" = c.cost, "updatedAt" = now() AT TIME ZONE 'UTC'
-          FROM unnest(${priceChanges.map(([itemId]) => itemId)}::text[], ${priceChanges.map(([, cost]) => text(cost))}::numeric[]) AS c(id, cost)
-          WHERE i."companyId" = ${co} AND i.id = c.id`;
-      }
-      await tx.purchaseLine.deleteMany({ where: { purchaseId: id } });
-      await tx.purchaseLine.createMany({
-        data: rows.map((r, i) => ({ ...r, companyId: co, purchaseId: id, receivedQuantity: came.has(cur.lines[i].lineNo) && gotOf(cur.lines[i]).lt(cur.lines[i].quantity) ? gotOf(cur.lines[i]) : null })),
-      });
-
-      const now = new Date();
-      const period = financialYear(now);
-      const number = formatNumber("PUR", period, await takeNumber(tx, co, "PURCHASE", period));
-      await tx.purchase.updateMany({
-        where: { id },
-        data: {
-          ...header, status: "RECEIVED", number, receivedAt: now, receivedById: ctx.userId, version: { increment: 1 },
-          companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration,
-        },
-      });
-      await tx.auditLog.createMany({
-        data: [
-          {
-            companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "RECEIVE",
-            oldValue: { status: "DRAFT" }, newValue: { ...snapshotOf(header, rows), status: "RECEIVED", number, short: short.map((s) => ({ lineNo: s.lineNo, quantity: text(s.quantity) })) },
-          },
-          ...priceChanges.map(([itemId, cost]) => ({
-            companyId: co, userId: ctx.userId, entity: "Item", entityId: itemId, action: "UPDATE",
-            oldValue: { costPrice: text((items.get(itemId) as ItemRow).costPrice) }, newValue: { costPrice: text(cost), reason: `cost price from ${number}` },
-          })),
-        ],
-      });
-      return { replayed: false, lines: changes, shortReturn: await makeShort(number) };
-    };
-
-    const done = dryRun ? await work(client) : await client.$transaction(work);
-    return { purchase: await viewOf(client, role, id), lines: done.lines, shortReturn: done.shortReturn, replayed: done.replayed };
+    const work = (tx: StockTx) => receiveIn(tx, ctx, v);
+    const done = v.dryRun ? await work(client) : await client.$transaction(work);
+    return { purchase: await viewOf(client, role, v.id), ...done };
   });
+}
+
+/** Undoes the transaction of a "save and receive" preview, carrying its answer out. */
+class Preview extends Error {
+  constructor(readonly result: Pick<ReceiveResult, "lines" | "shortReturn" | "replayed">) {
+    super("preview");
+  }
+}
+
+/**
+ * Saves a new bill and receives it in one transaction, so a refused receive
+ * leaves no draft behind. With dryRun nothing is written and `purchase` is null.
+ * A retry with the same requestId returns the bill already received.
+ */
+export async function receiveNewPurchase(ctx: Ctx, input: unknown): Promise<PurchaseResult<Omit<ReceiveResult, "purchase"> & { purchase: PurchaseView | null }>> {
+  const p = receiveNewInput.safeParse(input);
+  if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };
+  const { draft, dryRun, received, alreadyCounted } = p.data;
+  // A preview saves under a throwaway key and is rolled back.
+  const d = saveDraftInput.safeParse({ ...draft, id: undefined, version: undefined, dryRun: false, ...(dryRun ? { requestId: randomUUID() } : {}) });
+  if (!d.success) return { ok: false, error: invalidFrom(d.error.issues) };
+  if (d.data.lines.length > MAX_LINES) return { ok: false, error: refuse.tooManyLines() };
+
+  return run(ctx, "purchase.receive", async (ctx, client, role) => {
+    const work = async (tx: StockTx) => {
+      const saved = await drafting(ctx, d.data).write(tx);
+      const { version, status } = await tx.purchase.findFirstOrThrow({ where: { id: saved.id }, select: { version: true, status: true } });
+      if (saved.replayed && status === "DRAFT") throw new PurchaseRefusal(refuse.wrongStatus("This bill is already saved as a draft. Open it to receive it."));
+      const done = await receiveIn(tx, ctx, { id: saved.id, version, received, alreadyCounted, dryRun });
+      if (dryRun) throw new Preview(done);
+      return { id: saved.id, ...done };
+    };
+    try {
+      const { id, ...done } = await client.$transaction(work);
+      return { purchase: await viewOf(client, role, id), ...done };
+    } catch (e) {
+      if (e instanceof Preview) return { purchase: null, ...e.result };
+      throw e;
+    }
+  });
+}
+
+async function receiveIn(tx: StockTx, ctx: Ctx, v: ReturnType<typeof receiveInput.parse>) {
+  const { id, dryRun } = v;
+  const co = ctx.companyId;
+  const lock = !dryRun;
+  const cur = await lockPurchase(tx, co, id, lock);
+  if (cur.status === "RECEIVED") {
+    const made = await tx.note.findFirst({ where: { requestKey: shortKey(cur.id) }, select: { id: true, number: true, total: true } });
+    const short = made && { id: made.id, number: made.number, total: text(made.total), youWillOwe: text(Decimal.max(cur.total.minus(made.total), 0)) };
+    return { replayed: true, lines: [], shortReturn: short };
+  }
+  if (cur.status === "CANCELLED") throw new PurchaseRefusal(refuse.wrongStatus("This bill was cancelled, so it can't be received."));
+  if (cur.version !== v.version) throw new PurchaseRefusal(refuse.stale());
+
+  const company = await loadCompany(tx, co, lock);
+  if (!isProfileComplete(company)) throw new PurchaseRefusal(refuse.profileMissing());
+  const registration = company.gstRegistration as NonNullable<CompanyRow["gstRegistration"]>;
+  const supplier = await loadSupplier(tx, co, cur.supplierId, lock, "SHARE");
+  await assertNoDuplicate(tx, cur.supplierId, cur.billNo, { id: cur.id });
+  if (cur.lines.length === 0) throw new PurchaseRefusal(refuse.noLines());
+
+  const lines = cur.lines.map(asLineIn);
+  const itemIds = unique(lines.map((l) => l.itemId));
+  if (lock) await lockItems(tx, co, itemIds);
+  const items = await loadItems(tx, co, itemIds);
+  checkLines(lines, items, true);
+
+  // What came: a line left out came in full.
+  const came = new Map<number, Decimal>();
+  v.received.forEach((r, i) => {
+    const line = cur.lines.find((l) => l.lineNo === r.lineNo);
+    const quantity = new Decimal(r.quantity);
+    const bad = (message: string) => new PurchaseRefusal(refuse.invalid(message, `received.${i}.quantity`));
+    if (!line || came.has(r.lineNo)) throw bad("Choose each bill line once.");
+    if (quantity.gt(line.quantity)) throw bad(`Line ${r.lineNo}: only ${text(line.quantity)} on the bill.`);
+    const item = items.get(line.itemId) as ItemRow;
+    if (item.wholeNumbers && !quantity.isInteger()) throw bad(`Line ${r.lineNo}: ${wholeNumberMessage(item.unitName)}`);
+    came.set(r.lineNo, quantity);
+  });
+  const gotOf = (l: PurchaseRow["lines"][number]) => came.get(l.lineNo) ?? l.quantity;
+  const short = cur.lines.flatMap((l) => (gotOf(l).lt(l.quantity) ? [{ lineNo: l.lineNo, quantity: l.quantity.minus(gotOf(l)) }] : []));
+
+  // A line dated on or before its item's opening stock may already be in that count: the person says, per line.
+  const opened = await openingDays(tx, co, itemIds);
+  const openingDate = new Map<number, string>();
+  for (const l of cur.lines) {
+    const at = opened.get(l.itemId);
+    if (at && (items.get(l.itemId) as ItemRow).tracksStock && gotOf(l).gt(0) && day(cur.billDate) <= at) openingDate.set(l.lineNo, at);
+  }
+  const answers = new Map<number, boolean>();
+  v.alreadyCounted.forEach((r, i) => {
+    const bad = (message: string) => new PurchaseRefusal(refuse.invalid(message, `alreadyCounted.${i}.counted`));
+    if (!cur.lines.some((l) => l.lineNo === r.lineNo) || answers.has(r.lineNo)) throw bad("Choose each bill line once.");
+    if (r.counted && !openingDate.has(r.lineNo)) throw bad(`Line ${r.lineNo}: it is not from before the opening stock, so it adds stock.`);
+    answers.set(r.lineNo, r.counted);
+  });
+  const unanswered = cur.lines.flatMap((l, i) => (openingDate.has(l.lineNo) && !answers.has(l.lineNo) ? [[`lines.${i}.alreadyCounted`, `Line ${i + 1}: are these goods already in your opening stock?`]] : []));
+  if (!dryRun && unanswered.length) throw new PurchaseRefusal(refuse.answerNeeded(Object.fromEntries(unanswered)));
+  const counted = (l: PurchaseRow["lines"][number]) => answers.get(l.lineNo) === true;
+
+  // Redo the maths with what is true now. A bill entered with a printed total keeps that total.
+  const snap = supplierSnapshot(supplier);
+  const priced = price(lines, items, company, snap.gstin, cur.supplyType, cur.roundOff.isZero() ? null : cur.total, { cgst: cur.billCgst, sgst: cur.billSgst, igst: cur.billIgst });
+  const { bill } = priced;
+
+  const note = `Bill ${cur.billNo} from ${supplier.name}`;
+  const newCost = new Map<string, Decimal>();
+  const moves: MovementLine[] = [];
+  const moveLine: number[] = []; // moves[k] is bill line moveLine[k]
+  for (const [i, l] of cur.lines.entries()) {
+    const item = items.get(l.itemId) as ItemRow;
+    const base = costBase(bill.lines[i], registration, l.gstNotClaimable);
+    const got = gotOf(l);
+    if (got.isZero() || counted(l)) continue; // nothing came, or it is in the opening stock: no stock, and the cost price stays
+    newCost.set(item.id, perUnit(base, l.quantity, 2)); // the last line of an item wins
+    if (!item.tracksStock) continue;
+    moveLine.push(i);
+    moves.push({
+      itemId: item.id, quantity: got, type: "PURCHASE_IN", refType: REF.PURCHASE, refId: cur.id,
+      idempotencyKey: keys.stockIn(cur.id, l.lineNo), note, unitCost: perUnit(base, l.quantity, 4),
+    });
+  }
+  const posted = await postMovements(tx, ctx, moves, { dryRun }).catch((e) => {
+    throw e instanceof StockRefusal ? lineRefusal(e, moveLine[e.index]) : e;
+  });
+  const changes = cur.lines.map((l, i) => {
+    const item = items.get(l.itemId) as ItemRow;
+    const k = moveLine.indexOf(i);
+    return {
+      lineNo: l.lineNo, itemId: item.id, itemName: item.name, unit: item.unitName, tracksStock: item.tracksStock,
+      onHandBefore: posted[k]?.onHandBefore ?? null, onHandAfter: posted[k]?.onHandAfter ?? null,
+      unitCost: k < 0 ? null : text(moves[k].unitCost!),
+      costPriceBefore: text(item.costPrice), costPriceAfter: text(newCost.get(item.id) ?? item.costPrice),
+      openingDate: openingDate.get(l.lineNo) ?? null, alreadyCounted: counted(l),
+    };
+  });
+  const header: Header = {
+    ...headerOf(cur), supplierName: supplier.name, supplierGstin: snap.gstin, supplierStateCode: snap.stateCode, supplyType: priced.supply,
+    subtotal: bill.subtotal, cgst: bill.cgst, sgst: bill.sgst, igst: bill.igst, roundOff: bill.roundOff, total: bill.total,
+  };
+  const rows = lineRows(bill, lines, items);
+  const makeShort = (number: string | null) =>
+    short.length
+      ? shortReturn(tx, ctx, { ...header, id, number, companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration, lines: rows }, short, dryRun)
+      : null;
+  if (dryRun) return { replayed: false, lines: changes, shortReturn: await makeShort(null) };
+
+  // Cost prices first (the items are locked), then the number as late as possible: its row lock lasts to commit.
+  const priceChanges = [...newCost].filter(([itemId, cost]) => !cost.equals((items.get(itemId) as ItemRow).costPrice));
+  if (priceChanges.length) {
+    await tx.$executeRaw`
+      UPDATE "Item" i SET "costPrice" = c.cost, "updatedAt" = now() AT TIME ZONE 'UTC'
+      FROM unnest(${priceChanges.map(([itemId]) => itemId)}::text[], ${priceChanges.map(([, cost]) => text(cost))}::numeric[]) AS c(id, cost)
+      WHERE i."companyId" = ${co} AND i.id = c.id`;
+  }
+  await tx.purchaseLine.deleteMany({ where: { purchaseId: id } });
+  await tx.purchaseLine.createMany({
+    data: rows.map((r, i) => ({ ...r, companyId: co, purchaseId: id, stockAlreadyCounted: counted(cur.lines[i]), receivedQuantity: came.has(cur.lines[i].lineNo) && gotOf(cur.lines[i]).lt(cur.lines[i].quantity) ? gotOf(cur.lines[i]) : null })),
+  });
+
+  const now = new Date();
+  const period = financialYear(now);
+  const number = formatNumber("PUR", period, await takeNumber(tx, co, "PURCHASE", period));
+  await tx.purchase.updateMany({
+    where: { id },
+    data: {
+      ...header, status: "RECEIVED", number, receivedAt: now, receivedById: ctx.userId, version: { increment: 1 },
+      companyGstin: company.taxId, companyStateCode: company.stateCode, companyGstRegistration: registration,
+    },
+  });
+  await tx.auditLog.createMany({
+    data: [
+      {
+        companyId: co, userId: ctx.userId, entity: "Purchase", entityId: id, action: "RECEIVE",
+        oldValue: { status: "DRAFT" }, newValue: { ...snapshotOf(header, rows), status: "RECEIVED", number, short: short.map((s) => ({ lineNo: s.lineNo, quantity: text(s.quantity) })) },
+      },
+      ...priceChanges.map(([itemId, cost]) => ({
+        companyId: co, userId: ctx.userId, entity: "Item", entityId: itemId, action: "UPDATE",
+        oldValue: { costPrice: text((items.get(itemId) as ItemRow).costPrice) }, newValue: { costPrice: text(cost), reason: `cost price from ${number}` },
+      })),
+    ],
+  });
+  return { replayed: false, lines: changes, shortReturn: await makeShort(number) };
 }
 
 // ---------- Cancel and discard ----------
@@ -851,6 +932,7 @@ export function listPurchases(ctx: Ctx, input: unknown): Promise<PurchaseResult<
       page: f.page,
       pageCount: Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE)),
       can: { cancel: isManager(role) },
+      oldBalances: dueDocs?.filter((d) => d.kind === "OPENING" && (!f.supplierId || d.contactId === f.supplierId)).length ?? 0,
     };
   });
 }

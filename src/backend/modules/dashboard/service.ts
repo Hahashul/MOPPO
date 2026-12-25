@@ -90,6 +90,7 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
       return { total: m2(now.total), count: now.count, change: changeOf(now.total, totalIn(days, previous).total), ...pointsOf(days, range) };
     };
 
+    const oldOf = (rows: { kind: string }[]) => rows.filter((r) => r.kind === "OPENING").length;
     const overdue = () => once("overdue", () => openWithDue(client, co, "RECEIVED", addDays(today, -1)));
     const bills = () => once("bills", () => openWithDue(client, co, "PAID", addDays(today, 7)));
     const low = () => once("low", () => report(lowStock(ctx, {})));
@@ -117,10 +118,10 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
     const loaders: { [K in CardId]: [Action, () => Promise<CardData[K]>] } = {
       overdue: ["report.full", async () => {
         const rows = await overdue();
-        return { amount: m2(sumOf(rows.map((r) => r.owed))), count: rows.length, oldestDays: rows.length ? daysFrom(rows[0].dueDay, today) : 0 };
+        return { amount: m2(sumOf(rows.map((r) => r.owed))), count: rows.length, oldestDays: rows.length ? daysFrom(rows[0].dueDay, today) : 0, oldBalances: oldOf(rows) };
       }],
       chase: ["report.full", async () => ({
-        rows: (await overdue()).slice(0, 5).map((r) => ({ invoiceId: r.id, customer: r.name, number: r.number, daysLate: daysFrom(r.dueDay, today), amountDue: m2(r.owed) })),
+        rows: (await overdue()).slice(0, 5).map((r) => ({ invoiceId: r.id, openingDue: r.kind === "OPENING", contactId: r.contactId, customer: r.name, number: r.number, daysLate: daysFrom(r.dueDay, today), amountDue: m2(r.owed) })),
       })],
       sales: ["report.full", async () => {
         const { total, change, points, last14 } = figure(await salesDays(false));
@@ -151,7 +152,7 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
       }],
       "bills-to-pay": ["purchase.read", async () => {
         const rows = await bills();
-        return { amount: m2(sumOf(rows.map((r) => r.owed))), count: rows.length, late: rows.filter((r) => r.dueDay < today).length };
+        return { amount: m2(sumOf(rows.map((r) => r.owed))), count: rows.length, late: rows.filter((r) => r.dueDay < today).length, oldBalances: oldOf(rows) };
       }],
       "draft-invoices": ["sale.read", async () => ({ count: await client.sale.count({ where: { status: "DRAFT" } }), anyInvoices: await anyInvoices() })],
       "my-invoices": ["sale.read", async () => figure(await salesDays(true))],

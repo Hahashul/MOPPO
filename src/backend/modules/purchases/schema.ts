@@ -45,6 +45,7 @@ export const PURCHASE_ERROR_CODES = [
   "COMPANY_PROFILE_MISSING",
   "HAS_PAYMENTS",
   "HAS_RETURNS",
+  "ANSWER_NEEDED", // old bill: say whether these goods are already in the opening stock
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
   "WHOLE_NUMBER_REQUIRED",
@@ -75,6 +76,9 @@ export const wholeNumberMessage = (unit: string) =>
   `${/s$/i.test(unit) ? unit : /(x|z|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`} can't be fractions. Enter a whole number.`;
 
 export const refuse = {
+  answerNeeded: (details: Record<string, string>): PurchaseError => ({
+    code: "ANSWER_NEEDED", message: "Say whether these goods are already in your opening stock.", field: "alreadyCounted", details,
+  }),
   invalid: (message: string, field?: string, details?: Record<string, string>): PurchaseError => ({ code: "INVALID_INPUT", message, field, details }),
   notFound: (): PurchaseError => ({ code: "NOT_FOUND", message: "This bill doesn't exist. Reload the list and try again." }),
   contactNotFound: (): PurchaseError => ({ code: "NOT_FOUND", message: "This contact doesn't exist. Reload the list and try again." }),
@@ -233,9 +237,8 @@ export type SaveDraftInput = z.input<typeof saveDraftInput>;
 
 const version = z.number({ message: "Send the version you loaded." }).int().min(1);
 
-export const receiveInput = z.object({
-  id: id("Choose a bill."),
-  version,
+// What is asked at the moment of receiving, for a saved draft and for "save and receive" alike.
+const receiveChoices = {
   // What actually came, per bill line. A line left out came in full; less than billed makes a "Short" supplier return.
   received: z
     .array(
@@ -249,9 +252,17 @@ export const receiveInput = z.object({
     )
     .max(MAX_LINES)
     .default([]),
+  // "These goods are already in my opening stock", for each line a dry run returns with an openingDate.
+  alreadyCounted: z.array(z.object({ lineNo: z.number().int().min(1), counted: z.boolean({ message: "Answer yes or no." }) })).max(MAX_LINES).default([]),
   dryRun,
-});
+};
+
+export const receiveInput = z.object({ id: id("Choose a bill."), version, ...receiveChoices });
 export type ReceiveInput = z.input<typeof receiveInput>;
+
+// A new bill saved and received in one go: `draft` is what savePurchaseDraft takes for a new bill (with requestId, no id).
+export const receiveNewInput = z.object({ draft: z.record(z.string(), z.unknown()), ...receiveChoices });
+export type ReceiveNewInput = Omit<z.input<typeof receiveNewInput>, "draft"> & { draft: SaveDraftInput };
 
 export const cancelInput = z
   .object({
@@ -327,6 +338,7 @@ export const lineViewSchema = amountsSchema.extend({
   tracksStock: z.boolean(), // the item's type now; false: "Service - no stock change"
   received: decimalText, // what came; the billed quantity unless it was short
   returned: decimalText, // sent back on active supplier returns
+  alreadyCounted: z.boolean(), // old bill: the goods were in the opening stock, so no stock moved
   wholeNumbers: z.boolean(), // the unit now; step the quantity by 1
 });
 
@@ -446,6 +458,8 @@ export const receiveResultSchema = z.object({
       unitCost: decimalText.nullable(), // stock unit cost, 4 decimals; null for a service
       costPriceBefore: decimalText, // the item's cost price now
       costPriceAfter: decimalText, // ... and once this bill is received
+      openingDate: z.string().nullable(), // set: the bill is dated on or before this opening stock date, so ask `alreadyCounted` for this line
+      alreadyCounted: z.boolean(), // the answer: no stock moves and the cost price stays
     })
   ),
   // Set when less came than billed. id and number are null on a dry run.
@@ -479,6 +493,7 @@ export const purchaseListSchema = z.object({
   page: z.number(),
   pageCount: z.number(),
   can: z.object({ cancel: z.boolean() }), // owner or admin: show "Cancel bill" on received rows
+  oldBalances: z.number(), // with a due filter: old balances also due, not listed here (0 otherwise)
 });
 export type PurchaseList = z.infer<typeof purchaseListSchema>;
 

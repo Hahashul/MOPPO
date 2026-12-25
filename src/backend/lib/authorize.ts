@@ -35,6 +35,8 @@ export const RULES = {
   "payment.allocate": null,
   "payment.unallocate": "Only an owner or admin can take a payment off an invoice or bill.",
   "payment.cancel": "Only an owner or admin can cancel a payment.",
+  "opening.read": null, // staff: only what customers owe (checked in the service)
+  "opening.save": "Only an owner or admin can enter or change old balances.",
   "report.basic": null,
   "report.full": "Not allowed for your role.",
   "production.read": null,

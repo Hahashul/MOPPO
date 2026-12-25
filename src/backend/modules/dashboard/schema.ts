@@ -22,12 +22,12 @@ export type Point = { date: string; value: string }; // YYYY-MM-DD, or YYYY-MM f
 export type Trend = { points: Point[]; last14: boolean };
 
 export type CardData = {
-  overdue: { amount: string; count: number; oldestDays: number };
+  overdue: { amount: string; count: number; oldestDays: number; oldBalances: number }; // oldBalances: how many of count are old balances
   sales: { total: string; change: Change } & Trend;
   collected: { total: string; change: Change } & Trend;
   /** amount null: no invoice in the range has a cost yet. points: the Sales trend's buckets, value null (not zero) for one with no invoice that has a cost. */
   "gross-profit": { amount: string | null; marginPercent: number; covered: number; invoices: number; change: Change; points: { date: string; value: string | null }[]; last14: boolean };
-  "bills-to-pay": { amount: string; count: number; late: number };
+  "bills-to-pay": { amount: string; count: number; late: number; oldBalances: number };
   "draft-invoices": { count: number; anyInvoices: boolean };
   "my-invoices": { count: number; total: string; change: Change } & Trend;
   "my-drafts": { count: number; anyInvoices: boolean };
@@ -38,7 +38,7 @@ export type CardData = {
   "low-stock": { count: number; anyReorderLevel: boolean; rows: { itemId: string; name: string; onHand: string; reorderLevel: string; unit: string }[] };
   "receive-pay": { receive: string; pay: string };
   "stock-value": { total: string; noCostCount: number; types: { kindId: string; name: string; amount: string }[] };
-  chase: { rows: { invoiceId: string; customer: string; number: string; daysLate: number; amountDue: string }[] };
+  chase: { rows: { invoiceId: string; openingDue: boolean; contactId: string; customer: string; number: string; daysLate: number; amountDue: string }[] };
 };
 
 /** ok: false carries no figures. A card the person may not see is absent altogether. */

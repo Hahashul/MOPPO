@@ -144,6 +144,7 @@ model Company {
   productionLines  ProductionOrderLine[]
   notes Note[]
   noteLines NoteLine[]
+  openingDues OpeningDue[]
 }
 
 // What is left of an erased company (docs/T12_PLAN.md section 13).
@@ -264,6 +265,7 @@ model Contact {
   sales     Sale[]
   payments  Payment[]
   notes Note[]
+  openingDues OpeningDue[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -459,6 +461,7 @@ model PurchaseLine {
   igst            Decimal  @default(0) @db.Decimal(14, 2)
   lineTotal       Decimal  @db.Decimal(14, 2)
   gstNotClaimable Boolean  @default(false)
+  stockAlreadyCounted Boolean @default(false) // old bill: these goods are in the opening stock, so no stock moved
   createdAt       DateTime @default(now())
 
   @@unique([purchaseId, lineNo])
@@ -511,6 +514,8 @@ model PaymentAllocation {
   sale        Sale?     @relation(fields: [saleId], references: [id], onDelete: Restrict)
   purchaseId  String?
   purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  openingDueId String?
+  openingDue   OpeningDue? @relation(fields: [openingDueId], references: [id], onDelete: Restrict)
   amount      Decimal   @db.Decimal(14, 2)
   createdById String
   createdAt   DateTime  @default(now())
@@ -521,6 +526,41 @@ model PaymentAllocation {
   @@index([companyId, purchaseId])
   @@index([paymentId])
   @@index([noteId])
+  @@index([openingDueId])
+}
+
+enum OpeningDueStatus {
+  ACTIVE
+  CANCELLED
+}
+
+// What a contact already owed, or was owed, before the company started on Moppo. Money only: no stock, sales or GST.
+model OpeningDue {
+  id            String              @id @default(cuid())
+  companyId     String
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contactId     String
+  contact       Contact             @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  direction     PaymentDirection // RECEIVED: they owe us. PAID: we owe them.
+  billNo        String
+  billDate      DateTime            @db.Date
+  dueDate       DateTime?           @db.Date
+  amount        Decimal             @db.Decimal(14, 2)
+  status        OpeningDueStatus    @default(ACTIVE)
+  version       Int                 @default(1)
+  requestKey    String
+  createdById   String
+  source        MovementSource      @default(USER)
+  agentId       String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+  allocations   PaymentAllocation[]
+
+  @@unique([companyId, requestKey])
+  @@index([companyId, contactId])
 }
 
 // Next document number per company, type and financial year; shared with T09 invoices.

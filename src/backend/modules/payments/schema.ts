@@ -222,7 +222,7 @@ type Person = { userId: string | null; name: string | null };
 
 export type AllocationView = {
   id: string;
-  documentType: "SALE" | "PURCHASE";
+  documentType: "SALE" | "PURCHASE" | "OPENING"; // OPENING: an old balance; link it to the contact
   documentId: string;
   documentNumber: string | null;
   documentTotal: DecimalText;
@@ -297,7 +297,7 @@ export type PaymentList = {
 
 export type OpenDocument = {
   documentId: string;
-  documentType: "SALE" | "PURCHASE";
+  documentType: "SALE" | "PURCHASE" | "OPENING"; // OPENING: an old balance; link it to the contact
   number: string;
   billNo: string | null; // the supplier's own bill number
   date: string;

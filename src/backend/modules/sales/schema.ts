@@ -469,6 +469,7 @@ export type SaleList = {
   page: number;
   pageCount: number;
   can: { cancel: boolean }; // owner or admin: show "Cancel invoice"
+  oldBalances: number; // with the overdue filter: old balances also overdue, not listed here (0 otherwise)
 };
 
 export type CustomerOption = { id: string; name: string; gstin: string | null; stateCode: string | null; stateName: string | null };

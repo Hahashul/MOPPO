@@ -4,13 +4,14 @@ import type { StockTx } from "@/backend/modules/stock/service";
 import type { Direction, DocumentPayment, Mode } from "./schema";
 
 // What an invoice or bill has been paid, credited and debited, and so what is still due:
-// total + debit notes - allocations (payments and credit notes), never below 0. Shared by the
+// total + debit notes - allocations (payments and credit notes), never below 0. Opening dues (money
+// owed from before Moppo) are a third kind of document: payments only, no notes. Shared by the
 // payments, notes, sale, purchase, report and dashboard code, so all of them agree.
 
 type Decimal = Prisma.Decimal;
-export type DocKind = "SALE" | "PURCHASE";
+export type DocKind = "SALE" | "PURCHASE" | "OPENING";
 
-const COLUMN = { SALE: Prisma.raw(`"saleId"`), PURCHASE: Prisma.raw(`"purchaseId"`) };
+const COLUMN = { SALE: Prisma.raw(`"saleId"`), PURCHASE: Prisma.raw(`"purchaseId"`), OPENING: Prisma.raw(`"openingDueId"`) };
 
 /** Money paid and credit used on a document, the value of its debit notes, and how many active notes it has. */
 export type Settled = { paid: Decimal; credited: Decimal; debits: Decimal; notes: number };
@@ -34,14 +35,15 @@ export function payStateOf(total: Decimal, s: Settled = NOTHING): PayState {
 function settledSql(co: string, kind: DocKind, ids?: string[]) {
   const col = COLUMN[kind];
   const only = ids ? Prisma.sql`AND ${col} = ANY(${ids})` : Prisma.sql`AND ${col} IS NOT NULL`;
+  const notes = kind === "OPENING" ? Prisma.empty : Prisma.sql`
+      UNION ALL
+      SELECT ${col}, 0, 0, CASE WHEN kind = 'SALE_DEBIT' THEN total ELSE 0 END, 1
+      FROM "Note" WHERE "companyId" = ${co} ${only} AND status = 'ACTIVE'`;
   return Prisma.sql`
     SELECT id, SUM(paid) AS paid, SUM(credited) AS credited, SUM(debits) AS debits, SUM(notes)::int AS notes FROM (
       SELECT ${col} AS id, CASE WHEN "paymentId" IS NOT NULL THEN amount ELSE 0 END AS paid,
-        CASE WHEN "noteId" IS NOT NULL THEN amount ELSE 0 END AS credited, 0 AS debits, 0 AS notes
-      FROM "PaymentAllocation" WHERE "companyId" = ${co} ${only} AND "removedAt" IS NULL
-      UNION ALL
-      SELECT ${col}, 0, 0, CASE WHEN kind = 'SALE_DEBIT' THEN total ELSE 0 END, 1
-      FROM "Note" WHERE "companyId" = ${co} ${only} AND status = 'ACTIVE'
+        CASE WHEN "noteId" IS NOT NULL THEN amount ELSE 0 END AS credited, 0::numeric AS debits, 0 AS notes
+      FROM "PaymentAllocation" WHERE "companyId" = ${co} ${only} AND "removedAt" IS NULL ${notes}
     ) x GROUP BY id`;
 }
 
@@ -73,62 +75,66 @@ export async function paymentsOn(tx: StockTx, companyId: string, kind: DocKind, 
 }
 
 export type OpenDoc = {
-  id: string; number: string; billNo: string | null; contactId: string; date: Date; total: Decimal; paid: Decimal; credited: Decimal; debits: Decimal;
+  id: string; kind: DocKind; number: string; billNo: string | null; contactId: string; date: Date; total: Decimal; paid: Decimal; credited: Decimal; debits: Decimal;
 };
 
 /** What a row of openSource still owes. */
-const OWED = Prisma.raw(`(s.total + COALESCE(a.debits, 0) - COALESCE(a.paid, 0) - COALESCE(a.credited, 0))`);
+const LEFT = Prisma.raw(`(s.total + s.debits - s.paid - s.credited)`);
 
-/** The documents that still owe something (FROM and WHERE), read by the open-document list and the ageing sums so both agree on "open". */
+/**
+ * The documents that still owe something (FROM and WHERE): invoices or bills, and opening dues. Read by the
+ * open-document list, the due list and the ageing sums so all of them agree on "open".
+ */
 function openSource(co: string, d: Direction, contactId?: string) {
   const sale = d === "RECEIVED";
   const who = Prisma.raw(sale ? `s."contactId"` : `s."supplierId"`);
-  const date = Prisma.raw(sale ? `s."invoiceDate"` : `s."billDate"`);
-  const from = Prisma.sql`FROM ${Prisma.raw(sale ? `"Sale"` : `"Purchase"`)} s LEFT JOIN (${settledSql(co, sale ? "SALE" : "PURCHASE")}) a ON a.id = s.id
-    WHERE s."companyId" = ${co} AND s.status = ${Prisma.raw(sale ? `'ISSUED'` : `'RECEIVED'`)} AND ${OWED} > 0
-    ${contactId ? Prisma.sql`AND ${who} = ${contactId}` : Prisma.empty}`;
-  return { from, who, date, billNo: Prisma.raw(sale ? `NULL` : `s."billNo"`) };
+  const of = (column: Prisma.Sql) => (contactId ? Prisma.sql`AND ${column} = ${contactId}` : Prisma.empty);
+  const sums = Prisma.raw(`COALESCE(a.paid, 0) AS paid, COALESCE(a.credited, 0) AS credited, COALESCE(a.debits, 0) AS debits`);
+  return Prisma.sql`FROM (
+      SELECT ${Prisma.raw(sale ? `'SALE'` : `'PURCHASE'`)} AS kind, s.id, s.number, ${Prisma.raw(sale ? `NULL` : `s."billNo"`)} AS "billNo", ${who} AS "contactId",
+        ${Prisma.raw(sale ? `s."buyerName"` : `s."supplierName"`)} AS name, ${Prisma.raw(sale ? `s."invoiceDate"` : `s."billDate"`)} AS date, s."dueDate", s.total, ${sums}
+      FROM ${Prisma.raw(sale ? `"Sale"` : `"Purchase"`)} s LEFT JOIN (${settledSql(co, sale ? "SALE" : "PURCHASE")}) a ON a.id = s.id
+      WHERE s."companyId" = ${co} AND s.status = ${Prisma.raw(sale ? `'ISSUED'` : `'RECEIVED'`)} ${of(who)}
+      UNION ALL
+      SELECT 'OPENING', s.id, s."billNo", NULL, s."contactId", c.name, s."billDate", s."dueDate", s.amount, ${sums}
+      FROM "OpeningDue" s JOIN "Contact" c ON c.id = s."contactId" LEFT JOIN (${settledSql(co, "OPENING")}) a ON a.id = s.id
+      WHERE s."companyId" = ${co} AND s.direction = ${d}::"PaymentDirection" AND s.status = 'ACTIVE' ${of(Prisma.raw(`s."contactId"`))}
+    ) s WHERE ${LEFT} > 0`;
 }
 
 /**
- * Invoices (RECEIVED) or bills (PAID) that still owe something, with what is settled on each, oldest first.
+ * Invoices (RECEIVED) or bills (PAID), with opening dues, that still owe something, with what is settled on each, oldest first.
  * The one place "open" is worked out: payments, balances and the ageing reports all read it.
  */
 export async function openDocuments(tx: StockTx, co: string, d: Direction, contactId?: string): Promise<OpenDoc[]> {
-  const o = openSource(co, d, contactId);
   return tx.$queryRaw<OpenDoc[]>`
-    SELECT s.id, s.number, ${o.billNo} AS "billNo", ${o.who} AS "contactId", ${o.date} AS date, s.total,
-      COALESCE(a.paid, 0) AS paid, COALESCE(a.credited, 0) AS credited, COALESCE(a.debits, 0) AS debits
-    ${o.from} ORDER BY ${o.date}, s.number, s.id`;
+    SELECT s.kind, s.id, s.number, s."billNo", s."contactId", s.date, s.total, s.paid, s.credited, s.debits
+    ${openSource(co, d, contactId)} ORDER BY s.date, s.number, s.id`;
 }
 
-export type DueDoc = { id: string; number: string; name: string; dueDay: string; owed: Decimal };
+export type DueDoc = { id: string; kind: DocKind; contactId: string; number: string; name: string; dueDay: string; owed: Decimal };
 
 /**
- * Open invoices or bills that fall due on or before `upTo` (YYYY-MM-DD), the longest waiting first. The due day is the
- * one in lib/due.ts. The dashboard figures and the `due` list filters both read this, so they always agree.
+ * Open invoices or bills (and opening dues) that fall due on or before `upTo` (YYYY-MM-DD), the longest waiting first. The due day is
+ * the one in lib/due.ts. The dashboard figures and the `due` list filters both read this, so they always agree.
  */
 export async function openWithDue(tx: StockTx, co: string, d: Direction, upTo: string): Promise<DueDoc[]> {
-  const o = openSource(co, d);
-  const due = Prisma.sql`COALESCE(s."dueDate", ${o.date} + ${DEFAULT_DUE_DAYS}::int)`;
-  const name = Prisma.raw(d === "RECEIVED" ? `s."buyerName"` : `s."supplierName"`);
+  const due = Prisma.sql`COALESCE(s."dueDate", s.date + ${DEFAULT_DUE_DAYS}::int)`;
   return tx.$queryRaw<DueDoc[]>`
-    SELECT s.id, s.number, ${name} AS name, to_char(${due}, 'YYYY-MM-DD') AS "dueDay", ${OWED} AS owed
-    ${o.from} AND ${due} <= ${upTo}::date ORDER BY ${due}, s.number, s.id`;
+    SELECT s.kind, s.id, s."contactId", s.number, s.name, to_char(${due}, 'YYYY-MM-DD') AS "dueDay", ${LEFT} AS owed
+    ${openSource(co, d)} AND ${due} <= ${upTo}::date ORDER BY ${due}, s.number, s.id`;
 }
 
 /** What is still owed per contact, split by days since the document date as of `today` (ageing: 0 to 30, 31 to 60, 61 to 90, over 90; a future date counts as the first). */
 export async function openByAge(tx: StockTx, co: string, d: Direction, today: string, contactId?: string) {
-  const o = openSource(co, d, contactId);
-  const age = Prisma.sql`${today}::date - ${o.date}`;
-  const owed = OWED;
+  const age = Prisma.sql`${today}::date - s.date`;
   return tx.$queryRaw<{ contactId: string; b0_30: Decimal; b31_60: Decimal; b61_90: Decimal; b90plus: Decimal }[]>`
-    SELECT ${o.who} AS "contactId",
-      COALESCE(SUM(${owed}) FILTER (WHERE ${age} <= 30), 0) AS "b0_30",
-      COALESCE(SUM(${owed}) FILTER (WHERE ${age} BETWEEN 31 AND 60), 0) AS "b31_60",
-      COALESCE(SUM(${owed}) FILTER (WHERE ${age} BETWEEN 61 AND 90), 0) AS "b61_90",
-      COALESCE(SUM(${owed}) FILTER (WHERE ${age} > 90), 0) AS "b90plus"
-    ${o.from} GROUP BY ${o.who}`;
+    SELECT s."contactId",
+      COALESCE(SUM(${LEFT}) FILTER (WHERE ${age} <= 30), 0) AS "b0_30",
+      COALESCE(SUM(${LEFT}) FILTER (WHERE ${age} BETWEEN 31 AND 60), 0) AS "b31_60",
+      COALESCE(SUM(${LEFT}) FILTER (WHERE ${age} BETWEEN 61 AND 90), 0) AS "b61_90",
+      COALESCE(SUM(${LEFT}) FILTER (WHERE ${age} > 90), 0) AS "b90plus"
+    ${openSource(co, d, contactId)} GROUP BY s."contactId"`;
 }
 
 /**
@@ -151,6 +157,9 @@ export async function onAccountOf(tx: StockTx, co: string, d: Direction, contact
     ) y GROUP BY "contactId"`;
   return new Map(rows.map((r) => [r.id, { total: r.total, notes: r.notes }]));
 }
+
+/** What an invoice row joined to settledSql as `a` still owes. */
+const OWED = Prisma.raw(`(s.total + COALESCE(a.debits, 0) - COALESCE(a.paid, 0) - COALESCE(a.credited, 0))`);
 
 /** The ids of issued invoices in one pay state; the same rule as payStateOf. */
 export async function salesByPayment(tx: StockTx, companyId: string, state: PayState): Promise<string[]> {

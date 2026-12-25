@@ -20,6 +20,7 @@ export function wipeCompany(companyId: string): Promise<boolean> {
       await tx.paymentAllocation.deleteMany(where);
       await tx.noteLine.deleteMany(where);
       await tx.note.deleteMany(where);
+      await tx.openingDue.deleteMany(where);
       await tx.payment.deleteMany(where);
       await tx.saleLine.deleteMany(where);
       await tx.sale.deleteMany(where);
