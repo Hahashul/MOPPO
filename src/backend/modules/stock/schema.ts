@@ -20,6 +20,7 @@ export const STOCK_ERROR_CODES = [
   "INSUFFICIENT_STOCK",
   "OPENING_EXISTS",
   "NOT_REVERSIBLE",
+  "STOCK_CHANGED",
   "ALREADY_REVERSED",
   "KEY_REUSED",
   "NO_LOCATION",
@@ -80,7 +81,11 @@ export const refuse = {
   }),
   notReversible: (): StockError => ({
     code: "NOT_REVERSIBLE",
-    message: "Only opening stock and manual adjustments can be reversed. Correct other lines through their document.",
+    message: "Only opening stock, adjustments and stock counts can be reversed. Correct other lines through their document.",
+  }),
+  changedSinceSeen: (seen: Decimal, now: Decimal): StockError => ({
+    code: "STOCK_CHANGED",
+    message: `Stock went from ${qty(seen)} to ${qty(now)} after you typed this. Count again, or save to keep your number.`,
   }),
   alreadyReversed: (): StockError => ({
     code: "ALREADY_REVERSED",
@@ -147,12 +152,13 @@ export const signed = (direction: "IN" | "OUT", quantity: string) =>
 
 // ---------- Idempotency keys (ARCHITECTURE §6: refType:refId:lineIndex) ----------
 
-export const REF = { OPENING: "OPENING", ADJUST: "ADJUST", REVERSAL: "REVERSAL", PRODUCTION: "PRODUCTION", PRODUCTION_CANCEL: "PRODUCTION_CANCEL" } as const;
-export const REVERSIBLE_REFS: readonly string[] = [REF.OPENING, REF.ADJUST];
+export const REF = { OPENING: "OPENING", ADJUST: "ADJUST", REVERSAL: "REVERSAL", PRODUCTION: "PRODUCTION", PRODUCTION_CANCEL: "PRODUCTION_CANCEL", COUNT: "COUNT" } as const;
+export const REVERSIBLE_REFS: readonly string[] = [REF.OPENING, REF.ADJUST, REF.COUNT];
 
 export const keys = {
   opening: (itemId: string) => `${REF.OPENING}:${itemId}:0`,
   adjust: (requestId: string) => `${REF.ADJUST}:${requestId}:0`,
+  count: (requestId: string, itemId: string) => `${REF.COUNT}:${requestId}:${itemId}`,
   reversal: (movementId: string) => `${REF.REVERSAL}:${movementId}:0`,
 };
 
@@ -203,6 +209,32 @@ export const openingInput = z.object({
   dryRun,
 });
 export type OpeningInput = z.input<typeof openingInput>;
+
+export const COUNT_MAX_ROWS = 100;
+
+const shelf = z
+  .string({ message: "Type a number, 0 or more." })
+  .trim()
+  .refine((v) => PLAIN_DECIMAL.test(v) && !v.startsWith("-") && decimals(v) <= 3 && new Decimal(v).lte(MAX_QUANTITY), "Type a number, 0 or more.");
+
+// `seen` is the on-hand figure the person was shown: the row is refused if stock moved since.
+export const countInput = z.object({
+  rows: z
+    .array(z.object({ itemId, counted: shelf, seen: shelf }))
+    .min(1, "Type a count for at least one item.")
+    .max(COUNT_MAX_ROWS, `Save up to ${COUNT_MAX_ROWS} items at a time.`)
+    .superRefine((rows, c) => {
+      const seen = new Set<string>();
+      rows.forEach((r, i) => {
+        if (seen.has(r.itemId)) c.addIssue({ code: "custom", message: "This item is already in another row.", path: [i, "itemId"] });
+        seen.add(r.itemId);
+      });
+    }),
+  note: z.string().trim().max(200, "Keep the note to 200 characters.").default(""),
+  requestId: z.uuid({ message: "requestId must be a UUID made once per count." }),
+});
+export type CountInput = z.input<typeof countInput>;
+export type CountResult = { changed: number; matched: number; replayed: boolean };
 
 export const reverseInput = z.object({
   movementId: z.string({ message: "Choose a stock line." }).trim().min(1, "Choose a stock line.").max(40),
@@ -303,7 +335,7 @@ export const stockListSchema = z.object({
 });
 export type StockList = z.infer<typeof stockListSchema>;
 
-export const ENTRIES = ["OPENING", "ADDED", "REMOVED", "REVERSAL"] as const;
+export const ENTRIES = ["OPENING", "ADDED", "REMOVED", "REVERSAL", "COUNT"] as const;
 
 export const ledgerLineSchema = z.object({
   id: z.string(),
@@ -355,6 +387,7 @@ export type OnHand = z.infer<typeof onHandSchema>;
 export function entryOf(line: { refType: string | null; quantity: Decimal }): (typeof ENTRIES)[number] {
   if (line.refType === REF.OPENING) return "OPENING";
   if (line.refType === REF.REVERSAL) return "REVERSAL";
+  if (line.refType === REF.COUNT) return "COUNT";
   return line.quantity.isNegative() ? "REMOVED" : "ADDED";
 }
 

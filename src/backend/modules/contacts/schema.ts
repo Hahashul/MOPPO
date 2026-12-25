@@ -22,7 +22,7 @@ export const contactSchema = z.object({
   type: z.enum(["CUSTOMER", "SUPPLIER", "BOTH"]),
   name: z.string().trim().min(1, "Enter a name").max(120, "Name is too long"),
   code: z.string().trim().max(40, "Code is too long").default(""),
-  phone: z.string().trim().max(30, "Phone is too long").default(""),
+  phone: z.string().trim().max(30, "Phone is too long").regex(/^[0-9 +()-]*$/, "Use digits, spaces, +, - and brackets only.").default(""),
   email: z
     .string()
     .trim()

@@ -117,7 +117,7 @@ export const updateCompanyInput = z
       .string()
       .trim()
       .default("")
-      .refine((v) => v === "" || /^[0-9 +-]{1,20}$/.test(v), "Use digits, spaces, + and -, up to 20 characters."),
+      .refine((v) => v === "" || /^[0-9 +()-]{1,20}$/.test(v), "Use digits, spaces, +, - and brackets, up to 20 characters."),
     email: z
       .string()
       .trim()

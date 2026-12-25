@@ -140,6 +140,7 @@ describe("refusals", () => {
       refuse.tooLarge("Piece"),
       refuse.openingExists("Bulb"),
       refuse.notReversible(),
+      refuse.changedSinceSeen(D("15"), D("13")),
       refuse.alreadyReversed(),
       refuse.keyReused(),
       refuse.noLocation(),

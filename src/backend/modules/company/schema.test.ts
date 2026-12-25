@@ -35,8 +35,8 @@ describe("company input", () => {
     [{ stateCode: "24" }, "gstin", "This GSTIN is from Maharashtra (27), but the state is Gujarat (24)."],
     [{ pincode: "3950" }, "pincode", "Pincode is 6 digits."],
     [{ email: "nobody" }, "email", "Enter a valid email address."],
-    [{ phone: "call me" }, "phone", "Use digits, spaces, + and -, up to 20 characters."],
-    [{ phone: "9".repeat(21) }, "phone", "Use digits, spaces, + and -, up to 20 characters."],
+    [{ phone: "call me" }, "phone", "Use digits, spaces, +, - and brackets, up to 20 characters."],
+    [{ phone: "9".repeat(21) }, "phone", "Use digits, spaces, +, - and brackets, up to 20 characters."],
     [{ updatedAt: "yesterday" }, "updatedAt", "Reload the page and try again."],
   ])("refuses %j", (over, field, message) => {
     expect(problem(over)).toEqual({ code: "INVALID_INPUT", field, message });

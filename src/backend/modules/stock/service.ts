@@ -8,6 +8,7 @@ import { escapeLike } from "@/backend/lib/filters";
 import { runService } from "@/backend/lib/service-run";
 import {
   adjustInput,
+  countInput,
   decodeCursor,
   encodeCursor,
   entryOf,
@@ -25,6 +26,7 @@ import {
   signed,
   STOCK_PAGE_SIZE,
   StockRefusal,
+  type CountResult,
   type Ledger,
   type LinePreview,
   type OnHand,
@@ -347,9 +349,79 @@ export async function postOpeningStock(ctx: Ctx, input: unknown): Promise<StockR
   return run(ctx, "stock.opening", (ctx, client) => (dryRun ? write(client, ctx) : client.$transaction((tx) => write(tx, ctx))));
 }
 
+/**
+ * A shelf count: the difference from the stock at this moment, under the items'
+ * locks, one line per item that differs. All rows save or none do. A row whose
+ * stock moved since the person saw it is refused (saving the old figure would undo
+ * that sale). `requestId` makes a retry safe.
+ */
+export async function postStockCount(ctx: Ctx, input: unknown): Promise<StockResult<CountResult>> {
+  const p = countInput.safeParse(input);
+  if (!p.success) {
+    const err = invalidFrom(p.error.issues);
+    const details: Record<string, string> = {};
+    for (const i of p.error.issues) if (i.path[0] === "rows" && i.path.length > 1) details[String(i.path[1])] ??= i.message;
+    return { ok: false, error: Object.keys(details).length ? { ...err, field: Object.keys(details)[0], details } : err };
+  }
+  const { rows, note, requestId } = p.data;
+  const ids = rows.map((r) => r.itemId);
+  const request = JSON.stringify([note, rows.map((r) => [r.itemId, r.counted, r.seen])]);
+
+  return run(ctx, "stock.adjust", (ctx, client) =>
+    client.$transaction(async (tx) => {
+      const co = ctx.companyId;
+      const items = await lockItems(tx, co, ids);
+      const done = await tx.auditLog.findFirst({ where: { entity: "StockCount", entityId: requestId }, select: { newValue: true } });
+      if (done) {
+        const was = done.newValue as { request: string; changed: number };
+        if (was.request !== request) throw new StockRefusal(refuse.keyReused());
+        return { changed: was.changed, matched: rows.length - was.changed, replayed: true };
+      }
+      const warehouse = await getDefaultWarehouse(tx);
+      if (!warehouse) throw new StockRefusal(refuse.noLocation());
+      const balances = await tx.stockBalance.findMany({ where: { itemId: { in: ids }, warehouseId: warehouse.id }, select: { itemId: true, quantity: true } });
+      const onHand = new Map(balances.map((b) => [b.itemId, b.quantity]));
+
+      const lines: MovementLine[] = [];
+      const details: Record<string, string> = {};
+      let first: StockError | null = null;
+      rows.forEach((row, i) => {
+        const item = items.get(row.itemId);
+        const counted = new Decimal(row.counted);
+        const seen = new Decimal(row.seen);
+        const now = onHand.get(row.itemId) ?? ZERO;
+        const problem = !item
+          ? refuse.itemNotFound()
+          : !item.isActive
+            ? refuse.archived(item.name)
+            : !item.tracksStock
+              ? refuse.notTracked(item.name)
+              : item.unit.wholeNumbers && !counted.isInteger()
+                ? refuse.wholeNumber(item.unit.name)
+                : !now.eq(seen)
+                  ? refuse.changedSinceSeen(seen, now)
+                  : null;
+        if (problem) {
+          details[String(i)] = item ? `${item.name}: ${problem.message}` : problem.message;
+          first ??= { ...problem, message: details[String(i)], field: String(i) };
+        } else if (!counted.eq(now)) {
+          lines.push({
+            itemId: row.itemId, quantity: counted.minus(now), type: "ADJUSTMENT", refType: REF.COUNT, refId: requestId,
+            idempotencyKey: keys.count(requestId, row.itemId), note: note || null, unitCost: null,
+          });
+        }
+      });
+      if (first) throw new StockRefusal({ ...(first as StockError), details });
+      await postMovements(tx, ctx, lines);
+      await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "StockCount", entityId: requestId, action: "CREATE", newValue: { request, changed: lines.length, note } });
+      return { changed: lines.length, matched: rows.length - lines.length, replayed: false };
+    })
+  );
+}
+
 const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-/** Posts the opposite of an opening or adjustment line, once. */
+/** Posts the opposite of an opening, adjustment or count line, once. */
 export async function reverseMovement(ctx: Ctx, input: unknown): Promise<StockResult<WriteResult>> {
   const p = reverseInput.safeParse(input);
   if (!p.success) return { ok: false, error: invalidFrom(p.error.issues) };

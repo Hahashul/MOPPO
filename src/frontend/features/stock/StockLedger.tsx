@@ -21,6 +21,7 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
   OPENING: "Opening",
   ADDED: "Added",
   REMOVED: "Removed",
+  COUNT: "Stock count",
   REVERSAL: "Reversal",
 };
 

@@ -4,6 +4,7 @@ import { callService } from "@/backend/lib/action";
 import type { Ctx } from "@/backend/lib/ctx";
 import type {
   AdjustInput,
+  CountInput,
   LedgerInput,
   ListStockInput,
   OpeningInput,
@@ -16,6 +17,7 @@ import {
   listStock,
   postAdjustment,
   postOpeningStock,
+  postStockCount,
   reverseMovement,
 } from "./service";
 
@@ -38,6 +40,10 @@ export async function adjustStockAction(input: AdjustInput) {
 
 export async function openingStockAction(input: OpeningInput) {
   return call((ctx) => postOpeningStock(ctx, input), isWrite(input));
+}
+
+export async function stockCountAction(input: CountInput) {
+  return call((ctx) => postStockCount(ctx, input), true);
 }
 
 export async function reverseMovementAction(input: ReverseInput) {
