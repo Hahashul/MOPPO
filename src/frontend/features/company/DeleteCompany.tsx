@@ -58,7 +58,7 @@ export function DeleteCompany({ name }: { name: string }) {
         open={open}
         onOpenChange={(o) => !pending && setOpen(o)}
         title={`Delete ${name}?`}
-        description="Everyone in your company is signed out now and can't use Moppo."
+        description="Everyone in your company is signed out now and can't use Moppo ERP."
         confirmLabel="Delete company"
         pendingLabel="Deleting…"
         pending={pending}

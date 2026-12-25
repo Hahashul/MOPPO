@@ -23,7 +23,7 @@ type Row = { key: number; contact: Contact | null; billNo: string; billDate: str
 const blank = (key: number, contact: Contact | null = null): Row => ({ key, contact, billNo: "", billDate: "", dueDate: "", amount: "" });
 const SIDES: [Direction, string][] = [["RECEIVED", "They owe us"], ["PAID", "We owe them"]];
 
-/** Bills that were unpaid on the day the company started on Moppo. All filled rows save together or none do. */
+/** Bills that were unpaid on the day the company started on Moppo ERP. All filled rows save together or none do. */
 export function OldBalanceEntry({ direction: first, contact }: { direction: Direction; contact: Contact | null }) {
   const router = useRouter();
   const [direction, setDirection] = useState(first);
@@ -93,7 +93,7 @@ export function OldBalanceEntry({ direction: first, contact }: { direction: Dire
       {leaveDialog}
       <PageHeader
         title="Old balances"
-        caption="Unpaid bills from before you started on Moppo. They don't change stock, sales or GST."
+        caption="Unpaid bills from before you started on Moppo ERP. They don't change stock, sales or GST."
         action={
           <Button variant="outline" nativeButton={false} render={<Link href={contact ? `/contacts/${contact.id}` : "/contacts"} />}>
             Back

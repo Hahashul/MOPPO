@@ -70,7 +70,7 @@ export function LoginForm() {
         )}
       </Button>
       <p className="text-sm text-muted-foreground">
-        New to Moppo?{" "}
+        New to Moppo ERP?{" "}
         <Link href="/signup" className="text-primary underline-offset-4 hover:underline">
           Create an account
         </Link>

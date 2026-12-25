@@ -162,7 +162,7 @@ export type GstMonth = {
 };
 export type GstTotals = Omit<GstMonth, "month">;
 export type GstSummary = { rows: GstMonth[]; totals: GstTotals; basis: string; note: string };
-export const GST_NOTE = "For your accountant to file. Moppo does not file GST.";
+export const GST_NOTE = "For your accountant to file. Moppo ERP does not file GST.";
 
 type GstMoney = { taxable: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
 export type GstDoc = "INVOICE" | "SALE_CREDIT" | "SALE_DEBIT";

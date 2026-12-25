@@ -330,7 +330,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
                 </div>
               )}
               {!priced.length && <p className="text-xs text-muted-foreground">Totals appear once a line has an item, quantity and rate.</p>}
-              <FormField label="Total on the bill" optional id="printedTotal" hint="Moppo records a difference of up to ₹1 as round-off." error={shown.printedTotal}>
+              <FormField label="Total on the bill" optional id="printedTotal" hint="Moppo ERP records a difference of up to ₹1 as round-off." error={shown.printedTotal}>
                 {text("printedTotal", { inputMode: "decimal", autoComplete: "off" })}
               </FormField>
             </CardContent>

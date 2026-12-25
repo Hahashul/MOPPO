@@ -141,7 +141,7 @@ describe("saving a draft", () => {
     expect(await draft(A.owner, sup.id, [l(it1.id, "10", "100")], { printedTotal: "1180.40" })).toMatchObject({ totals: { roundOff: "0.4", total: "1180.4" } });
     const r = await savePurchaseDraft(A.owner, input(sup.id, [l(it1.id, "10", "100")], { printedTotal: "1182" }));
     expect(r).toMatchObject({ ok: false, error: { code: "BILL_TOTAL_MISMATCH", field: "printedTotal" } });
-    expect(!r.ok && r.error.message).toBe("Moppo works out ₹1,180.00 but the bill says ₹1,182.00. That's more than ₹1 apart. Check quantities, rates and GST %.");
+    expect(!r.ok && r.error.message).toBe("Moppo ERP works out ₹1,180.00 but the bill says ₹1,182.00. That's more than ₹1 apart. Check quantities, rates and GST %.");
   });
 
   it("a retry with the same requestId returns the same draft; the same values again change nothing; an edit bumps the version", async () => {

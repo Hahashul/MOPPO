@@ -103,7 +103,7 @@ export function StockLedger({ ledger }: { ledger: Ledger }) {
         l.by.name && (
           <span className="whitespace-normal">
             {l.by.name}
-            {l.source === "AGENT" && <span className="block text-xs text-muted-foreground">via Moppo</span>}
+            {l.source === "AGENT" && <span className="block text-xs text-muted-foreground">via Moppo ERP</span>}
           </span>
         ),
     },

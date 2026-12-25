@@ -293,7 +293,7 @@ describe("registers and GST", () => {
       outTaxable: "0.00", billOfSupplyValue: "500.00", inTaxable: "1000.00", inIgst: "108.00", ncIgst: "72.00", inRoundOff: "0.30", netPayable: "-108.00",
     });
     expect(r.totals).toMatchObject({ outTaxable: "3000.00", billOfSupplyValue: "500.00", inTaxable: "1800.00", inIgst: "108.00", ncIgst: "72.00", netPayable: "288.00" });
-    expect(r.note).toBe("For your accountant to file. Moppo does not file GST.");
+    expect(r.note).toBe("For your accountant to file. Moppo ERP does not file GST.");
   });
   it("tie 1: R1 totals equal the R3 outputs for the same month", async () => {
     for (const range of [{ from: "2026-04-01", to: "2026-04-30" }, MAY]) {
@@ -686,7 +686,7 @@ describe("CSV export", () => {
   });
   it("ends the GST file with the accountant note", async () => {
     const { text } = await csvOf(await exportReport(G.owner, { report: "gst-summary", ...MAY }));
-    expect(text.trimEnd().split("\r\n").at(-1)).toBe("For your accountant to file. Moppo does not file GST.");
+    expect(text.trimEnd().split("\r\n").at(-1)).toBe("For your accountant to file. Moppo ERP does not file GST.");
   });
   it("names ageing, stock valuation and low stock files by today's date", async () => {
     const today = todayIst();

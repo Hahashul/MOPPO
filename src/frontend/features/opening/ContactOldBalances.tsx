@@ -35,7 +35,7 @@ export function ContactOldBalances({ list, addHref }: { list: OpeningList; addHr
       </CardHeader>
       <CardContent>
         {list.total === 0 ? (
-          <p className="text-sm text-muted-foreground">No bills from before you started on Moppo.</p>
+          <p className="text-sm text-muted-foreground">No bills from before you started on Moppo ERP.</p>
         ) : (
           <ul className="divide-y">
             {list.rows.map((r) => (

@@ -100,7 +100,7 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   await page.goto("/reports/gst-summary");
   const month = page.locator('[data-slot="table-row"]').filter({ hasText: "Dec 2026" }); // not the chart's hidden table
   await expect(month).toBeVisible();
-  await expect(page.getByText("For your accountant to file. Moppo does not file GST.")).toBeVisible();
+  await expect(page.getByText("For your accountant to file. Moppo ERP does not file GST.")).toBeVisible();
   await month.getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page).toHaveURL(/sales-register\?from=2026-12-01&to=2026-12-31/);
 

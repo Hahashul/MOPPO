@@ -229,7 +229,7 @@ export function AppSidebar({ openGroups, companyName, role }: { openGroups: stri
       <SidebarContent className="flex h-full flex-col">
         <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <span className="block text-lg leading-6 font-semibold text-sidebar-foreground">Moppo</span>
+            <span className="block text-lg leading-6 font-semibold text-sidebar-foreground">Moppo ERP</span>
             {companyName && <span className="block truncate text-xs text-muted-foreground" title={companyName}>{companyName}</span>}
           </div>
           <span aria-hidden="true" className="hidden text-lg font-semibold text-sidebar-foreground group-data-[collapsible=icon]:inline">

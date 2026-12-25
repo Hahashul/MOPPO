@@ -12,7 +12,7 @@ test("customer page shows invoices, payments and the statement; the list keeps i
   await page.locator("#name:visible").fill(NAME);
   await page.getByRole("button", { name: "Add contact", exact: true }).click();
   await expect(page).toHaveURL(/\/contacts\/[a-z0-9]{20,}$/);
-  await expect(page).toHaveTitle("Contact · Moppo");
+  await expect(page).toHaveTitle("Contact · Moppo ERP");
   for (const text of ["No invoices yet.", "No payments yet."]) await expect(page.getByText(text)).toBeVisible();
   const url = page.url();
 

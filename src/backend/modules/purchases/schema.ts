@@ -101,7 +101,7 @@ export const refuse = {
   wrongStatus: (message: string): PurchaseError => ({ code: "WRONG_STATUS", message }),
   mismatch: (computed: Decimal, printed: Decimal): PurchaseError => ({
     code: "BILL_TOTAL_MISMATCH",
-    message: `Moppo works out ${inr(computed)} but the bill says ${inr(printed)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
+    message: `Moppo ERP works out ${inr(computed)} but the bill says ${inr(printed)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
     field: "printedTotal",
     details: { computed: computed.toString(), printed: printed.toString() },
   }),
@@ -109,7 +109,7 @@ export const refuse = {
     code: "GST_MISMATCH",
     message: computed.isZero()
       ? `This bill has no ${tax.toUpperCase()}, so leave that box blank.`
-      : `Moppo works out ${tax.toUpperCase()} ${inr(computed)} but you entered ${inr(entered)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
+      : `Moppo ERP works out ${tax.toUpperCase()} ${inr(computed)} but you entered ${inr(entered)}. That's more than ₹1 apart. Check quantities, rates and GST %.`,
     field: BILL_TAX_FIELD[tax],
     details: { computed: computed.toString(), entered: entered.toString() },
   }),

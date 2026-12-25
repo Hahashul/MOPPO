@@ -155,7 +155,7 @@ export function StockCount({ list, kinds, filters }: Props) {
     },
     {
       key: "onHand",
-      header: "In Moppo",
+      header: "In Moppo ERP",
       align: "right",
       cell: (r) => `${entries[r.id]?.counted ? entries[r.id].seen : r.onHand} ${r.unit}`,
     },

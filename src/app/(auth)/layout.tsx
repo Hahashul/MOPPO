@@ -11,7 +11,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main className="grid min-h-screen lg:grid-cols-2">
       {/* pb-24 keeps the bottom-left corner clear for the Next.js dev button. */}
       <div className="hidden flex-col bg-muted p-10 pb-24 lg:flex">
-        <span className="text-lg font-semibold text-foreground">Moppo</span>
+        <span className="text-lg font-semibold text-foreground">Moppo ERP</span>
         <div className="flex flex-1 items-center">
           <div className="max-w-[420px]">
             <p className="text-2xl font-semibold text-foreground">
@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </div>
       <div className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-[360px]">
-          <span className="mb-8 block text-lg font-semibold text-foreground lg:hidden">Moppo</span>
+          <span className="mb-8 block text-lg font-semibold text-foreground lg:hidden">Moppo ERP</span>
           {children}
         </div>
       </div>
