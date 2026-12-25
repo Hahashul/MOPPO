@@ -70,6 +70,17 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
                   },
                   { label: "Date", value: formatDay(payment.paidOn) },
                   { label: "Mode", value: modeLabel(payment.mode) },
+                  {
+                    label: payment.direction === "RECEIVED" ? "Received in" : "Paid from",
+                    value: payment.setOffWith ? (
+                      "No money moved"
+                    ) : (
+                      <>
+                        {payment.account?.name ?? "No account"}
+                        {payment.accountNote && <span className="block text-xs text-muted-foreground">{payment.accountNote}</span>}
+                      </>
+                    ),
+                  },
                   { label: "Reference", value: payment.reference },
                   { label: "Recorded", value: [payment.createdBy.name, formatDayTime(payment.createdAt)].filter(Boolean).join(" · ") },
                   ...(payment.refundOf ? [{ label: "Refund of", value: <Link href={creditHref} className={LINK}>{payment.refundOf.number}</Link> }] : []),

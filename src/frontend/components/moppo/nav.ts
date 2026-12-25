@@ -7,6 +7,7 @@ import {
   FileDiffIcon,
   FileInputIcon,
   FileOutputIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   PackageIcon,
   ReceiptTextIcon,
@@ -61,6 +62,7 @@ export const NAV: (NavLink | NavGroup)[] = [
       { href: "/payments", label: "Payments", icon: BanknoteIcon },
     ],
   },
+  { href: "/cash-bank", label: "Cash and bank", icon: LandmarkIcon, for: "manager" },
   { href: "/reports", label: "Reports", icon: BarChartIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon, children: SETTINGS_NAV },
 ];

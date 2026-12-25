@@ -4,11 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { cardsFor } from "@/backend/modules/dashboard/cards";
+import type { MoneyOverview } from "@/backend/modules/money/schema";
 import type { Dashboard, DashboardQuery } from "@/backend/modules/dashboard/schema";
 import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { Slide } from "@/frontend/components/moppo/slide";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { DashboardCardView, NOW } from "./Card";
+import { CashCard } from "./CashCard";
 import { Controls } from "./Controls";
 import { CardsSkeleton } from "./DashboardSkeleton";
 import { span } from "./layout";
@@ -18,7 +20,7 @@ import { StartHere } from "./StartHere";
 let seen = false;
 const ROWS = [["figure"], ["main", "side"], ["lower"]];
 
-export function DashboardBody({ board }: { board: Dashboard }) {
+export function DashboardBody({ board, money }: { board: Dashboard; money: MoneyOverview | null }) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
@@ -47,6 +49,7 @@ export function DashboardBody({ board }: { board: Dashboard }) {
   };
 
   const defs = cardsFor(board.role, board.view).filter((d) => board.cards.some((c) => c.id === d.id));
+  const all = money ? [...defs, { place: "lower" as const }] : defs;
   let order = 0;
 
   return (
@@ -70,7 +73,8 @@ export function DashboardBody({ board }: { board: Dashboard }) {
         {/* Money/Work changes which cards there are: show the new view's shape. */}
         {chosen.view !== board.view ? <CardsSkeleton role={board.role} view={chosen.view} /> : ROWS.map((places) => {
           const row = defs.filter((d) => places.includes(d.place) && !(board.isNew && d.place === "side"));
-          if (!row.length) return null;
+          const cash = places[0] === "lower" && money;
+          if (!row.length && !cash) return null;
           return (
             <div key={`${board.view}-${places[0]}`} className="grid grid-cols-12 gap-4">
               {row.map((def) => {
@@ -79,7 +83,7 @@ export function DashboardBody({ board }: { board: Dashboard }) {
                 return (
                   <div
                     key={def.id}
-                    className={`min-w-0 animate-in fade-in fill-mode-backwards motion-reduce:animate-none ${first ? "slide-in-from-bottom-4 duration-400" : "slide-in-from-bottom-2 duration-240"} ${startHere ? "col-span-12" : span(def, defs)}`}
+                    className={`min-w-0 animate-in fade-in fill-mode-backwards motion-reduce:animate-none ${first ? "slide-in-from-bottom-4 duration-400" : "slide-in-from-bottom-2 duration-240"} ${startHere ? "col-span-12" : span(def, all)}`}
                     style={{ animationDelay: first ? `${delay}ms` : undefined, animationTimingFunction: "cubic-bezier(0.16,1,0.3,1)" }}
                   >
                     {startHere ? (
@@ -95,6 +99,11 @@ export function DashboardBody({ board }: { board: Dashboard }) {
                   </div>
                 );
               })}
+              {cash && (
+                <div className={`min-w-0 ${span({ place: "lower" }, all)}`}>
+                  <CashCard money={money} />
+                </div>
+              )}
             </div>
           );
         })}

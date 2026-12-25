@@ -18,6 +18,7 @@ import { failMessage } from "./lookups";
 import { Changes, useChange } from "./payment-dialogs";
 import { allocationsOf, SettleLines } from "./SettleLines";
 import { useDryRun } from "./use-dry-run";
+import { AccountField, useAccountPick } from "@/frontend/features/money/account-field";
 
 /** The open invoices or bills of one contact; null while they load. */
 function useOpenDocuments(direction: Direction, contactId: string) {
@@ -81,6 +82,7 @@ export function RefundDialog({ credit, side, onClose }: { credit: Credit; side: 
   const [requestId] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(credit.unused);
   const [mode, setMode] = useState<ModeKey>("CASH");
+  const account = useAccountPick(mode);
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(indiaToday);
   const { error, setError, pending, run } = useChange(onClose, "Refund recorded.");
@@ -89,6 +91,7 @@ export function RefundDialog({ credit, side, onClose }: { credit: Credit; side: 
     ...(credit.noteId ? { noteId: credit.noteId } : { paymentId: credit.paymentId! }),
     amount: amount.trim(),
     mode,
+    accountId: account.accountId,
     reference: reference.trim(),
     paidOn,
   };
@@ -131,6 +134,7 @@ export function RefundDialog({ credit, side, onClose }: { credit: Credit; side: 
             </SelectContent>
           </Select>
         </FormField>
+        <AccountField id="refund-account" label={side === "RECEIVED" ? "Paid from" : "Received in"} account={account} />
         <FormField label="Date" required id="refund-date">
           <Input id="refund-date" type="date" value={paidOn} max={indiaToday()} onChange={(e) => set(setPaidOn)(e.target.value)} />
         </FormField>

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { allocatePaymentAction, cancelPaymentAction, listOpenDocumentsAction, removeAllocationAction } from "@/backend/modules/payments/actions";
+import { allocatePaymentAction, cancelPaymentAction, changePaymentAccountAction, listOpenDocumentsAction, removeAllocationAction } from "@/backend/modules/payments/actions";
 import type { OpenDocument, PaymentPreview, PaymentView } from "@/backend/modules/payments/schema";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
@@ -15,6 +15,7 @@ import { DIRECTION } from "./labels";
 import { failMessage, NOT_SAVED } from "./lookups";
 import { allocationsOf, SettleLines } from "./SettleLines";
 import { useDryRun } from "./use-dry-run";
+import { AccountField, useAccountPick } from "@/frontend/features/money/account-field";
 
 type P = Pick<PaymentView, "id" | "number" | "version" | "direction" | "contactId">;
 type Ask = () => Promise<{ ok: true; data: unknown } | { ok: false; error: { code: string; message: string } }>;
@@ -140,6 +141,35 @@ export function RemoveAllocationDialog({ payment, allocationId, documentNumber, 
         <Textarea id="remove-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormField>
       {result?.ok && result.preview ? <Changes preview={result.preview} docWord={d.doc} /> : !shown && <Skeleton className="h-16" aria-label="Loading" />}
+    </ConfirmDialog>
+  );
+}
+
+/** Moves a payment's money to another account. */
+export function ChangeAccountDialog({ payment, onClose }: { payment: P & Pick<PaymentView, "mode" | "account">; onClose: () => void }) {
+  const account = useAccountPick(payment.mode);
+  const [chosen, setChosen] = useState(payment.account?.id ?? "");
+  const { error, setError, pending, run } = useChange(onClose, "Account changed.");
+  const pick = (id: string) => {
+    setChosen(id);
+    setError(null);
+  };
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && !pending && onClose()}
+      title="Change account"
+      description="Only the account changes. The amount and invoices stay the same."
+      cancelLabel="Close"
+      confirmLabel="Save"
+      pendingLabel="Saving…"
+      destructive={false}
+      pending={pending}
+      confirmDisabled={!chosen || chosen === payment.account?.id}
+      onConfirm={() => run(() => changePaymentAccountAction({ id: payment.id, version: payment.version, accountId: chosen }))}
+      error={error}
+    >
+      <AccountField id="change-account" label="Account" account={{ ...account, accountId: chosen, pick }} />
     </ConfirmDialog>
   );
 }

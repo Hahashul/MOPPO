@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { Input } from "@/frontend/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { Switch } from "@/frontend/components/ui/switch";
+import { AccountField, useAccountPick } from "@/frontend/features/money/account-field";
 import { MODE_LABELS, type ModeKey } from "@/frontend/features/payments/labels";
 import { formatMoney } from "@/frontend/features/items/format";
 import { indiaToday } from "@/frontend/features/stock/format";
@@ -78,6 +79,7 @@ export function IssueDialog({ id, version, total, creditLimit, open, onOpenChang
   const [paidNow, setPaidNow] = useState(false);
   const [amount, setAmount] = useState(total);
   const [mode, setMode] = useState<ModeKey>("CASH");
+  const account = useAccountPick(mode);
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(indiaToday);
   // The service refused over the credit limit and this person may continue anyway.
@@ -91,7 +93,7 @@ export function IssueDialog({ id, version, total, creditLimit, open, onOpenChang
     setFieldError(null);
     startTransition(async () => {
       try {
-        const payment = paidNow ? { amount: amount.trim(), mode, reference: reference.trim() || undefined, paidOn: paidOn || undefined } : undefined;
+        const payment = paidNow ? { amount: amount.trim(), mode, accountId: account.accountId, reference: reference.trim() || undefined, paidOn: paidOn || undefined } : undefined;
         const res = await issueInvoiceAction({ id, version, payment, overLimit });
         if (!res.ok) {
           setOverLimit(res.error.code === "CREDIT_LIMIT" && res.error.details?.canOverride === "yes");
@@ -179,6 +181,7 @@ export function IssueDialog({ id, version, total, creditLimit, open, onOpenChang
               </Select>
               {fieldError?.field === "payment.mode" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
             </div>
+            <AccountField id="paid-account" label="Received in" account={account} className="h-11 sm:h-9" />
             <div className="space-y-1">
               <label htmlFor="paid-reference" className="text-sm font-medium">Reference <span className="font-normal text-muted-foreground">(optional)</span></label>
               <Input id="paid-reference" value={reference} onChange={(e) => setReference(e.target.value)} className="h-11 sm:h-9" />

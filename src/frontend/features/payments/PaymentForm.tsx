@@ -24,6 +24,7 @@ import { DIRECTION, MODE_LABELS, type ModeKey } from "./labels";
 import { failMessage, NOT_SAVED, searchContacts } from "./lookups";
 import { allocationsOf, SettleLines } from "./SettleLines";
 import { useDryRun } from "./use-dry-run";
+import { AccountField, useAccountPick } from "@/frontend/features/money/account-field";
 
 type Contact = { id: string; name: string };
 
@@ -37,7 +38,7 @@ type Props = {
 };
 
 const CONTROL = "h-11 sm:h-9";
-const OWN_FIELDS = ["amount", "paidOn", "mode", "reference", "note", "contactId"];
+const OWN_FIELDS = ["amount", "paidOn", "mode", "accountId", "reference", "note", "contactId"];
 type Loaded = { contactId: string; docs: OpenDocument[]; balance: ContactBalance | null };
 
 /** Record money in or out, and say which invoices or bills it settles. The service does every sum. */
@@ -49,6 +50,8 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState(today);
   const [mode, setMode] = useState<ModeKey>("CASH");
+  const account = useAccountPick(mode);
+  const { accountId } = account;
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [settle, setSettle] = useState<Record<string, string>>({});
@@ -89,9 +92,9 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   const loading = Boolean(contactId) && loaded?.contactId !== contactId;
   const allocations = allocationsOf(settle);
   const ready = Boolean(contactId && amount.trim() && paidOn && !loading);
-  const key = ready ? JSON.stringify([contactId, amount.trim(), paidOn, mode, allocations]) : null;
+  const key = ready ? JSON.stringify([contactId, amount.trim(), paidOn, mode, accountId, allocations]) : null;
   const { result, checking } = useDryRun(key, () =>
-    recordPaymentAction({ requestId, direction, contactId: contactId!, amount: amount.trim(), mode, paidOn, allocations, dryRun: true })
+    recordPaymentAction({ requestId, direction, contactId: contactId!, amount: amount.trim(), mode, accountId, paidOn, allocations, dryRun: true })
   );
   const refusal = problem ?? (result && !result.ok ? result.error : null);
   const preview = result?.ok ? result.preview : null;
@@ -113,7 +116,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
     setProblem(null);
     startTransition(async () => {
       try {
-        const res = await recordPaymentAction({ requestId, direction, contactId, amount: amount.trim(), mode, reference, paidOn, note, allocations });
+        const res = await recordPaymentAction({ requestId, direction, contactId, amount: amount.trim(), mode, accountId, reference, paidOn, note, allocations });
         if (!res.ok || !res.data.payment) {
           sending.current = false;
           if (!res.ok) {
@@ -194,6 +197,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
                 </SelectContent>
               </Select>
             </FormField>
+            <AccountField id="accountId" label={direction === "RECEIVED" ? "Received in" : "Paid from"} account={account} error={fieldError("accountId")} className={CONTROL} />
             <FormField label="Reference" optional id="reference" error={fieldError("reference")} hint="Cheque number, UPI or bank ref.">
               <Input id="reference" maxLength={60} value={reference} onChange={(e) => edit(setReference)(e.target.value)} className={CONTROL} />
             </FormField>

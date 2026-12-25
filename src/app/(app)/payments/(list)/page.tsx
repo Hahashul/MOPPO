@@ -5,7 +5,7 @@ import { listPaymentsAction } from "@/backend/modules/payments/actions";
 import { listHref } from "@/frontend/components/moppo/list-sort";
 import { PaymentsList } from "@/frontend/features/payments/PaymentsList";
 
-type SearchParams = Promise<{ direction?: string; q?: string; contact?: string; from?: string; to?: string; sort?: string; page?: string }>;
+type SearchParams = Promise<{ direction?: string; q?: string; contact?: string; from?: string; to?: string; sort?: string; page?: string; noAccount?: string }>;
 
 export const metadata = { title: "Payments" };
 
@@ -17,10 +17,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   const manager = session.role !== "STAFF";
   const direction = manager && sp.direction === "PAID" ? "PAID" : "RECEIVED";
   const sort = sp.sort === "oldest" || sp.sort === "amount_desc" ? sp.sort : "newest";
-  const filters = { direction, q: sp.q ?? "", contact: sp.contact ?? "", from: sp.from ?? "", to: sp.to ?? "", sort } as const;
+  const filters = { direction, q: sp.q ?? "", contact: sp.contact ?? "", from: sp.from ?? "", to: sp.to ?? "", sort, noAccount: manager && sp.noAccount === "1" ? "1" : "" } as const;
 
   const [result, contact] = await Promise.all([
-    listPaymentsAction({ direction, q: filters.q, sort, contactId: filters.contact || undefined, from: filters.from || undefined, to: filters.to || undefined, page: Number(sp.page) || 1 }),
+    listPaymentsAction({ direction: filters.noAccount ? "all" : direction, noAccount: filters.noAccount || undefined, q: filters.q, sort, contactId: filters.contact || undefined, from: filters.from || undefined, to: filters.to || undefined, page: Number(sp.page) || 1 }),
     filters.contact ? getContact(session.companyId, filters.contact) : null,
   ]);
   if (!result.ok) throw new Error(result.error.message);

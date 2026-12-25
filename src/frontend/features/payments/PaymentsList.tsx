@@ -47,7 +47,7 @@ export function PaymentsList({ list, filters, contact, manager }: Props) {
   const { rows, total, page, pageCount } = list;
   const d = DIRECTION[filters.direction];
   const params = { ...filters, direction: filters.direction === "RECEIVED" ? "" : filters.direction, sort: filters.sort === "newest" ? "" : filters.sort };
-  const filtered = Boolean(filters.q || filters.contact || filters.from || filters.to);
+  const filtered = Boolean(filters.q || filters.contact || filters.from || filters.to || filters.noAccount);
   const record = (
     <Button nativeButton={false} render={<Link href={`/payments/new?direction=${d.path}`} />}>
       <Plus className="size-4" /> {d.record}

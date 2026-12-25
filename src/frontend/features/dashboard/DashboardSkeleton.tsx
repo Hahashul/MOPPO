@@ -9,7 +9,8 @@ const HEIGHT: Record<CardPlace, string> = { figure: "h-52", main: "h-[440px]", s
 
 /** The cards' shape, one block each. */
 export function CardsSkeleton({ role, view }: { role: Role; view: DashboardView }) {
-  const defs = cardsFor(role, view);
+  // Owners and admins also get the Cash and bank card.
+  const defs: { id: string; place: CardPlace }[] = [...cardsFor(role, view), ...(role === "STAFF" ? [] : [{ id: "cash-bank", place: "lower" as const }])];
   return (
     <div className="grid grid-cols-12 gap-4">
       {defs.map((d) => (
