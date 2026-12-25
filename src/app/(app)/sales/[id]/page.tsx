@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { listRecordActivity } from "@/backend/database/audit";
+import { getSession } from "@/backend/auth/session";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { getCompanyProfileAction } from "@/backend/modules/company/actions";
 import { getSaleAction, previewIssueAction } from "@/backend/modules/sales/actions";
 import { SaleViewPage } from "@/frontend/features/sales/SaleViewPage";
@@ -17,5 +20,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const preview = sale.data.status === "DRAFT" ? await previewIssueAction(id) : null;
   const shortages = preview?.ok ? preview.data.shortages : [];
 
-  return <SaleViewPage sale={sale.data} shortages={shortages} canEditCompany={company.data.can.edit} creditLimit={preview?.ok ? preview.data.creditLimit : null} />;
+  const session = (await getSession())!;
+  const activity = await listRecordActivity(session.companyId, "Sale", id, 10, canSeeCosts(session.role));
+
+  return <SaleViewPage sale={sale.data} shortages={shortages} canEditCompany={company.data.can.edit} creditLimit={preview?.ok ? preview.data.creditLimit : null} activity={activity} />;
 }

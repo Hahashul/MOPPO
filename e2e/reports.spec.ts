@@ -210,3 +210,27 @@ test.skip("every report fits a phone: only the table scrolls", async ({ page }) 
     expect(await noSideways(page), path).toBe(true);
   }
 });
+
+test("owner: the gross profit card opens its report, and an invoice shows its history", async ({ page }) => {
+  const item = `QA Profit ${tag()}`;
+  await signIn(page, "OWNER");
+  await createItem(page, { name: item, sku: `QA-PR-${tag()}`, type: "Trading item", unit: "Piece", gst: "18", price: "100" });
+  await openingStock(page, [{ name: item, qty: "10", cost: "40" }]);
+  const inv = await invoice(page, item, "2");
+
+  await page.goto(inv.url);
+  await expect(page.getByText(`Invoice issued as ${inv.number}`)).toBeVisible();
+
+  await page.goto("/dashboard");
+  await page.locator('main a[href^="/reports/profit?from="]').first().click();
+  await expect(page.getByRole("heading", { name: "Gross profit" })).toBeVisible();
+  const row = page.locator('[data-slot="table-row"]').filter({ hasText: item });
+  await expect(row).toContainText("200.00");
+  await expect(row).toContainText("120.00");
+  await expect(row).toContainText("60%");
+  await page.screenshot({ path: `${process.env.E2E_SHOTS ?? "test-results"}/profit.png`, fullPage: true });
+
+  await signIn(page, "STAFF");
+  await page.goto("/reports/profit");
+  await expect(page).not.toHaveURL(/reports\/profit/);
+});

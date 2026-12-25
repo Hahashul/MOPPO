@@ -65,7 +65,7 @@ export function cardHref(id: CardId, { from, to }: Dates): string {
     overdue: "/sales?due=overdue",
     sales: `/reports/sales-register?${dates}`,
     collected: `/payments?${dates}`,
-    "gross-profit": `/reports/sales-register?${dates}`,
+    "gross-profit": `/reports/profit?${dates}`,
     "bills-to-pay": "/purchases?due=week",
     "draft-invoices": "/sales?status=DRAFT",
     "my-invoices": `/sales?mine=1&status=ISSUED&${dates}`,

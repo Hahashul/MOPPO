@@ -292,6 +292,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   "purchase-register": "Purchase register",
   "gst-summary": "GST summary",
   accountant: "For your accountant",
+  profit: "Gross profit",
   receivables: "Receivables",
   payables: "Payables",
 };

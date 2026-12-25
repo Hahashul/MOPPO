@@ -5,6 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import type { RecordActivity } from "@/backend/database/audit";
+import { BILL_VOCAB } from "@/frontend/features/activity/documents";
+import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -47,7 +50,7 @@ function CancelledNote({ bill }: { bill: PurchaseView }) {
   );
 }
 
-export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
+export function PurchaseViewPage({ bill, activity }: { bill: PurchaseView; activity: RecordActivity[] }) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -231,6 +234,7 @@ export function PurchaseViewPage({ bill }: { bill: PurchaseView }) {
               </ol>
             </CardContent>
           </Card>
+          <RecentActivity entries={activity} vocab={BILL_VOCAB} />
         </div>
       </div>
     </div>

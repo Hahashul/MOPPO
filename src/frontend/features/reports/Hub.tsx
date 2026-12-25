@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import Link from "next/link";
-import { BarChart3Icon, FactoryIcon, FileInputIcon, FileOutputIcon, FileSpreadsheetIcon, ReceiptTextIcon, WarehouseIcon, WalletIcon } from "lucide-react";
+import { BarChart3Icon, FactoryIcon, FileInputIcon, FileOutputIcon, FileSpreadsheetIcon, ReceiptTextIcon, TrendingUpIcon, WarehouseIcon, WalletIcon } from "lucide-react";
 import type { ReportId } from "@/backend/modules/reports/schema";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 
@@ -12,6 +12,8 @@ const SECTIONS: { title: string; cards: Card[] }[] = [
     cards: [
       { href: "/reports/sales-register", title: "Sales register", text: "Invoices issued, with tax.", icon: FileOutputIcon, any: ["sales-register"] },
       { href: "/reports/receivables", title: "Receivables", text: "What customers owe, by age. Open a contact for its statement.", icon: WalletIcon, any: ["receivables"] },
+      // Owner and admin only, like the GST summary.
+      { href: "/reports/profit", title: "Gross profit", text: "By month, item and customer.", icon: TrendingUpIcon, any: ["gst-summary"] },
     ],
   },
   {

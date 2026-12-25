@@ -1,4 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { listRecordActivity } from "@/backend/database/audit";
+import { getSession } from "@/backend/auth/session";
+import { canSeeCosts } from "@/backend/lib/authorize";
 import { getPurchaseAction } from "@/backend/modules/purchases/actions";
 import { PurchaseViewPage } from "@/frontend/features/purchases/PurchaseViewPage";
 import { managerOnly } from "../manager-only";
@@ -16,5 +19,8 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   // A draft is worked on in its form.
   if (bill.data.status === "DRAFT") redirect(`/purchases/${id}/edit`);
 
-  return <PurchaseViewPage bill={bill.data} />;
+  const session = (await getSession())!;
+  const activity = await listRecordActivity(session.companyId, "Purchase", id, 10, canSeeCosts(session.role));
+
+  return <PurchaseViewPage bill={bill.data} activity={activity} />;
 }

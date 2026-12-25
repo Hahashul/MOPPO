@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { RecordActivity } from "@/backend/database/audit";
 import { Fragment } from "react";
 import type { CompletionPreview, OrderView } from "@/backend/modules/production/schema";
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
@@ -8,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
-import { ago } from "@/frontend/features/activity/RecentActivity";
+import { ORDER_VOCAB } from "@/frontend/features/activity/documents";
+import { ago, RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime } from "@/frontend/features/stock/format";
 import { LINK, qty } from "./format";
@@ -80,7 +82,7 @@ function Runs({ order, showCosts }: { order: OrderView; showCosts: boolean }) {
   );
 }
 
-export function OrderViewPage({ order, check, showCosts }: { order: OrderView; check: CompletionPreview | null; showCosts: boolean }) {
+export function OrderViewPage({ order, check, showCosts, activity }: { activity: RecordActivity[]; order: OrderView; check: CompletionPreview | null; showCosts: boolean }) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -251,6 +253,7 @@ export function OrderViewPage({ order, check, showCosts }: { order: OrderView; c
               {costNote && <p className="mt-3 text-xs text-warning">{costNote}</p>}
             </CardContent>
           </Card>
+          {activity.length > 0 && <RecentActivity entries={activity} vocab={ORDER_VOCAB} />}
           <Card>
             <CardHeader>
               <CardTitle>History</CardTitle>
