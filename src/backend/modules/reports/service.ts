@@ -457,7 +457,7 @@ function ageingDef(side: "RECEIVED" | "PAID"): Def<AgeingFilter, AgeingRow, Agei
 // ---------- R6: statement ----------
 
 type Side = "RECEIVABLE" | "PAYABLE";
-type StatementFilter = Range & { contactId: string; side?: Side; page: number; resolved?: { side: Side; name: string } };
+type StatementFilter = Range & { contactId: string; side?: Side; page: number; resolved?: { side: Side; name: string; phone: string | null } };
 
 /** Every entry of one side up to `to`, as debit and credit columns. */
 function entries(co: string, f: StatementFilter) {
@@ -512,14 +512,14 @@ const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
   access: "report.full",
   parse: withRange(statementInput) as (i: unknown) => StatementFilter,
   resolve: async (client, _co, f) => {
-    const c = await client.contact.findFirst({ where: { id: f.contactId }, select: { name: true, type: true } });
+    const c = await client.contact.findFirst({ where: { id: f.contactId }, select: { name: true, type: true, phone: true } });
     if (!c) throw new ReportRefusal(refuse.contact());
     const side = f.side ?? (c.type === "CUSTOMER" ? "RECEIVABLE" : c.type === "SUPPLIER" ? "PAYABLE" : undefined);
     if (!side) throw new ReportRefusal(refuse.invalid("Choose receivable or payable.", "side"));
     if ((side === "RECEIVABLE" && c.type === "SUPPLIER") || (side === "PAYABLE" && c.type === "CUSTOMER")) {
       throw new ReportRefusal(refuse.invalid(`This contact is not a ${side === "RECEIVABLE" ? "customer" : "supplier"}.`, "side"));
     }
-    return { ...f, side, resolved: { side, name: c.name } };
+    return { ...f, side, resolved: { side, name: c.name, phone: c.phone } };
   },
   rows: async (client, co, f, skip, take) => {
     const totals = await statementTotals(client, co, f);
@@ -737,7 +737,7 @@ export const salesRegister = screen(salesDef);
 export const purchaseRegister = screen(purchaseDef);
 export const receivablesAgeing = screen(ageingDef("RECEIVED"));
 export const payablesAgeing = screen(ageingDef("PAID"));
-export const statement = screen(statementDef, (f) => ({ contact: { id: f.contactId, name: f.resolved?.name ?? "" }, side: f.resolved?.side ?? ("RECEIVABLE" as Side) }));
+export const statement = screen(statementDef, (f) => ({ contact: { id: f.contactId, name: f.resolved?.name ?? "", phone: f.resolved?.phone ?? null }, side: f.resolved?.side ?? ("RECEIVABLE" as Side) }));
 export const stockValuation = screen(valuationDef);
 export const stockMovement = screen(movementDef);
 export const lowStock = screen(lowStockDef);

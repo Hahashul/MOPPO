@@ -534,10 +534,11 @@ async function viewOf(client: Db, id: string): Promise<SupplierReturnView> {
   });
   if (!n?.purchase) throw refuse("NOT_FOUND", "That supplier return was not found.");
   const bill = n.purchase;
-  const [company, moves, users] = await Promise.all([
+  const [company, moves, users, contact] = await Promise.all([
     companyOf(client, n.companyId),
     client.stockMovement.findMany({ where: { refId: n.id, refType: { in: Object.values(NOTE_REF) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     client.user.findMany({ where: { id: { in: [n.createdById, n.cancelledById].filter((u): u is string => !!u) } }, select: { id: true, name: true } }),
+    client.contact.findFirst({ where: { id: n.contactId }, select: { phone: true } }),
   ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const by = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null });
@@ -559,6 +560,7 @@ async function viewOf(client: Db, id: string): Promise<SupplierReturnView> {
     party: {
       name: n.partyName, gstin: n.partyGstin, stateCode: n.partyStateCode, stateName: stateName(n.partyStateCode),
       address: n.partyAddress as Record<string, string> | null,
+      phone: contact?.phone ?? null,
     },
     seller: {
       name: company.name, gstin: n.companyGstin, stateCode: n.companyStateCode, stateName: stateName(n.companyStateCode),

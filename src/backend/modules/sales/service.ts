@@ -42,7 +42,9 @@ import {
   type AmendPreview,
   type AmendResult,
   type CancelResult,
+  buyerWarnings,
   type CustomerOption,
+  type PostalAddress,
   type IssuePreview,
   type OverLimit,
   type IssueResult,
@@ -108,7 +110,7 @@ const prefixOf = (c: CompanyRow) => {
   return p && /^[A-Za-z0-9]{1,8}$/.test(p) ? p.toUpperCase() : "INV";
 };
 
-type ContactRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean; address: unknown };
+type ContactRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean; address: unknown; phone: string | null };
 
 /**
  * Locks the buyers before their invoice (lock order: contact, then sale). One with a
@@ -137,7 +139,7 @@ function checkLimit(found: OverLimit | null, role: Role, accepted: boolean) {
 /** The buyer contact; `share` holds off an archive until the transaction ends. */
 async function loadContact(tx: StockTx, companyId: string, contactId: string, share: boolean): Promise<ContactRow> {
   const [row] = await tx.$queryRaw<ContactRow[]>`
-    SELECT id, name, "taxId", type::text AS type, "isActive", address FROM "Contact"
+    SELECT id, name, "taxId", type::text AS type, "isActive", address, phone FROM "Contact"
     WHERE id = ${contactId} AND "companyId" = ${companyId} ${lockClause(share, "SHARE")}`;
   if (!row || row.type === "SUPPLIER") throw new SaleRefusal(refuse.contactNotFound());
   return row;
@@ -154,6 +156,27 @@ const gstinOf = (taxId: string | null) => {
 };
 /** The state a contact is in: its GSTIN decides, else the state in its address. */
 const contactState = (c: Pick<ContactRow, "taxId" | "address">) => stateCodeOf(gstinOf(c.taxId)) ?? addressState(c.address);
+
+/** A saved or typed address with its keys in one order (jsonb reorders them); null when all blank. */
+function addressOf(value: unknown): PostalAddress | null {
+  const a = (value ?? {}) as Partial<Record<keyof PostalAddress, unknown>>;
+  const part = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const out = { line1: part(a.line1), city: part(a.city), state: part(a.state), pincode: part(a.pincode) };
+  return out.line1 || out.city || out.state || out.pincode ? out : null;
+}
+
+/** The buyer's address worth printing: a state on its own (filled from the invoice) is not one. */
+function streetOf(value: unknown): PostalAddress | null {
+  const a = addressOf(value);
+  return a && (a.line1 || a.city || a.pincode) ? a : null;
+}
+
+/** The delivery address: what was sent, else the saved one while the customer stays the same. */
+const deliveryOf = (sent: PostalAddress | null | undefined, saved: { contactId: string; deliveryAddress: unknown } | null, contactId: string) =>
+  sent !== undefined ? addressOf(sent) : saved?.contactId === contactId ? addressOf(saved.deliveryAddress) : null;
+
+const warningsFor = (gstin: string | null, address: unknown, subtotal: Decimal, stateCode: string | null, delivery: unknown) =>
+  buyerWarnings({ gstin, address: addressOf(address), subtotal, stateCode, deliveryStateCode: addressState(delivery) });
 
 type Buyer = { contactId: string; name: string; gstin: string | null; stateCode: string | null };
 
@@ -343,6 +366,7 @@ function needsOf(lines: LineIn[], items: Map<string, ItemRow>): Map<string, Need
 
 type Header = {
   contactId: string; buyerName: string; buyerGstin: string | null; buyerStateCode: string | null;
+  buyerAddress: PostalAddress | null; buyerPhone: string | null; deliveryAddress: PostalAddress | null; // the buyer's two stay null on a draft
   invoiceDate: Date; dueDate: Date | null; supplyType: SupplyKind; subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal; note: string | null;
 };
 type LineRow = {
@@ -352,6 +376,7 @@ type LineRow = {
 
 const snapshotOf = (h: Header, lines: LineRow[]) => ({
   contactId: h.contactId, buyerName: h.buyerName, buyerGstin: h.buyerGstin, buyerStateCode: h.buyerStateCode,
+  buyerAddress: h.buyerAddress, buyerPhone: h.buyerPhone, deliveryAddress: h.deliveryAddress,
   invoiceDate: day(h.invoiceDate), dueDate: h.dueDate ? day(h.dueDate) : null, supplyType: h.supplyType,
   subtotal: text(h.subtotal), cgst: text(h.cgst), sgst: text(h.sgst), igst: text(h.igst), total: text(h.total), note: h.note,
   lines: lines.map((l) => ({
@@ -363,8 +388,12 @@ const snapshotOf = (h: Header, lines: LineRow[]) => ({
 
 const headerOf = (s: SaleRow): Header => ({
   contactId: s.contactId, buyerName: s.buyerName, buyerGstin: s.buyerGstin, buyerStateCode: s.buyerStateCode,
+  buyerAddress: addressOf(s.buyerAddress), buyerPhone: s.buyerPhone, deliveryAddress: addressOf(s.deliveryAddress),
   invoiceDate: s.invoiceDate, dueDate: s.dueDate, supplyType: s.supplyType, subtotal: s.subtotal, cgst: s.cgst, sgst: s.sgst, igst: s.igst, total: s.total, note: s.note,
 });
+
+/** The header as Prisma writes it: an empty Json column is DbNull. */
+const columns = (h: Header) => ({ ...h, buyerAddress: h.buyerAddress ?? Prisma.DbNull, deliveryAddress: h.deliveryAddress ?? Prisma.DbNull });
 
 const lineRows = (p: Prepared): LineRow[] =>
   p.priced.lines.map((l, i) => {
@@ -382,6 +411,7 @@ const writeLines = (tx: StockTx, co: string, saleId: string, rows: LineRow[]) =>
 const essence = (s: ReturnType<typeof snapshotOf>) =>
   JSON.stringify({
     contactId: s.contactId, buyerStateCode: s.buyerStateCode, note: s.note, dueDate: s.dueDate,
+    buyerAddress: s.buyerAddress, deliveryAddress: s.deliveryAddress,
     lines: s.lines.map((l) => [l.itemId, l.quantity, l.unitPrice, l.taxRate]),
   });
 
@@ -432,7 +462,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
   const itemIds = unique([...s.lines.map((l) => l.itemId), ...moves.map((m) => m.itemId)]);
   const userIds = unique([s.createdById, s.issuedById, s.cancelledById, s.amendedById, ...notes.flatMap((n) => [n.createdById, n.cancelledById]), ...amendRows.map((a) => a.userId)].filter((u): u is string => !!u));
   const draft = s.status === "DRAFT";
-  const [company, items, users, wh] = await Promise.all([
+  const [company, items, users, wh, contact] = await Promise.all([
     client.company.findUnique({ where: { id: s.companyId } }),
     client.item.findMany({
       relationLoadStrategy: "join",
@@ -441,6 +471,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     }),
     client.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }),
     draft ? getDefaultWarehouse(client) : null,
+    client.contact.findFirst({ where: { id: s.contactId }, select: { address: true, phone: true } }),
   ]);
   if (!company) throw new SaleRefusal(refuse.notFound());
   const pay = await paymentSummary(client, s.companyId, "SALE", s.id, s.total);
@@ -480,7 +511,13 @@ async function viewOf(client: Db, role: Role, id: string): Promise<SaleView> {
     buyer: {
       contactId: s.contactId, name: s.buyerName, gstin: s.buyerGstin, stateCode: s.buyerStateCode,
       stateName: s.buyerStateCode ? (GST_STATES[s.buyerStateCode] ?? null) : null,
+      address: draft ? streetOf(contact?.address) : addressOf(s.buyerAddress),
+      phone: draft ? (contact?.phone ?? null) : s.buyerPhone,
+      contactPhone: contact?.phone ?? null,
     },
+    deliveryAddress: addressOf(s.deliveryAddress),
+    reverseCharge: s.reverseCharge,
+    warnings: draft ? warningsFor(s.buyerGstin, contact?.address, s.subtotal, s.buyerStateCode, s.deliveryAddress) : [],
     seller: {
       name: company.name, gstin: frozen ? s.companyGstin : company.taxId, stateCode, stateName: stateCode ? (GST_STATES[stateCode] ?? null) : null,
       registration, addressLine: company.addressLine, city: company.city, pincode: company.pincode, phone: company.phone, email: company.email,
@@ -577,6 +614,9 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
       const preview: SalePreview = {
         supplyType: c.prep.supply, supplyTypeKnown: c.prep.known, buyerStateCode: c.prep.buyer?.stateCode ?? v.buyerStateCode ?? null,
         lines: linePreviews(c.prep.priced), totals: totalsOf(c.prep.priced),
+        warnings: c.contact
+          ? warningsFor(c.prep.buyer?.gstin ?? null, c.contact.address, c.prep.priced.subtotal, c.prep.buyer?.stateCode ?? null, v.deliveryAddress)
+          : [],
       };
       return { sale: null, preview, changed: true, replayed: false };
     }
@@ -602,7 +642,8 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
       const buyer = c.prep.buyer as Buyer;
       const priced = c.prep.priced;
       const header: Header = {
-        contactId: contact.id, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode, invoiceDate: dayDate(v.invoiceDate), dueDate: dueOrKeep(v.dueDate, current),
+        contactId: contact.id, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode,
+        buyerAddress: null, buyerPhone: null, deliveryAddress: deliveryOf(v.deliveryAddress, current, contact.id), invoiceDate: dayDate(v.invoiceDate), dueDate: dueOrKeep(v.dueDate, current),
         supplyType: c.prep.supply, subtotal: priced.subtotal, cgst: priced.cgst, sgst: priced.sgst, igst: priced.igst, total: priced.total, note: v.note || null,
       };
       if (header.dueDate && header.dueDate < header.invoiceDate) throw new SaleRefusal(refuse.dueBeforeInvoice());
@@ -613,7 +654,7 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
       if (current) {
         const before = snapshotOf(headerOf(current), current.lines);
         if (JSON.stringify(before) === JSON.stringify(after)) return { id: current.id, changed: false, replayed: false };
-        await tx.sale.updateMany({ where: { id: current.id }, data: { ...header, version: { increment: 1 } } });
+        await tx.sale.updateMany({ where: { id: current.id }, data: { ...columns(header), version: { increment: 1 } } });
         await tx.saleLine.deleteMany({ where: { saleId: current.id } });
         await writeLines(tx, co, current.id, rows);
         await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Sale", entityId: current.id, action: "UPDATE", oldValue: before, newValue: after });
@@ -622,7 +663,7 @@ export async function saveSaleDraft(ctx: Ctx, input: unknown): Promise<SaleResul
 
       const created = await tx.sale.create({
         data: {
-          companyId: co, ...header, requestKey: keys.newSale(v.requestId as string), createdById: ctx.userId,
+          companyId: co, ...columns(header), requestKey: keys.newSale(v.requestId as string), createdById: ctx.userId,
           source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
         },
       });
@@ -647,7 +688,7 @@ async function prepareIssue(tx: StockTx, co: string, cur: SaleRow, lock: boolean
   if (lock) await lockItems(tx, co, unique(lines.map((l) => l.itemId)));
   const prep = await prepare(tx, co, lines, contact, cur.buyerStateCode ?? undefined, company);
   if (!prep.known) throw new SaleRefusal(refuse.buyerState());
-  return { ...prep, company, buyer: prep.buyer as Buyer };
+  return { ...prep, company, contact, buyer: prep.buyer as Buyer };
 }
 
 /** What issuing would do, without locks or writes: each item's stock before and after, and every shortage. */
@@ -661,7 +702,8 @@ export function previewIssue(ctx: Ctx, input: unknown): Promise<SaleResult<Issue
     const prep = await prepareIssue(client, co, cur, false);
     const lines = await stockCheck(client, needsOf(prep.lines, prep.items));
     const creditLimit = await overLimit(client, co, prep.buyer.contactId, prep.priced.total);
-    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), totals: totalsOf(prep.priced), creditLimit };
+    const warnings = warningsFor(prep.buyer.gstin, prep.contact.address, prep.priced.subtotal, prep.buyer.stateCode, cur.deliveryAddress);
+    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), totals: totalsOf(prep.priced), creditLimit, warnings };
   });
 }
 
@@ -726,6 +768,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       const priced = prep.priced;
       const header: Header = {
         ...headerOf(cur), contactId: prep.buyer.contactId, buyerName: prep.buyer.name, buyerGstin: prep.buyer.gstin, buyerStateCode: prep.buyer.stateCode,
+        buyerAddress: streetOf(prep.contact.address), buyerPhone: prep.contact.phone,
         supplyType: prep.supply, subtotal: priced.subtotal, cgst: priced.cgst, sgst: priced.sgst, igst: priced.igst, total: priced.total,
       };
       const rows = lineRows(prep);
@@ -742,7 +785,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       await tx.sale.updateMany({
         where: { id },
         data: {
-          ...header, status: "ISSUED", number, issuedAt: new Date(), issuedById: ctx.userId, version: { increment: 1 },
+          ...columns(header), status: "ISSUED", number, issuedAt: new Date(), issuedById: ctx.userId, version: { increment: 1 },
           companyGstin: prep.company.taxId, companyStateCode: prep.company.stateCode, companyGstRegistration: prep.company.gstRegistration,
         },
       });
@@ -819,6 +862,10 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
 
   const header: Header = {
     ...headerOf(cur), contactId: buyer.contactId, buyerName: buyer.name, buyerGstin: buyer.gstin, buyerStateCode: buyer.stateCode,
+    // The same customer keeps what the invoice froze; what it has none of is taken now.
+    buyerAddress: (same ? addressOf(cur.buyerAddress) : null) ?? streetOf(contact.address),
+    buyerPhone: (same ? cur.buyerPhone : null) ?? contact.phone,
+    deliveryAddress: deliveryOf(v.deliveryAddress, cur, contact.id),
     supplyType: prep.supply, subtotal: prep.priced.subtotal, cgst: prep.priced.cgst, sgst: prep.priced.sgst, igst: prep.priced.igst,
     total: prep.priced.total, note: v.note || null, dueDate: dueOrKeep(v.dueDate, cur),
   };
@@ -866,6 +913,7 @@ export function previewAmend(ctx: Ctx, input: unknown): Promise<SaleResult<Amend
       stock,
       shortages: shortOf(stock),
       creditLimit: await overLimit(client, ctx.companyId, a.header.contactId, addedBy(cur, a.header)),
+      warnings: warningsFor(a.header.buyerGstin, a.header.buyerAddress, a.header.subtotal, a.header.buyerStateCode, a.header.deliveryAddress),
     };
   });
 }
@@ -933,7 +981,7 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       await writeLines(tx, co, cur.id, a.rows);
       await tx.sale.updateMany({
         where: { id: cur.id },
-        data: { ...a.header, version: { increment: 1 }, amendCount: newNo, amendedAt: new Date(), amendedById: ctx.userId, amendReason: v.reason },
+        data: { ...columns(a.header), version: { increment: 1 }, amendCount: newNo, amendedAt: new Date(), amendedById: ctx.userId, amendReason: v.reason },
       });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "Sale", entityId: cur.id, action: "AMEND",
@@ -1121,7 +1169,7 @@ export function searchCustomers(ctx: Ctx, input: unknown): Promise<SaleResult<Cu
     });
     return rows.map((r) => {
       const state = contactState(r);
-      return { id: r.id, name: r.name, gstin: gstinOf(r.taxId), stateCode: state, stateName: state ? (GST_STATES[state] ?? null) : null };
+      return { id: r.id, name: r.name, gstin: gstinOf(r.taxId), stateCode: state, stateName: state ? (GST_STATES[state] ?? null) : null, address: addressOf(r.address) };
     });
   });
 }
@@ -1135,8 +1183,8 @@ const dateAllowed = (role: Role, date: string) =>
   date === "" || isManager(role) || (date <= todayIst() && financialYear(dayDate(date)) === financialYear(dayDate(todayIst())));
 
 /** What a new draft asked for, in a fixed form, kept in its audit row so a retry with other values is caught. */
-const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; dueDate?: string; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
-  JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]), ...(v.dueDate ? { dueDate: v.dueDate } : {}) });
+const requestOf = (v: { contactId: string; invoiceDate: string; note: string; buyerStateCode?: string; dueDate?: string; deliveryAddress?: PostalAddress | null; lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[] }) =>
+  JSON.stringify({ contactId: v.contactId, invoiceDate: v.invoiceDate, note: v.note, buyerStateCode: v.buyerStateCode ?? null, lines: v.lines.map((l) => [l.itemId, l.quantity, l.unitPrice ?? null, l.taxRate ?? null]), ...(v.dueDate ? { dueDate: v.dueDate } : {}), ...(addressOf(v.deliveryAddress) ? { deliveryAddress: addressOf(v.deliveryAddress) } : {}) });
 
 /** A customer with no state gets the one chosen on the invoice, so it is prefilled next time. Never overwrites a state. */
 async function fillContactState(tx: StockTx, co: string, c: ContactRow, code: string, userId: string) {

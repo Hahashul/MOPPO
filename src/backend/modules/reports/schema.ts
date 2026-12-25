@@ -197,7 +197,7 @@ export type StatementRow = {
   debit: DecimalText; credit: DecimalText; balance: DecimalText; href: string | null;
 };
 export type StatementTotals = { opening: DecimalText; debit: DecimalText; credit: DecimalText; closing: DecimalText };
-export type Statement = Page<StatementRow, StatementTotals> & { contact: { id: string; name: string }; side: "RECEIVABLE" | "PAYABLE" };
+export type Statement = Page<StatementRow, StatementTotals> & { contact: { id: string; name: string; phone: string | null }; side: "RECEIVABLE" | "PAYABLE" };
 
 export type ValuationRow = {
   itemId: string; name: string; sku: string; kindName: string; unit: string; onHand: DecimalText; costPrice: DecimalText; value: DecimalText; noCost: boolean; href: string;

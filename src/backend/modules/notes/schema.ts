@@ -228,7 +228,7 @@ export type NoteView = {
   invoiceNumber: string;
   invoiceDate: string;
   contactId: string;
-  party: { name: string; gstin: string | null; stateCode: string | null; stateName: string | null; address: Record<string, string> | null };
+  party: { name: string; gstin: string | null; stateCode: string | null; stateName: string | null; address: Record<string, string> | null; phone: string | null }; // phone: as saved now
   seller: {
     name: string; gstin: string | null; stateCode: string | null; stateName: string | null; registration: string | null;
     addressLine: string | null; city: string | null; pincode: string | null; phone: string | null; email: string | null; footer: string | null;

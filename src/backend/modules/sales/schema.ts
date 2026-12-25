@@ -201,6 +201,10 @@ const percent = z
     }
   });
 
+// The delivery address when it is not the customer's own. null (or all blank) clears it; left out keeps the saved one.
+const part = (max: number) => z.string().trim().max(max, `Keep this to ${max} characters.`).default("");
+const deliveryAddress = z.object({ line1: part(200), city: part(80), state: part(80), pincode: part(12) }).nullable().optional();
+
 const stateCode = z.string().trim().regex(/^\d{2}$/, "Choose the buyer's state.").optional();
 // Optional due date: "" clears it. Not before the invoice date: the service checks that (it sees both dates).
 const dueDate = z.string().trim().refine((v) => v === "" || isoDate(v), "Enter a valid due date.");
@@ -231,6 +235,7 @@ export const saveDraftInput = z
     dueDate: dueDate.optional(), // left out: no due date when new, the saved one when editing
     // Used when the customer's GSTIN doesn't give the state; a valid GSTIN always wins.
     buyerStateCode: stateCode,
+    deliveryAddress, // left out: the saved one (none when new, or when the customer changes)
     note,
     lines: z.array(lineInput),
     dryRun,
@@ -274,6 +279,7 @@ export const amendInput = z.object({
   reason: reasonText,
   contactId: z.string().trim().min(1, "Choose a customer.").max(40, "Choose a customer."),
   buyerStateCode: stateCode,
+  deliveryAddress,
   note,
   dueDate: dueDate.optional(), // left out: the saved due date stays
   lines: z.array(lineInput),
@@ -310,6 +316,7 @@ type DecimalText = string; // exact decimal as text, e.g. "1182.50"
 export type SupplyKind = "INTRA" | "INTER" | "NONE";
 export type Registration = "REGULAR" | "COMPOSITION" | "UNREGISTERED";
 type Person = { userId: string | null; name: string | null };
+export type PostalAddress = { line1: string; city: string; state: string; pincode: string };
 
 export type Amounts = { taxableAmount: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; lineTotal: DecimalText };
 export type Totals = { subtotal: DecimalText; cgst: DecimalText; sgst: DecimalText; igst: DecimalText; total: DecimalText };
@@ -345,7 +352,16 @@ export type SaleView = {
   billOfSupply: boolean;
   billOfSupplyStatement: string | null; // print this on a bill of supply
   note: string | null;
-  buyer: { contactId: string; name: string; gstin: string | null; stateCode: string | null; stateName: string | null };
+  buyer: {
+    contactId: string; name: string; gstin: string | null; stateCode: string | null; stateName: string | null;
+    // A draft shows the customer's saved ones; an issued invoice shows what it froze (null on old invoices).
+    address: PostalAddress | null;
+    phone: string | null;
+    contactPhone: string | null; // the customer's phone as saved now, for WhatsApp
+  };
+  deliveryAddress: PostalAddress | null; // null: deliver to the customer's address
+  reverseCharge: boolean; // always false for now
+  warnings: string[]; // drafts only; they never block
   seller: {
     name: string;
     gstin: string | null;
@@ -393,6 +409,7 @@ export type SalePreview = {
   buyerStateCode: string | null;
   lines: (Amounts & { lineNo: number; unitPrice: DecimalText; taxRate: DecimalText })[];
   totals: Totals;
+  warnings: string[];
 };
 
 export type SaveResult = {
@@ -421,6 +438,7 @@ export type IssuePreview = {
   lines: StockCheckLine[];
   shortages: StockCheckLine[];
   totals: Totals;
+  warnings: string[];
   creditLimit: OverLimit | null; // before any "Paid now", which lowers `over` by its amount
 };
 
@@ -443,6 +461,7 @@ export type AmendPreview = {
   stock: StockCheckLine[]; // net stock effect per item: needed = new quantity less the quantity this invoice holds
   shortages: StockCheckLine[];
   creditLimit: OverLimit | null;
+  warnings: string[];
 };
 
 export type AmendResult = {
@@ -486,7 +505,7 @@ export type SaleList = {
   oldBalances: number; // with the overdue filter: old balances also overdue, not listed here (0 otherwise)
 };
 
-export type CustomerOption = { id: string; name: string; gstin: string | null; stateCode: string | null; stateName: string | null };
+export type CustomerOption = { id: string; name: string; gstin: string | null; stateCode: string | null; stateName: string | null; address?: PostalAddress | null };
 export type SellableItemOption = {
   id: string;
   name: string;
@@ -500,6 +519,19 @@ export type SellableItemOption = {
 };
 
 // ---------- Pure helpers ----------
+
+/** What the invoice is missing about the customer. Warnings only: nothing is refused. */
+export function buyerWarnings(b: {
+  gstin: string | null; address: PostalAddress | null; subtotal: Decimal; stateCode: string | null; deliveryStateCode: string | null;
+}): string[] {
+  const out: string[] = [];
+  if (!b.address?.line1 && !b.address?.city) {
+    if (b.gstin) out.push("This customer has a GSTIN but no address. Add it before you issue.");
+    else if (b.subtotal.gte(50000)) out.push("Invoices of ₹50,000 or more need the customer's address, even without a GSTIN.");
+  }
+  if (b.stateCode && b.deliveryStateCode && b.stateCode !== b.deliveryStateCode) out.push("Delivery is in another state. Check the GST with your accountant.");
+  return out;
+}
 
 export type PricedLine = { taxable: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal; taxRate: Decimal; unitPrice: Decimal };
 export type PricedSale = { lines: PricedLine[]; subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal };

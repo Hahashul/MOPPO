@@ -464,11 +464,12 @@ async function viewOf(client: Db, role: Role, id: string): Promise<NoteView> {
   if (!n?.sale) throw refuse("NOT_FOUND", "That note was not found.");
   const sale = n.sale;
   const otherIds = unique(n.allocations.flatMap((a) => (a.saleId && a.saleId !== sale.id ? [a.saleId] : [])));
-  const [company, moves, users, others] = await Promise.all([
+  const [company, moves, users, others, contact] = await Promise.all([
     companyOf(client, n.companyId),
     client.stockMovement.findMany({ where: { refId: n.id, refType: { in: Object.values(NOTE_REF) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     client.user.findMany({ where: { id: { in: [n.createdById, n.cancelledById].filter((u): u is string => !!u) } }, select: { id: true, name: true } }),
     otherIds.length ? client.sale.findMany({ where: { id: { in: otherIds } }, select: { id: true, number: true } }) : [],
+    client.contact.findFirst({ where: { id: n.contactId }, select: { phone: true } }),
   ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const by = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null });
@@ -492,6 +493,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<NoteView> {
     party: {
       name: n.partyName, gstin: n.partyGstin, stateCode: n.partyStateCode, stateName: stateName(n.partyStateCode),
       address: n.partyAddress as Record<string, string> | null,
+      phone: contact?.phone ?? null, // as saved now, for WhatsApp
     },
     seller: {
       name: company.name, gstin: n.companyGstin, stateCode: n.companyStateCode, stateName: stateName(n.companyStateCode),

@@ -672,6 +672,46 @@ describe("closed GST month", () => {
   });
 });
 
+describe("buyer and delivery address", () => {
+  const must = <T,>(r: { ok: true; data: T } | { ok: false; error: { message: string } }) => {
+    if (!r.ok) throw new Error(r.error.message);
+    return r.data;
+  };
+  const view = async (id: string) => must(await getSale(A.owner, id));
+  const street = { line1: "1 QA Road", city: "Qaville", state: "Maharashtra", pincode: "400001" };
+
+  it("freezes the address and phone on issue; a later change to the contact leaves the invoice alone", async () => {
+    const it1 = await A.item({ kindId: A.service.id });
+    const cu = await A.customer(GSTIN_MH, { state: "Maharashtra" });
+    await prisma.contact.update({ where: { id: cu.id }, data: { phone: "9800000000" } });
+    const d = await draft(A.owner, cu.id, [l(it1.id, "1")], { deliveryAddress: { line1: "QA site", city: "Surat", state: "Gujarat", pincode: "" } });
+    expect(d.buyer).toMatchObject({ address: street, phone: "9800000000" });
+    expect(d.warnings).toEqual(["Delivery is in another state. Check the GST with your accountant."]);
+    const s = (await issue(A.owner, d)).sale;
+    await prisma.contact.update({ where: { id: cu.id }, data: { phone: "9811111111", address: { ...street, city: "Moved" } } });
+    const after = await view(s.id);
+    expect(after.buyer).toMatchObject({ address: street, phone: "9800000000", contactPhone: "9811111111" });
+    expect(after).toMatchObject({ deliveryAddress: { line1: "QA site", city: "Surat", state: "Gujarat", pincode: "" }, reverseCharge: false, supplyType: "INTRA", warnings: [] });
+
+    // An edit keeps what was frozen, and can clear the delivery address.
+    must(await amendInvoice(A.owner, { id: s.id, version: s.version, reason: "qa delivery", contactId: cu.id, deliveryAddress: null, lines: [l(it1.id, "1")] }));
+    const edited = await view(s.id);
+    expect(edited).toMatchObject({ deliveryAddress: null, buyer: { address: street, phone: "9800000000" } });
+  });
+
+  it("warns about a missing address, and an old invoice stays blank until it is edited", async () => {
+    const it1 = await A.item({ kindId: A.service.id, salePrice: "50000" });
+    const cu = await A.customer(null);
+    const d = await draft(A.owner, cu.id, [l(it1.id, "1")], { buyerStateCode: "27" });
+    expect(d.warnings).toEqual(["Invoices of \u20b950,000 or more need the customer's address, even without a GSTIN."]);
+    const s = (await issue(A.owner, d)).sale;
+    await prisma.contact.update({ where: { id: cu.id }, data: { address: street } });
+    expect((await view(s.id)).buyer.address).toBeNull();
+    must(await amendInvoice(A.owner, { id: s.id, version: s.version, reason: "qa add address", contactId: cu.id, lines: [l(it1.id, "1")] }));
+    expect((await view(s.id)).buyer.address).toEqual(street);
+  });
+});
+
 describe("list: payment state and discarded drafts", () => {
   it("says paid, part or unpaid, filters on it, and shows discarded drafts only when asked", async () => {
     const it1 = await B.item();

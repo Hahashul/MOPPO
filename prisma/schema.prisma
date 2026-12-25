@@ -701,6 +701,10 @@ model Sale {
   buyerName              String // snapshots, frozen on issue
   buyerGstin             String?
   buyerStateCode         String?
+  buyerAddress           Json? // {line1, city, state, pincode}, frozen on issue; null on older invoices
+  buyerPhone             String?
+  deliveryAddress        Json? // same shape; null: the buyer's address
+  reverseCharge          Boolean             @default(false)
   companyGstin           String?
   companyStateCode       String?
   companyGstRegistration GstRegistration?
