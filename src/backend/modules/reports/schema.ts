@@ -4,7 +4,7 @@ import { financialYear } from "@/backend/lib/numbering";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { todayIst } from "@/backend/modules/payments/schema";
 
-// The reports module's contract (docs/T11_CONTRACT.md): every input and output,
+// The reports module's contract: every input and output,
 // the error codes and the one-line "how this was worked out" sentences. Reports
 // write nothing. Money is plain decimal text with 2 places, quantities 3.
 

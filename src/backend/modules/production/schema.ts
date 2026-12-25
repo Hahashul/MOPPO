@@ -4,7 +4,7 @@ import { isoDate } from "@/backend/lib/date";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { quantityProblem, quantitySchema, MAX_QUANTITY, REF } from "@/backend/modules/stock/schema";
 
-// The production module's contract (T08 plan): every input, output, error code and
+// The production module's contract: every input, output, error code and
 // idempotency key. Screens and the future Moppo agent use exactly these shapes.
 
 const Decimal = Prisma.Decimal;

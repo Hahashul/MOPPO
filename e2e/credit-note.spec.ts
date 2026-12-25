@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, onHandRow, openingStock, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 3, screen side. Own item and customer, so stock and balances start known.
+// Credit and debit notes, in the browser. Own item and customer, so stock and balances start known.
 // E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(240_000);
 

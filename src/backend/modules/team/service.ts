@@ -11,7 +11,7 @@ import {
 } from "./schema";
 
 // Every write to a User here goes through a Membership in ctx.companyId first: User has
-// no company id, so db(companyId) does not protect it (docs/T12_PLAN.md 6.5).
+// no company id, so db(companyId) does not protect it.
 
 const run = <T>(ctx: Ctx, work: (ctx: Ctx) => Promise<T>) =>
   runService(ctx, "people.manage", { busy: refuse.busy(), retry: refuse.retry() }, work);

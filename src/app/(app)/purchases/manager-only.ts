@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/backend/auth/session";
 
-/** Staff have no purchase pages (docs/T12_PLAN.md section 7). */
+/** Staff have no purchase pages. */
 export async function managerOnly() {
   const session = await getSession();
   if (!session) redirect("/login");

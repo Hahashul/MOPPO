@@ -1,6 +1,6 @@
 import { todayIst } from "@/backend/modules/payments/schema";
 
-// Closed GST months (FIX_PLAN D1 to D3): an invoice dated in one can't be issued,
+// Closed GST months: an invoice dated in one can't be issued,
 // edited or cancelled. A month closes by itself after the 10th of the next month;
 // an owner or admin can close it sooner with "GST filed up to" (YYYY-MM).
 

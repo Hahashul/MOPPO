@@ -304,7 +304,7 @@ const SEGMENT_LABELS: Record<string, string> = {
 const NEW_LABELS: Record<string, string> = { contacts: "Add contact", items: "Add item", purchases: "New bill", challans: "New challan", "purchase-orders": "New purchase order", sales: "New invoice", quotations: "New quotation", payments: "Record payment" };
 const NEW_PRODUCTION: Record<string, string> = { orders: "Add order", recipes: "Add recipe" };
 
-// The trail follows the sidebar (UI_HANDOFF O2); the home icon is drawn separately.
+// The trail follows the sidebar; the home icon is drawn separately.
 function computeBreadcrumbs(pathname: string, recordName: string | null, side: string | null) {
   const segments = pathname.split("/").filter(Boolean);
   // A statement sits under the report it came from: Reports > Receivables > the contact.

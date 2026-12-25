@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn, tag } from "./helpers";
 
-// The top bar's search box (docs/SEARCH_SPEC.md).
+// The top bar's search box.
 test.describe.configure({ mode: "serial" });
 
 const NAME = `QA Find Cust ${tag()}`;
@@ -56,6 +56,6 @@ test("staff see only what they may open", async ({ page }) => {
   await open(page, "QA");
   await expect(page.getByRole("option").first()).toBeVisible();
   await expect(page.getByRole("dialog").getByText("Bills", { exact: true })).toHaveCount(0);
-  // Staff see customer money (docs/T12_PLAN.md), never a payment to a supplier (PMT/...).
+  // Staff see customer money, never a payment to a supplier (PMT/...).
   await expect(page.getByRole("dialog").getByRole("option", { name: /PMT\// })).toHaveCount(0);
 });

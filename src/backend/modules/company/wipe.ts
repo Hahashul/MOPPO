@@ -1,6 +1,6 @@
 import { prisma } from "@/backend/database/db";
 
-// Erases a company 30 days after it was deleted (docs/T12_PLAN.md 13.5). This is the only
+// Erases a company 30 days after it was deleted. This is the only
 // code that removes issued invoices and stock lines. No request can name a company.
 
 /** false when the company is not due: not deleted, restored, or deleted under 30 days ago. */

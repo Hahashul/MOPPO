@@ -1,4 +1,4 @@
-// Dates and comparisons of the dashboard (docs/T13_DASHBOARD_SPEC.md sections 5 and 14). Pure.
+// Dates and comparisons of the dashboard. Pure.
 import { Prisma } from "@prisma/client";
 import type { Change, DashboardQuery, Dates, RangeKey } from "./schema";
 

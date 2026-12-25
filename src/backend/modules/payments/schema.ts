@@ -6,7 +6,7 @@ import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { inr } from "@/backend/modules/purchases/schema";
 
-// The payments module's contract (T10 plan): every input and output, the error
+// The payments module's contract: every input and output, the error
 // codes and the idempotency key. Screens and the future Moppo agent use exactly
 // these shapes. RECEIVED is money in from a customer (settles sales invoices);
 // PAID is money out to a supplier (settles purchase bills).

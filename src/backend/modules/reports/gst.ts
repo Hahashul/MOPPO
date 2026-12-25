@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { db } from "@/backend/database/db";
 
-// GST reports (batch 6, docs/FIX_ARCH_BATCH6.md). One source of rows, `salesLines`:
+// GST reports. One source of rows, `salesLines`:
 // lines of issued invoices plus lines of active sales notes, credit lines negative.
 // Every sales money table and the sales half of the GST summary add up this source,
 // so their totals always agree. Everything comes from what is frozen on the documents.

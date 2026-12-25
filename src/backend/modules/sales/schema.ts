@@ -10,7 +10,7 @@ import type { DocumentPayment } from "@/backend/modules/payments/schema";
 import { inr } from "@/backend/modules/purchases/schema";
 import { quantityProblem } from "@/backend/modules/stock/schema";
 
-// The sales module's contract (T09 plan): every input and output, the error
+// The sales module's contract: every input and output, the error
 // codes and the idempotency keys. Screens and the future Moppo agent use
 // exactly these shapes.
 

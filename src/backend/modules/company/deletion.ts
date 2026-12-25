@@ -14,7 +14,7 @@ import {
   type DeleteResult,
 } from "./schema";
 
-// Delete company and its 30-day undo (docs/T12_PLAN.md section 13). Delete only hides:
+// Delete company and its 30-day undo. Delete only hides:
 // wipe.ts erases. A deleted company has no sessions and no authorize(), so reading
 // and restoring one check the owner here.
 

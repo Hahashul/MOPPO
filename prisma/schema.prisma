@@ -171,7 +171,7 @@ model Company {
   productionRuns     ProductionRun[]
 }
 
-// What is left of an erased company (docs/T12_PLAN.md section 13).
+// What is left of an erased company.
 model CompanyWipe {
   companyId   String   @id
   deletedAt   DateTime
@@ -1132,7 +1132,7 @@ enum NoteStatus {
   CANCELLED
 }
 
-// Why a line's goods are (or are not) back. SHORT is for supplier returns (batch 4).
+// Why a line's goods are (or are not) back. SHORT is for supplier returns.
 enum NoteCondition {
   GOOD
   DAMAGED
@@ -1174,7 +1174,7 @@ model Note {
   ewayBillNo             String?
   ewayBillDate           String?
   requestKey             String // NOTE_NEW:<requestId>
-  supplierNoteNo         String? // supplier returns (batch 4): their credit note and its GST month (YYYY-MM)
+  supplierNoteNo         String? // supplier returns: their credit note and its GST month (YYYY-MM)
   supplierNoteDate       DateTime?           @db.Date
   gstMonth               String?
   cancelledAt            DateTime?

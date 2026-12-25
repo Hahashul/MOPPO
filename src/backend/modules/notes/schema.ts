@@ -5,7 +5,7 @@ import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
 import { round2 } from "@/backend/lib/money";
 import { Refusal, type ServiceError, type ServiceResult } from "@/backend/lib/result";
 
-// Customer credit and debit notes (FIX_PLAN batch 3) and supplier returns (batch 4).
+// Customer credit and debit notes and supplier returns.
 
 export const NOTE_REF = { NOTE: "NOTE", NOTE_CANCEL: "NOTE_CANCEL" } as const;
 

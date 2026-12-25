@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 2, screen side. E2E_SHOTS=<folder> also saves light and dark screenshots.
+// Lists, saves and settings, in the browser. E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(180_000);
 
 async function shots(page: Page, name: string) {

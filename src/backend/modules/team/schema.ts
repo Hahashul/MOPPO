@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { profileSchema, signupSchema } from "@/backend/modules/auth/schema";
 
-// The team module's contract (docs/T12_PLAN.md section 5): people, roles and sign-in links.
+// The team module's contract: people, roles and sign-in links.
 
 export { invalidFrom } from "@/backend/lib/result";
 

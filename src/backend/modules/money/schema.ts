@@ -4,7 +4,7 @@ import { isoDate } from "@/backend/lib/date";
 import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 
-// Cash and bank (docs/FIX_ARCH_BATCH9.md): inputs, outputs and errors.
+// Cash and bank: inputs, outputs and errors.
 
 export const CATEGORIES = ["RENT", "WAGES", "ELECTRICITY", "TRANSPORT", "BANK_CHARGES", "OWNER", "OTHER"] as const;
 export type Category = (typeof CATEGORIES)[number];

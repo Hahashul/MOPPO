@@ -1,4 +1,4 @@
-// T13 dashboard contract (docs/T13_DASHBOARD_SPEC.md). Types only.
+// T13 dashboard contract. Types only.
 // Money and quantities are decimal text, as in reports. Percentages, comparisons and
 // "days late" are worked out on the server: the screen never adds anything up.
 import type { Role } from "@prisma/client";

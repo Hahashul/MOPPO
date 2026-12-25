@@ -7,7 +7,7 @@ import { PLAIN_DECIMAL } from "@/backend/lib/numbers";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 import { quantityProblem } from "@/backend/modules/stock/schema";
 
-// The purchases module's contract (T07 plan sections 3-9): every input and
+// The purchases module's contract: every input and
 // output, the error codes and the idempotency keys. Screens and the future
 // Moppo agent use exactly these shapes.
 
@@ -71,7 +71,7 @@ export const MAX_MONEY = new Decimal("999999999999.99"); // Decimal(14,2)
 /** ₹1,18,200.00: for messages only, never for maths. */
 export const inr = (d: Decimal) => `₹${d.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** "Pieces can't be fractions." (UI_HANDOFF): the unit's name in the plural; names already ending in s ("Pcs", "Nos") stay. */
+/** "Pieces can't be fractions.": the unit's name in the plural; names already ending in s ("Pcs", "Nos") stay. */
 export const wholeNumberMessage = (unit: string) =>
   `${/s$/i.test(unit) ? unit : /(x|z|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`} can't be fractions. Enter a whole number.`;
 

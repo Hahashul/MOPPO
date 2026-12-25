@@ -4,7 +4,7 @@ import { db } from "@/backend/database/db";
 import type { Ctx } from "./ctx";
 import { Refusal } from "./result";
 
-// Who may do what (docs/T12_PLAN.md section 3). null: any member. A text: owner or
+// Who may do what. null: any member. A text: owner or
 // admin only (owner only when also in OWNER_ONLY), and that text is the refusal. Checked in the service, not only in
 // actions, so the Moppo agent acting for a person gets exactly that person's rights (Q8).
 export const RULES = {

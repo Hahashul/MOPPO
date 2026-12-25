@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 6, screen side: the accountant's page, its CSVs, the turnover setting and unit GST codes.
+// GST reports in the browser: the accountant's page, its CSVs, the turnover setting and unit GST codes.
 // E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(240_000);
 

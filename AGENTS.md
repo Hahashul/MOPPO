@@ -8,6 +8,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Which doc wins
+## Project rules
 
-When docs disagree: the newest owner decision (`docs/PROJECT_BRIEF.md` section 6), then the task's contract (`T11_CONTRACT.md`), then `ARCHITECTURE.md`, then the task's plan. A newer plan beats an older one. For looks and wording, `UI_HANDOFF.md` (its overhaul spec first). A "Superseded" list at the top of a plan beats the text below it. Text marked "Legacy" describes older modules; do not copy it into new code.
+Read `docs/ARCHITECTURE.md` before changing code. If it and the code disagree, trust the code and its tests, then fix the document. Setup, tests and release steps are in `README.md`. Open tax questions are in `docs/ACCOUNTANT_CHECKLIST.md`: don't treat those points as settled.

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 8, screen side: credit limit, payment date, use credit, refund and set-off.
+// Payments in the browser: credit limit, payment date, use credit, refund and set-off.
 // E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(240_000);
 

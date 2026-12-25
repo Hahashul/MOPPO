@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 
-// Sign-in links (docs/T12_PLAN.md 6.1): a signed token, 7 days, single use through authVersion.
+// Sign-in links: a signed token, 7 days, single use through authVersion.
 
 /**
  * The hash of no password. A person who has not chosen one yet has it, and login compares

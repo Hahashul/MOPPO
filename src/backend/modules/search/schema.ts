@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ServiceError, ServiceResult } from "@/backend/lib/result";
 
-// The search module's contract (docs/SEARCH_SPEC.md): one box, five kinds of record.
+// The search module's contract: one box, five kinds of record.
 
 /** Anything else, a too short or too long text included, finds nothing. */
 export const searchInput = z.string().trim().min(2).max(100);

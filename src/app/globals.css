@@ -56,7 +56,7 @@
 }
 
 :root {
-  /* One neutral ramp, hue 250, chroma <= 0.005 (UI_HANDOFF O1). Accent unchanged. */
+  /* One neutral ramp, hue 250, chroma <= 0.005. Accent unchanged. */
   --background: oklch(0.985 0.002 250);
   --foreground: oklch(0.20 0.005 250);
   --card: oklch(1 0 0);
@@ -210,7 +210,7 @@
   }
 }
 
-/* Motion (docs/MOTION_PLAN.md). One curve everywhere. */
+/* Motion. One curve everywhere. */
 @keyframes rise-in {
   from {
     opacity: 0;

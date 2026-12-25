@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GST_STATES, gstinProblem } from "@/backend/lib/gstin";
 import { Refusal, type ServiceResult } from "@/backend/lib/result";
 
-// The company module's contract (T07 plan section 2): the business profile that
+// The company module's contract: the business profile that
 // bills read. Business name is Company.name and GSTIN is Company.taxId.
 
 export { invalidFrom } from "@/backend/lib/result";
@@ -85,7 +85,7 @@ export const updateResultSchema = z.object({
 });
 export type UpdateResult = z.infer<typeof updateResultSchema>;
 
-// ---------- Delete and restore (docs/T12_PLAN.md section 13) ----------
+// ---------- Delete and restore ----------
 
 export const deleteCompanyInput = z.object({ confirmName: z.string({ message: "Type your company's name." }) });
 export type DeleteCompanyInput = z.input<typeof deleteCompanyInput>;

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, openingStock, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 7, screen side: addresses, warnings, copies and the WhatsApp link. No message is ever sent.
+// Invoice print in the browser: addresses, warnings, copies and the WhatsApp link. No message is ever sent.
 // E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(300_000);
 

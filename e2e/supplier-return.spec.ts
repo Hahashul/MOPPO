@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createItem, onHandRow, pickSearch, signIn, tag } from "./helpers";
 
-// FIX_PLAN batch 4, screen side. Own item, so stock starts at 0.
+// Supplier returns, in the browser. Own item, so stock starts at 0.
 // E2E_SHOTS=<folder> also saves light and dark screenshots.
 test.setTimeout(240_000);
 
