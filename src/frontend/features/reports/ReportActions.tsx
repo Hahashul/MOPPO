@@ -13,12 +13,14 @@ type Props = {
   query: string;
   /** No rows or a filter the service refused: nothing to export. */
   disabled: boolean;
+  /** Off where there is no print view. */
+  print?: boolean;
 };
 
 const fileName = (res: Response, fallback: string) => /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallback;
 
 /** Export CSV and Print for the filters on screen. */
-export function ReportActions({ report, query, disabled }: Props) {
+export function ReportActions({ report, query, disabled, print = true }: Props) {
   const [busy, setBusy] = useState(false);
   const qs = query ? `?${query}` : "";
 
@@ -52,7 +54,7 @@ export function ReportActions({ report, query, disabled }: Props) {
         {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden="true" /> : <DownloadIcon className="size-4" aria-hidden="true" />}
         {busy ? "Preparing…" : "Export CSV"}
       </Button>
-      {disabled ? (
+      {!print ? null : disabled ? (
         <Button variant="outline" disabled>
           <PrinterIcon className="size-4" aria-hidden="true" /> Print
         </Button>

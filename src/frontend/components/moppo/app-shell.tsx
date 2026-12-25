@@ -290,6 +290,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   "sales-register": "Sales register",
   "purchase-register": "Purchase register",
   "gst-summary": "GST summary",
+  accountant: "For your accountant",
   receivables: "Receivables",
   payables: "Payables",
 };

@@ -39,6 +39,7 @@ type Values = {
   invoicePrefix: string;
   invoiceFooter: string;
   gstFiledUpTo: string;
+  turnoverAbove5Cr: "yes" | "no";
 };
 
 const REGISTRATIONS: { value: GstRegistrationValue; label: string }[] = [
@@ -62,7 +63,7 @@ const MEANING: Record<GstRegistrationValue | "", string> = {
   UNREGISTERED: NO_CREDIT,
 };
 
-const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter", "gstFiledUpTo"] as const;
+const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter", "gstFiledUpTo", "turnoverAbove5Cr"] as const;
 
 // 44px controls on a phone, the usual 36px from sm up.
 const CONTROL = "h-11 sm:h-9";
@@ -80,6 +81,7 @@ const toValues = (p: CompanyProfile): Values => ({
   invoicePrefix: p.invoicePrefix ?? "",
   invoiceFooter: p.invoiceFooter ?? "",
   gstFiledUpTo: p.gstFiledUpTo ?? "",
+  turnoverAbove5Cr: p.turnoverAbove5Cr ? "yes" : "no",
 });
 
 // Only a finished month can be filed.
@@ -171,6 +173,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
         const res = await updateCompanyProfileAction({
           ...values,
           gstRegistration: values.gstRegistration as GstRegistrationValue,
+          turnoverAbove5Cr: values.turnoverAbove5Cr === "yes",
           updatedAt: saved.updatedAt,
         });
         if (res.ok) {
@@ -291,6 +294,17 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
             </FormField>
             <FormField label="GST filed up to" optional id="gstFiledUpTo" hint="Invoices in this month and earlier can't be issued, edited or cancelled. A month also closes by itself after the 10th of the next one." error={errors.gstFiledUpTo}>
               <Input id="gstFiledUpTo" type="month" value={values.gstFiledUpTo} max={lastMonth()} onChange={(e) => set("gstFiledUpTo", e.target.value)} className={`${CONTROL} sm:max-w-48`} {...invalid("gstFiledUpTo")} />
+            </FormField>
+            <FormField label="Turnover above ₹5 crore" id="turnoverAbove5Cr" hint="If yes, GST reports need 6-digit HSN codes, not 4." error={errors.turnoverAbove5Cr}>
+              <Select value={values.turnoverAbove5Cr} onValueChange={(v) => set("turnoverAbove5Cr", v === "yes" ? "yes" : "no")}>
+                <SelectTrigger id="turnoverAbove5Cr" className="w-full data-[size=default]:h-11 sm:max-w-40 sm:data-[size=default]:h-9" size="default">
+                  <SelectValue>{(v: string) => (v === "yes" ? "Yes" : "No")}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="no">No</SelectItem>
+                  <SelectItem value="yes">Yes</SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
           </FormSection>
         }

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import Link from "next/link";
-import { BarChart3Icon, FactoryIcon, FileInputIcon, FileOutputIcon, ReceiptTextIcon, WarehouseIcon, WalletIcon } from "lucide-react";
+import { BarChart3Icon, FactoryIcon, FileInputIcon, FileOutputIcon, FileSpreadsheetIcon, ReceiptTextIcon, WarehouseIcon, WalletIcon } from "lucide-react";
 import type { ReportId } from "@/backend/modules/reports/schema";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 
@@ -21,7 +21,7 @@ const SECTIONS: { title: string; cards: Card[] }[] = [
       { href: "/reports/payables", title: "Payables", text: "What you owe suppliers, by age. Open a contact for its statement.", icon: ReceiptTextIcon, any: ["payables"] },
     ],
   },
-  { title: "GST", cards: [{ href: "/reports/gst-summary", title: "GST summary", text: "Tax by month, for your accountant.", icon: BarChart3Icon, any: ["gst-summary"] }] },
+  { title: "GST", cards: [{ href: "/reports/gst-summary", title: "GST summary", text: "Tax by month, for your accountant.", icon: BarChart3Icon, any: ["gst-summary"] }, { href: "/reports/accountant", title: "For your accountant", text: "One month of GST details, ready to download.", icon: FileSpreadsheetIcon, any: ["gst-summary"] }] },
   {
     title: "Stock",
     cards: [{ href: "/reports/stock", title: "Stock value and movement", text: "Valuation, movement and items below reorder level.", icon: WarehouseIcon, any: ["stock-valuation", "stock-movement", "low-stock"] }],

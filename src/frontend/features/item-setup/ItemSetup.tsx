@@ -44,7 +44,7 @@ type KindRow = {
   createdAt: string;
 };
 
-type UnitRow = { id: string; name: string; wholeNumbers: boolean; isActive: boolean; createdAt: string };
+type UnitRow = { id: string; name: string; wholeNumbers: boolean; gstCode: string | null; isActive: boolean; createdAt: string };
 
 type Tab = "KIND" | "UNIT";
 type Flags = Pick<KindRow, "tracksStock" | "canBuy" | "canSell" | "canBeInBom" | "canBeProduced">;
@@ -72,6 +72,7 @@ const kindColumns: RecordColumn<KindRow>[] = [
 
 const unitColumns: RecordColumn<UnitRow>[] = [
   nameColumn,
+  { key: "gstCode", header: "GST code", cell: (u) => u.gstCode },
   {
     key: "wholeNumbers",
     header: "Whole numbers only",
@@ -93,6 +94,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
   const [name, setName] = useState("");
   const [flags, setFlags] = useState<Flags>(NO_FLAGS);
   const [wholeNumbers, setWholeNumbers] = useState(false);
+  const [gstCode, setGstCode] = useState("");
   const [deleting, setDeleting] = useState<{ tab: Tab; id: string; name: string } | null>(null);
   const [deletePending, setDeletePending] = useState(false);
 
@@ -108,6 +110,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
   function openUnit(unit: UnitRow | null) {
     setName(unit?.name ?? "");
     setWholeNumbers(unit?.wholeNumbers ?? false);
+    setGstCode(unit?.gstCode ?? "");
     units.setError(null);
     setDialog({ open: true, tab: "UNIT", id: unit?.id ?? null });
   }
@@ -128,7 +131,8 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
         closeDialog
       );
     } else {
-      const input = { name: value, wholeNumbers };
+      // A new unit with no code typed gets the usual one for its name.
+      const input = { name: value, wholeNumbers, gstCode: id || gstCode ? gstCode : undefined };
       units.submit(
         () => (id ? renameUnitAction(id, input) : createUnitAction(input)),
         id ? "Unit saved." : "Unit created.",
@@ -307,6 +311,15 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
                 />
               </div>
             ))}
+          </div>
+        )}
+        {dialog.tab === "UNIT" && (
+          <div className="space-y-2">
+            <Label htmlFor="unit-gst">GST unit code</Label>
+            <Input id="unit-gst" value={gstCode} onChange={(e) => setGstCode(e.target.value.toUpperCase().replace(/\s/g, ""))} maxLength={3} autoComplete="off" aria-describedby="unit-gst-hint" className="h-9 max-w-32 font-mono" />
+            <p id="unit-gst-hint" className="text-xs text-muted-foreground">
+              3 letters used in GST reports, like NOS. Optional.
+            </p>
           </div>
         )}
         {dialog.tab === "UNIT" && (

@@ -39,6 +39,7 @@ async function bill(page: Page, item: string, qty: string) {
   await page.getByLabel("Line 1 GST %", { exact: true }).fill("18");
   await expect(page.getByText("CGST", { exact: false }).first()).toBeVisible();
   await page.getByRole("button", { name: "Receive", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "No, add to stock", exact: true }).click(); // the item has opening stock
   await dialog(page).getByRole("button", { name: "Receive bill", exact: true }).click();
   await expect(page).toHaveURL(/\/purchases\/[a-z0-9]+$/, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Cancel bill", exact: true })).toBeVisible({ timeout: 20_000 });

@@ -29,6 +29,7 @@ export default async function ItemSetupPage() {
     id: u.id,
     name: u.name,
     wholeNumbers: u.wholeNumbers,
+    gstCode: u.gstCode,
     isActive: u.isActive,
     createdAt: u.createdAt.toISOString(),
   }));
