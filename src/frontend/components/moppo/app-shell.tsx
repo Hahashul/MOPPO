@@ -271,6 +271,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   purchases: "Purchases",
   sales: "Sales",
   payments: "Payments",
+  notes: "Credit & debit notes",
+  return: "Return or correct",
   print: "Print",
   production: "Production",
   orders: "Orders",

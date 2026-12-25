@@ -4,6 +4,7 @@ import {
   BarChartIcon,
   Building2Icon,
   FactoryIcon,
+  FileDiffIcon,
   FileInputIcon,
   FileOutputIcon,
   LayoutDashboardIcon,
@@ -52,6 +53,7 @@ export const NAV: (NavLink | NavGroup)[] = [
     icon: ReceiptTextIcon,
     children: [
       { href: "/sales", label: "Sales", icon: FileOutputIcon },
+      { href: "/notes", label: "Credit & debit notes", icon: FileDiffIcon },
       { href: "/payments", label: "Payments", icon: BanknoteIcon },
     ],
   },

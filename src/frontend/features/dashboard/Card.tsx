@@ -83,6 +83,7 @@ function body({ card, board, draw, active, onActive }: Props): Body {
         <>
           <Figure money={d.amount} fromZero={draw} />
           <p>{d.marginPercent}% margin</p>
+          <p className={muted}>Before returns</p>
           {change(d.change)}
           {d.points.filter((p) => p.value !== null).length > 0 && (
             <div className="relative z-10">

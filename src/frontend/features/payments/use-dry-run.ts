@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PaymentChange, PaymentError } from "@/backend/modules/payments/schema";
-
-export type DryRun = { ok: true; preview: PaymentChange["preview"] } | { ok: false; error: PaymentError };
-type Ask = () => Promise<{ ok: true; data: PaymentChange } | { ok: false; error: PaymentError }>;
+type Failure = { code: string; message: string; field?: string };
+export type DryRun<P> = { ok: true; preview: P } | { ok: false; error: Failure };
+type Ask<P> = () => Promise<{ ok: true; data: { preview: P } } | { ok: false; error: Failure }>;
 
 /** Asks the service "what would this leave?" 400 ms after the inputs stop changing. A null key asks nothing. */
-export function useDryRun(key: string | null, ask: Ask) {
-  const [answer, setAnswer] = useState<{ key: string; result: DryRun } | null>(null);
+export function useDryRun<P>(key: string | null, ask: Ask<P>) {
+  const [answer, setAnswer] = useState<{ key: string; result: DryRun<P> } | null>(null);
   const latest = useRef(ask);
   useEffect(() => {
     latest.current = ask;
@@ -19,7 +18,7 @@ export function useDryRun(key: string | null, ask: Ask) {
     const t = setTimeout(async () => {
       const res = await latest.current().catch(() => null);
       if (stale) return;
-      const result: DryRun = !res
+      const result: DryRun<P> = !res
         ? { ok: false, error: { code: "RETRY", message: "Couldn't check. Check your connection and try again." } }
         : res.ok
           ? { ok: true, preview: res.data.preview }

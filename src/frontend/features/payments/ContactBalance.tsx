@@ -6,18 +6,24 @@ import { TextLink } from "@/frontend/components/moppo/text-link";
 import { formatMoney } from "@/frontend/features/items/format";
 import { DIRECTION } from "./labels";
 
-type SideLinks = { open?: string; onAccount: string };
+type SideLinks = { open?: string; onAccount: string; credit?: string };
 
 function Side({ title, side, noun, links }: { title: string | null; side: BalanceSide; noun: string; links: SideLinks }) {
   const due = Number(side.due) > 0;
   const spare = Number(side.onAccount) > 0;
   const net = Number(side.net);
+  // Credit from notes has its own row: it is not on the Payments page.
+  const credit = links.credit ? Number(side.unusedCredit) : 0;
+  const payments = credit ? (Number(side.onAccount) - credit).toFixed(2) : side.onAccount;
   return (
     <div className="space-y-2">
       {title && <p className="text-label text-muted-foreground">{title}</p>}
       <dl className="space-y-2 text-sm tabular-nums">
         <Row label={`Open ${noun}`} value={due ? `${side.openCount} · ${formatMoney(side.due)}` : "None"} href={due ? links.open : undefined} />
-        {spare && <Row label={`Not yet matched to ${noun === "bills" ? "a bill" : "an invoice"}`} value={formatMoney(side.onAccount)} href={links.onAccount} />}
+        {Number(payments) > 0 && (
+          <Row label={credit ? "Payments not yet matched" : `Not yet matched to ${noun === "bills" ? "a bill" : "an invoice"}`} value={formatMoney(payments)} href={links.onAccount} />
+        )}
+        {credit > 0 && <Row label="Credit notes not used" value={formatMoney(side.unusedCredit)} href={links.credit} />}
         {due && spare && <Row label={net < 0 ? "Left to match" : "Net due"} value={formatMoney(net < 0 ? side.net.replace("-", "") : side.net)} strong />}
       </dl>
     </div>
@@ -38,6 +44,7 @@ export function ContactBalance({ balance, contactId, canOpenStatement, className
   const links = (dir: "RECEIVED" | "PAID"): SideLinks => ({
     open: canOpenStatement ? `/reports/statement/${contactId}?side=${dir === "RECEIVED" ? "RECEIVABLE" : "PAYABLE"}` : undefined,
     onAccount: `/payments?contact=${contactId}${dir === "PAID" ? "&direction=PAID" : ""}`,
+    credit: dir === "RECEIVED" ? `/notes?customer=${contactId}&kind=SALE_CREDIT` : undefined,
   });
   const customer = balance.type !== "SUPPLIER";
   const supplier = balance.type !== "CUSTOMER";

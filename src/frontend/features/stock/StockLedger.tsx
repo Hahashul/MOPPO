@@ -24,7 +24,7 @@ const ENTRY_LABELS: Record<Line["entry"], string> = {
   REVERSAL: "Reversal",
 };
 
-/** What the line was. One from an invoice, a purchase bill or a production order (or its cancellation) opens it. */
+/** What the line was. One from an invoice, a purchase bill, a note or a production order (or its cancellation) opens it. */
 function entry(l: Line, manager: boolean) {
   const cancelled = l.refType?.endsWith("_CANCEL");
   const from = l.saleNumber
@@ -34,7 +34,9 @@ function entry(l: Line, manager: boolean) {
       : l.purchaseNumber
         ? // Staff may not open purchases.
           { href: manager ? `/purchases/${l.refId}` : null, number: l.purchaseNumber, label: cancelled ? "Purchase cancelled" : "Purchase" }
-        : null;
+        : l.noteNumber
+          ? { href: `/notes/${l.refId}`, number: l.noteNumber, label: cancelled ? "Return cancelled" : "Return" }
+          : null;
   const text = from && (
     <>
       {from.label} <span className="block text-xs">{from.number}</span>

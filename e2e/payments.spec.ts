@@ -303,7 +303,7 @@ test("13 a walk-in cash sale is issued and paid in full in one go", async ({ pag
   await dialog(page).getByRole("button", { name: "Issue and take payment", exact: true }).click();
   await expect(page.getByText(/Invoice .* issued and paid\./)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(see(page, "Paid in full")).toBeVisible();
+  await expect(page.locator("[data-slot=badge]", { hasText: /^Paid$/ }).locator("visible=true").first()).toBeVisible();
   await expect(page.getByRole("link", { name: RECEIPT }).first()).toBeVisible();
 });
 

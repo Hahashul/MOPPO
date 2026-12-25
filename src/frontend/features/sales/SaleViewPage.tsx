@@ -58,6 +58,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
   const now = Date.now();
   const draft = sale.status === "DRAFT";
   const discarded = sale.status === "CANCELLED" && !sale.number;
+  const activeNotes = sale.notes.filter((n) => !n.cancelled).map((n) => n.number);
   const caption = [sale.buyer.name, sale.amended && `Amended on ${formatDay(sale.amended.at)}`].filter(Boolean).join(" · ");
 
   return (
@@ -78,14 +79,31 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
       {sale.closed && (
         <Alert>
           <AlertDescription>
-            {sale.closed} {draft ? "Choose a later invoice date before issuing it." : "It can't be edited or cancelled."}
+            {sale.closed}{" "}
+            {draft
+              ? "Choose a later invoice date before issuing it."
+              : sale.can.correct
+                ? "Use Return or correct to change this invoice."
+                : "Ask an owner or admin to correct this invoice."}
           </AlertDescription>
         </Alert>
       )}
-      {sale.status === "ISSUED" && !sale.closed && (!sale.can.amend || sale.payments.length > 0) && (
+      {sale.status === "ISSUED" && activeNotes.length > 0 && (
         <Alert>
           <AlertDescription>
-            {!sale.can.amend && <p>{refuse.fullyPaid().message}</p>}
+            This invoice has {activeNotes.join(", ")}, so it can&apos;t be edited{sale.can.correct ? " or cancelled. Cancel the note first." : "."}
+          </AlertDescription>
+        </Alert>
+      )}
+      {sale.status === "ISSUED" && !sale.closed && activeNotes.length === 0 && (!sale.can.amend || sale.payments.length > 0) && (
+        <Alert>
+          <AlertDescription>
+            {!sale.can.amend && (
+              <p>
+                {refuse.fullyPaid().message}
+                {sale.can.correct && " Or use Return or correct."}
+              </p>
+            )}
             {sale.payments.length > 0 && <p>{refuse.hasPayments(sale.payments.map((p) => p.number), "Take them off the invoice before cancelling it.").message}</p>}
           </AlertDescription>
         </Alert>
@@ -168,6 +186,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
                     {!l.tracksStock && <p className="text-xs text-muted-foreground">Service — no stock change</p>}
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums">
                       <MobileCell label="Qty" value={`${l.quantity} ${l.unitName}`} />
+                      {Number(l.returned) > 0 && <MobileCell label="Returned" value={l.returned} />}
                       <MobileCell label="Price" value={formatMoney(l.unitPrice)} />
                       {draft && <MobileCell label="On hand" value={l.onHand ?? "—"} />}
                       {draft && <MobileCell label="Short by" value={l.shortBy ?? "—"} danger={Boolean(l.shortBy)} />}
@@ -206,6 +225,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
                       </TableCell>
                       <TableCell className="text-right">
                         {l.quantity} {l.unitName}
+                        {Number(l.returned) > 0 && <span className="block text-xs text-muted-foreground">{l.returned} returned</span>}
                       </TableCell>
                       {draft && <TableCell className="text-right">{l.onHand ? <Link href={`/stock/${l.itemId}`} className={LINK}>{l.onHand}</Link> : "—"}</TableCell>}
                       {draft && <TableCell className={`text-right ${l.shortBy ? "text-destructive" : ""}`}>{l.shortBy ?? "—"}</TableCell>}
@@ -232,7 +252,32 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
             </CardContent>
           </Card>
           {sale.status === "ISSUED" && (
-            <DocumentPayments direction="RECEIVED" documentId={sale.id} contactId={sale.buyer.contactId} paid={sale.paid} due={sale.due} payments={sale.payments} canPay={sale.can.pay} />
+            <DocumentPayments direction="RECEIVED" documentId={sale.id} contactId={sale.buyer.contactId} paid={sale.paid} due={sale.due} debitNotes={sale.debitNotes} credited={sale.credited} payments={sale.payments} canPay={sale.can.pay} />
+          )}
+          {sale.notes.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Credit and debit notes</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2 text-sm">
+                  {sale.notes.map((n) => (
+                    <li key={n.id} className="flex justify-between gap-3 tabular-nums">
+                      <span className="min-w-0">
+                        <Link href={`/notes/${n.id}`} className={LINK}>
+                          {n.number}
+                        </Link>
+                        <span className="block text-xs text-muted-foreground">
+                          {formatDay(n.date)}
+                          {n.cancelled && " · Cancelled"}
+                        </span>
+                      </span>
+                      <span className="shrink-0">{formatMoney(n.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           )}
           <Card>
             <CardHeader>

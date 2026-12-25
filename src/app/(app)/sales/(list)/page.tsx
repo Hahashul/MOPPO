@@ -39,5 +39,5 @@ export default async function SalesPage({ searchParams }: { searchParams: Search
     );
   }
 
-  return <SalesList list={result.data} filters={filters} customer={customer && { id: customer.id, name: customer.name }} />;
+  return <SalesList list={result.data} filters={filters} customer={customer && { id: customer.id, name: customer.name }} canCorrect={session.role !== "STAFF"} />;
 }

@@ -33,6 +33,7 @@ export function SaleButtons({ sale, shortages }: Props) {
       {sale.can.edit && link(`/sales/${sale.id}/edit`, "Edit draft")}
       {sale.can.amend && link(`/sales/${sale.id}/edit`, "Edit invoice")}
       {sale.can.print && sale.number && link(`/sales/${sale.id}/print`, "Print")}
+      {sale.can.correct && link(`/sales/${sale.id}/return`, "Return or correct")}
       {sale.can.cancel && (
         <Button variant="outline" onClick={() => setCancelling(true)}>
           Cancel invoice

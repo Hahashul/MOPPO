@@ -7,7 +7,7 @@ import { RowMenu, type RowMenuItem } from "@/frontend/components/moppo/row-menu"
 import { CancelDialog } from "./CancelDialog";
 import { DiscardDialog } from "./sale-actions";
 
-export function SaleRowMenu({ row }: { row: SaleRow }) {
+export function SaleRowMenu({ row, canCorrect }: { row: SaleRow; canCorrect: boolean }) {
   const router = useRouter();
   const [discarding, setDiscarding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -18,6 +18,7 @@ export function SaleRowMenu({ row }: { row: SaleRow }) {
   }
   if (row.status === "ISSUED" && row.can.amend) items.push({ label: "Edit invoice", href: `/sales/${row.id}/edit` });
   if (row.status !== "DRAFT" && row.number) items.push({ label: "Print", href: `/sales/${row.id}/print` });
+  if (row.status === "ISSUED" && canCorrect) items.push({ label: "Return or correct", href: `/sales/${row.id}/return` });
   if (row.status === "ISSUED" && row.can.cancel) items.push({ label: "Cancel invoice", destructive: true, onSelect: () => setCancelling(true) });
 
   return (

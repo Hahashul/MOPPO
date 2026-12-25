@@ -155,8 +155,10 @@ test("sales shows paid state and lateness; discarded drafts have their own tab; 
   await page.getByRole("button", { name: "Discard draft", exact: true }).click();
   await page.getByRole("dialog").or(page.getByRole("alertdialog")).getByRole("button", { name: /Discard/ }).click();
   await expect(page.getByText(/discarded/i).first()).toBeVisible({ timeout: 20_000 });
-  await page.goto("/sales");
+  await page.goto(`/sales?q=${encodeURIComponent(number)}`);
   await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+  // Other specs fill page 1, so narrow the list to the old draft's date.
+  await page.goto(`/sales?from=${daysAgo(70)}&to=${daysAgo(70)}`);
   await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
   await page.getByRole("tab", { name: "Discarded", exact: true }).click();
   await expect(page.locator(`a[href="${old}"]`).first()).toBeAttached();

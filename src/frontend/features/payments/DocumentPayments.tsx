@@ -15,27 +15,44 @@ type Props = {
   contactId: string;
   paid: string;
   due: string;
+  /** Invoices only: added by debit notes, taken off by credit notes. */
+  debitNotes?: string;
+  credited?: string;
   payments: DocumentPayment[];
   canPay: boolean;
 };
 
 /** Paid, due and the payments on one invoice or bill, with the link that records the next one. */
-export function DocumentPayments({ direction, documentId, contactId, paid, due, payments, canPay }: Props) {
+export function DocumentPayments({ direction, documentId, contactId, paid, due, debitNotes = "0", credited = "0", payments, canPay }: Props) {
   const d = DIRECTION[direction];
+  // Nothing due: "Paid" when money came in, else "Credited".
+  const chip =
+    direction === "PAID"
+      ? Number(paid) > 0 && (Number(due) > 0 ? "Part paid" : "Paid in full")
+      : Number(due) > 0
+        ? Number(paid) > 0 ? "Part paid" : "Unpaid"
+        : Number(paid) > 0 ? "Paid" : "Credited";
+  const rows = [
+    ["Debit notes", debitNotes],
+    ["Paid", paid],
+    ["Credited", credited],
+  ].filter(([label, value]) => label === "Paid" || Number(value) > 0);
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between gap-2">
           Payments
-          {Number(paid) > 0 && <Badge>{Number(due) > 0 ? "Part paid" : "Paid in full"}</Badge>}
+          {chip && <Badge>{chip}</Badge>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <dl className="space-y-2 tabular-nums">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Paid</dt>
-            <dd>{formatMoney(paid)}</dd>
-          </div>
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd>{formatMoney(value)}</dd>
+            </div>
+          ))}
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Due</dt>
             <dd className="font-medium">{formatMoney(due)}</dd>

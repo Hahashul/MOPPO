@@ -20,6 +20,8 @@ type Props = {
   list: SaleList;
   filters: SaleFilterValues;
   customer: { id: string; name: string } | null;
+  /** Owner or admin: may return or correct an issued invoice. */
+  canCorrect: boolean;
 };
 
 const PAYMENT: Record<NonNullable<SaleRow["payment"]>, [label: string, tone: string]> = {
@@ -68,7 +70,7 @@ const addInvoice = (
   </Button>
 );
 
-export function SalesList({ list, filters, customer }: Props) {
+export function SalesList({ list, filters, customer, canCorrect }: Props) {
   const { rows, total, page, pageCount } = list;
   const shown = filters.due ? lateColumns : columns;
   const params = {
@@ -89,7 +91,7 @@ export function SalesList({ list, filters, customer }: Props) {
             rows={rows}
             getKey={(r) => r.id}
             rowHref={(r) => `/sales/${r.id}`}
-            menu={(r) => <SaleRowMenu row={r} />}
+            menu={(r) => <SaleRowMenu row={r} canCorrect={canCorrect} />}
             empty={
               filtered ? (
                 <EmptyState
