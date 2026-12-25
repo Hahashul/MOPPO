@@ -358,6 +358,7 @@ const personSchema = z.object({ userId: z.string().nullable(), name: z.string().
 
 export const purchaseViewSchema = z.object({
   id: z.string(),
+  order: z.object({ id: z.string(), number: z.string() }).nullable(), // the purchase order it was made from
   status: z.enum(["DRAFT", "RECEIVED", "CANCELLED"]),
   number: z.string().nullable(), // null for a draft and a discarded draft
   version: z.number(),

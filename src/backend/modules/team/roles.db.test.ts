@@ -67,6 +67,7 @@ describe("who can do what", () => {
   const table: Record<Action, Role[]> = {
     "stock.read": all, "stock.adjust": all, "stock.opening": managers, "stock.reverse": managers,
     "company.read": all, "company.update": managers, "company.delete": ["OWNER"],
+    "po.read": managers, "po.save": managers,
     "purchase.read": managers, "purchase.save": managers, "purchase.receive": managers, "purchase.discard": managers,
     "purchase.copy": managers, "purchase.cancel": managers,
     "quotation.read": all, "quotation.save": all,

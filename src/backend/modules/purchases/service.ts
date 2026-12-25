@@ -75,22 +75,22 @@ const lockClause = (lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE") => (lock
 
 // ---------- Loading ----------
 
-type CompanyRow = { taxId: string | null; gstRegistration: "REGULAR" | "COMPOSITION" | "UNREGISTERED" | null; stateCode: string | null };
+export type CompanyRow = { taxId: string | null; gstRegistration: "REGULAR" | "COMPOSITION" | "UNREGISTERED" | null; stateCode: string | null };
 
-async function loadCompany(tx: StockTx, companyId: string, lock: boolean): Promise<CompanyRow> {
+export async function loadCompany(tx: StockTx, companyId: string, lock: boolean): Promise<CompanyRow> {
   const [row] = await tx.$queryRaw<CompanyRow[]>`
     SELECT "taxId", "gstRegistration", "stateCode" FROM "Company" WHERE id = ${companyId} ${lockClause(lock, "SHARE")}`;
   return row;
 }
 
-type SupplierRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean };
+export type SupplierRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean };
 
 /**
  * The supplier contact. A save locks it FOR UPDATE: saves for one supplier queue
  * up, so the duplicate-bill check can't race. Receive only needs to hold saves
  * off (SHARE), so receives from one supplier don't wait for each other.
  */
-async function loadSupplier(tx: StockTx, companyId: string, supplierId: string, lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE"): Promise<SupplierRow> {
+export async function loadSupplier(tx: StockTx, companyId: string, supplierId: string, lock: boolean, mode: "UPDATE" | "SHARE" = "UPDATE"): Promise<SupplierRow> {
   const [row] = await tx.$queryRaw<SupplierRow[]>`
     SELECT id, name, "taxId", type::text AS type, "isActive" FROM "Contact"
     WHERE id = ${supplierId} AND "companyId" = ${companyId} ${lockClause(lock, mode)}`;
@@ -99,17 +99,17 @@ async function loadSupplier(tx: StockTx, companyId: string, supplierId: string, 
 }
 
 /** The supplier's GSTIN and state as the bill keeps them; null when the contact has no valid GSTIN. */
-function supplierSnapshot(s: SupplierRow) {
+export function supplierSnapshot(s: SupplierRow) {
   const gstin = s.taxId?.trim().toUpperCase() ?? "";
   return isGstin(gstin) ? { gstin, stateCode: stateCodeOf(gstin) } : { gstin: null, stateCode: null };
 }
 
-type ItemRow = {
+export type ItemRow = {
   id: string; name: string; hsn: string | null; taxRate: Decimal; costPrice: Decimal; isActive: boolean;
   canBuy: boolean; tracksStock: boolean; unitName: string; wholeNumbers: boolean;
 };
 
-async function loadItems(tx: StockTx, companyId: string, ids: string[]): Promise<Map<string, ItemRow>> {
+export async function loadItems(tx: StockTx, companyId: string, ids: string[]): Promise<Map<string, ItemRow>> {
   const rows = await tx.$queryRaw<ItemRow[]>`
     SELECT i.id, i.name, i.hsn, i."taxRate", i."costPrice", i."isActive", k."canBuy", k."tracksStock", u.name AS "unitName", u."wholeNumbers"
     FROM "Item" i
@@ -151,7 +151,7 @@ async function assertNoDuplicate(tx: StockTx, supplierId: string, billNo: string
 type LineIn = { itemId: string; quantity: Decimal; rate: Decimal; discountPercent: Decimal; taxRate: Decimal | null; gstNotClaimable: boolean };
 
 /** Every line's item must exist, be active and buyable, and fit its unit; one refusal names all bad lines. */
-function checkLines(lines: LineIn[], items: Map<string, ItemRow>, named: boolean) {
+export function checkLines(lines: LineIn[], items: Map<string, ItemRow>, named: boolean) {
   const details: Record<string, string> = {};
   let first: PurchaseError | null = null;
   lines.forEach((l, i) => {
@@ -179,7 +179,7 @@ type Priced = {
   registration: CompanyRow["gstRegistration"];
 };
 
-function price(lines: LineIn[], items: Map<string, ItemRow>, company: CompanyRow, gstin: string | null, chosen: "INTRA" | "INTER", printed: Decimal | null, entered: EnteredTax): Priced {
+export function price(lines: LineIn[], items: Map<string, ItemRow>, company: CompanyRow, gstin: string | null, chosen: "INTRA" | "INTER", printed: Decimal | null, entered: EnteredTax): Priced {
   const derivedSupply = supplyTypeFor(company.stateCode, gstin);
   const supply = derivedSupply ?? chosen;
   const bill = priceBill(
@@ -209,12 +209,12 @@ function gstSplit(lines: { cgst: Decimal; sgst: Decimal; igst: Decimal; gstNotCl
   return { gstTotal: text(total), inputTaxCredit: text(credit), gstAddedToCost: text(total.minus(credit)) };
 }
 
-const totalsOf = (b: PricedBill, registration: CompanyRow["gstRegistration"]) => ({
+export const totalsOf = (b: PricedBill, registration: CompanyRow["gstRegistration"]) => ({
   subtotal: text(b.subtotal), cgst: text(b.cgst), sgst: text(b.sgst), igst: text(b.igst),
   roundOff: text(b.roundOff), total: text(b.total), ...gstSplit(b.lines, registration),
 });
 
-const previewOf = (p: Priced): DraftPreview => ({
+export const previewOf = (p: Priced): DraftPreview => ({
   supplyType: p.supply,
   supplyTypeDerived: p.derived,
   registration: p.registration,
@@ -259,6 +259,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
   const complete = isProfileComplete(company);
   const draft = p.status === "DRAFT";
   const lineOf = new Map(p.lines.map((l) => [l.lineNo, l]));
+  const linked = p.lines.find((l) => l.orderLineId)?.orderLineId;
+  const order = linked ? (await client.purchaseOrderLine.findFirst({ where: { id: linked }, select: { order: { select: { id: true, number: true } } } }))?.order ?? null : null;
 
   const pay = await paymentSummary(client, p.companyId, "PURCHASE", p.id, p.total);
   const dueDay = dueDayOf(day(p.billDate), p.dueDate ? day(p.dueDate) : null); // no due date: 30 days after the bill date
@@ -334,6 +336,7 @@ async function viewOf(client: Db, role: Role, id: string): Promise<PurchaseView>
     ].sort((a, b) => a.at.localeCompare(b.at)),
     cancelReason: p.cancelReason,
     createdBy: by(p.createdById),
+    order,
     source: p.source,
     agentId: p.agentId,
     companyComplete: complete,
@@ -384,7 +387,7 @@ const headerOf = (p: PurchaseRow): Header => ({
 });
 
 /** The bill's lines as stored: the item's name, HSN and unit now, with the priced amounts. */
-const lineRows = (bill: PricedBill, lines: LineIn[], items: Map<string, ItemRow>): LineRow[] =>
+export const lineRows = (bill: PricedBill, lines: LineIn[], items: Map<string, ItemRow>): LineRow[] =>
   bill.lines.map((l, i) => {
     const line = lines[i];
     const item = items.get(line.itemId) as ItemRow;
@@ -394,7 +397,7 @@ const lineRows = (bill: PricedBill, lines: LineIn[], items: Map<string, ItemRow>
     };
   });
 
-const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; discountPercent: string; taxRate?: string; gstNotClaimable: boolean }[] }): LineIn[] =>
+export const inLines = (v: { lines: { itemId: string; quantity: string; rate: string; discountPercent: string; taxRate?: string; gstNotClaimable: boolean }[] }): LineIn[] =>
   v.lines.map((l) => ({
     itemId: l.itemId, quantity: new Decimal(l.quantity), rate: new Decimal(l.rate),
     discountPercent: new Decimal(l.discountPercent), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate), gstNotClaimable: l.gstNotClaimable,
@@ -448,8 +451,14 @@ function drafting(ctx: Ctx, v: ReturnType<typeof saveDraftInput.parse>) {
       const before = snapshotOf(headerOf(current), current.lines);
       if (JSON.stringify(before) === JSON.stringify(after)) return { id: current.id, changed: false, replayed: false };
       await tx.purchase.updateMany({ where: { id: current.id }, data: { ...header, version: { increment: 1 } } });
+      // The purchase order link stays with its item while the supplier stays the same (the form doesn't send it).
+      const links = current.supplierId === v.supplierId ? current.lines.filter((l) => l.orderLineId) : [];
+      const linkFor = (itemId: string) => {
+        const k = links.findIndex((l) => l.itemId === itemId);
+        return k < 0 ? null : links.splice(k, 1)[0].orderLineId;
+      };
       await tx.purchaseLine.deleteMany({ where: { purchaseId: current.id } });
-      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, purchaseId: (current as PurchaseRow).id })) });
+      await tx.purchaseLine.createMany({ data: rows.map((r) => ({ ...r, orderLineId: linkFor(r.itemId), companyId: co, purchaseId: (current as PurchaseRow).id })) });
       await writeAudit(tx, { companyId: co, userId: ctx.userId, entity: "Purchase", entityId: current.id, action: "UPDATE", oldValue: before, newValue: after });
       return { id: current.id, changed: true, replayed: false };
     }
@@ -595,6 +604,8 @@ async function receiveIn(tx: StockTx, ctx: Ctx, v: ReturnType<typeof receiveInpu
   const supplier = await loadSupplier(tx, co, cur.supplierId, lock, "SHARE");
   await assertNoDuplicate(tx, cur.supplierId, cur.billNo, { id: cur.id });
   if (cur.lines.length === 0) throw new PurchaseRefusal(refuse.noLines());
+  // A bill made from a purchase order starts without the supplier's number.
+  if (!cur.billNo) throw new PurchaseRefusal(refuse.invalid("Enter the supplier's bill number, then receive it.", "billNo"));
 
   const lines = cur.lines.map(asLineIn);
   const itemIds = unique(lines.map((l) => l.itemId));
@@ -692,7 +703,7 @@ async function receiveIn(tx: StockTx, ctx: Ctx, v: ReturnType<typeof receiveInpu
   }
   await tx.purchaseLine.deleteMany({ where: { purchaseId: id } });
   await tx.purchaseLine.createMany({
-    data: rows.map((r, i) => ({ ...r, companyId: co, purchaseId: id, stockAlreadyCounted: counted(cur.lines[i]), receivedQuantity: came.has(cur.lines[i].lineNo) && gotOf(cur.lines[i]).lt(cur.lines[i].quantity) ? gotOf(cur.lines[i]) : null })),
+    data: rows.map((r, i) => ({ ...r, orderLineId: cur.lines[i].orderLineId, companyId: co, purchaseId: id, stockAlreadyCounted: counted(cur.lines[i]), receivedQuantity: came.has(cur.lines[i].lineNo) && gotOf(cur.lines[i]).lt(cur.lines[i].quantity) ? gotOf(cur.lines[i]) : null })),
   });
 
   const now = new Date();

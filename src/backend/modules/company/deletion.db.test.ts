@@ -74,7 +74,9 @@ async function fill({ company, owner }: Co) {
   const purchase = await prisma.purchase.create({
     data: { companyId, supplierId: contact.id, supplierName: "QA", billNo: "QA-1", billDate: day, requestKey: "qa-purchase", createdById },
   });
-  await prisma.purchaseLine.create({ data: { ...line, ...money, purchaseId: purchase.id, rate: "1" } });
+  const po = await prisma.purchaseOrder.create({ data: { companyId, number: "QA-1", supplierId: contact.id, supplierName: "QA", orderDate: day, requestKey: "qa-po", createdById } });
+  const ordered = await prisma.purchaseOrderLine.create({ data: { ...line, ...money, orderId: po.id, rate: "1" } });
+  await prisma.purchaseLine.create({ data: { ...line, ...money, purchaseId: purchase.id, rate: "1", orderLineId: ordered.id } });
   const account = await prisma.moneyAccount.create({ data: { companyId, name: "QA cash", kind: "CASH" } });
   await prisma.moneyEntry.create({ data: { companyId, kind: "IN", accountId: account.id, amount: "1", date: day, category: "OTHER", requestKey: "qa-money", createdById } });
   const payment = await prisma.payment.create({

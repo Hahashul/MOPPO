@@ -14,6 +14,8 @@ export const RULES = {
   "stock.reverse": "Only an owner or admin can reverse stock lines.",
   "company.read": null,
   "company.update": "Only an owner or admin can change the company details.",
+  "po.read": "Only an owner or admin can open purchases.",
+  "po.save": "Only an owner or admin can open purchases.",
   "purchase.read": "Only an owner or admin can open purchases.",
   "purchase.save": "Only an owner or admin can open purchases.",
   "purchase.receive": "Only an owner or admin can open purchases.",

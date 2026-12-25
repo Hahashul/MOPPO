@@ -38,6 +38,13 @@ enum MovementSource {
   AGENT
 }
 
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  CLOSED
+  CANCELLED
+}
+
 enum PurchaseStatus {
   DRAFT
   RECEIVED
@@ -140,6 +147,8 @@ model Company {
   audits           AuditLog[]
   customFields     CustomFieldDefinition[]
   purchases        Purchase[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
   purchaseLines    PurchaseLine[]
   sales            Sale[]
   quotations       Quotation[]
@@ -276,6 +285,7 @@ model Contact {
   updatedAt    DateTime    @updatedAt
 
   purchases Purchase[]
+  purchaseOrders PurchaseOrder[]
   sales     Sale[]
   quotations Quotation[]
   payments  Payment[]
@@ -311,6 +321,7 @@ model Item {
   movements        StockMovement[]
   balances         StockBalance[]
   purchaseLines    PurchaseLine[]
+  purchaseOrderLines PurchaseOrderLine[]
   saleLines        SaleLine[]
   quotationLines   QuotationLine[]
   recipesMade      Recipe[]
@@ -477,10 +488,77 @@ model PurchaseLine {
   igst            Decimal  @default(0) @db.Decimal(14, 2)
   lineTotal       Decimal  @db.Decimal(14, 2)
   gstNotClaimable Boolean  @default(false)
+  orderLineId     String? // made from this purchase order line
+  orderLine       PurchaseOrderLine? @relation(fields: [orderLineId], references: [id], onDelete: SetNull)
   stockAlreadyCounted Boolean @default(false) // old bill: these goods are in the opening stock, so no stock moved
   createdAt       DateTime @default(now())
 
   @@unique([purchaseId, lineNo])
+  @@index([companyId, itemId])
+  @@index([orderLineId])
+}
+
+// What was ordered from a supplier. No stock, money or GST effect. Received and left are worked out from received bills.
+model PurchaseOrder {
+  id                String              @id @default(cuid())
+  companyId         String
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status            PurchaseOrderStatus @default(DRAFT)
+  number            String // PO/2026-27/0001
+  supplierId        String
+  supplier          Contact             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplierName      String
+  supplierGstin     String?
+  supplierStateCode String?
+  orderDate         DateTime            @db.Date
+  expectedDate      DateTime?           @db.Date
+  supplyType        SupplyType          @default(INTRA)
+  subtotal          Decimal             @default(0) @db.Decimal(14, 2)
+  cgst              Decimal             @default(0) @db.Decimal(14, 2)
+  sgst              Decimal             @default(0) @db.Decimal(14, 2)
+  igst              Decimal             @default(0) @db.Decimal(14, 2)
+  roundOff          Decimal             @default(0) @db.Decimal(14, 2)
+  total             Decimal             @default(0) @db.Decimal(14, 2)
+  note              String?
+  requestKey        String // PO_NEW:<requestId>
+  version           Int                 @default(1)
+  createdById       String
+  source            MovementSource      @default(USER)
+  agentId           String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  lines             PurchaseOrderLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, status, expectedDate])
+}
+
+model PurchaseOrderLine {
+  id              String         @id @default(cuid())
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  orderId         String
+  order           PurchaseOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  itemId          String
+  item            Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName        String
+  hsn             String?
+  unitName        String
+  quantity        Decimal        @db.Decimal(14, 3)
+  rate            Decimal        @db.Decimal(14, 2)
+  discountPercent Decimal        @default(0) @db.Decimal(5, 2)
+  taxableAmount   Decimal        @db.Decimal(14, 2)
+  taxRate         Decimal        @db.Decimal(5, 2)
+  cgst            Decimal        @default(0) @db.Decimal(14, 2)
+  sgst            Decimal        @default(0) @db.Decimal(14, 2)
+  igst            Decimal        @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal        @db.Decimal(14, 2)
+  gstNotClaimable Boolean        @default(false)
+  bills           PurchaseLine[]
+
+  @@unique([orderId, lineNo])
   @@index([companyId, itemId])
 }
 

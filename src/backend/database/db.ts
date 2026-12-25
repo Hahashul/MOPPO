@@ -16,6 +16,8 @@ const TENANT_MODELS = [
   "StockBalance",
   "Purchase",
   "PurchaseLine",
+  "PurchaseOrder",
+  "PurchaseOrderLine",
   "Sale",
   "SaleLine",
   "Quotation",
