@@ -20,6 +20,8 @@ export const RULES = {
   "purchase.discard": "Only an owner or admin can open purchases.",
   "purchase.copy": "Only an owner or admin can open purchases.",
   "purchase.cancel": "Only an owner or admin can cancel a received bill.",
+  "quotation.read": null,
+  "quotation.save": null,
   "sale.read": null,
   "sale.save": null,
   "sale.issue": null,

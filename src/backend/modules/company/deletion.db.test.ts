@@ -68,6 +68,9 @@ async function fill({ company, owner }: Co) {
   const line = { companyId, lineNo: 1, itemId: item.id, itemName: "QA item", unitName: "QA unit" };
   const sale = await prisma.sale.create({ data: { companyId, contactId: contact.id, buyerName: "QA", invoiceDate: day, requestKey: "qa-sale", createdById } });
   await prisma.saleLine.create({ data: { ...line, ...money, saleId: sale.id, unitPrice: "1" } });
+  const quote = await prisma.quotation.create({ data: { companyId, number: "QA-1", contactId: contact.id, buyerName: "QA", quoteDate: day, requestKey: "qa-quote", createdById } });
+  await prisma.quotationLine.create({ data: { ...line, ...money, quotationId: quote.id, unitPrice: "1" } });
+  await prisma.sale.update({ where: { id: sale.id }, data: { quotationId: quote.id } });
   const purchase = await prisma.purchase.create({
     data: { companyId, supplierId: contact.id, supplierName: "QA", billNo: "QA-1", billDate: day, requestKey: "qa-purchase", createdById },
   });

@@ -18,6 +18,8 @@ const TENANT_MODELS = [
   "PurchaseLine",
   "Sale",
   "SaleLine",
+  "Quotation",
+  "QuotationLine",
   "Payment",
   "PaymentAllocation",
   "MoneyAccount",

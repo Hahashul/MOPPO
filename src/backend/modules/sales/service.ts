@@ -85,19 +85,19 @@ const ZERO = new Decimal(0);
 
 // ---------- Loading ----------
 
-type CompanyRow = {
+export type CompanyRow = {
   name: string; taxId: string | null; gstRegistration: Registration | null; stateCode: string | null;
   addressLine: string | null; city: string | null; pincode: string | null; phone: string | null; email: string | null; settings: unknown;
 };
 
-async function loadCompany(tx: StockTx, companyId: string, lock: boolean): Promise<CompanyRow> {
+export async function loadCompany(tx: StockTx, companyId: string, lock: boolean): Promise<CompanyRow> {
   const [row] = await tx.$queryRaw<CompanyRow[]>`
     SELECT name, "taxId", "gstRegistration", "stateCode", "addressLine", city, pincode, phone, email, settings
     FROM "Company" WHERE id = ${companyId} ${lockClause(lock, "SHARE")}`;
   return row;
 }
 
-const setting = (settings: unknown, key: string): string | null => {
+export const setting = (settings: unknown, key: string): string | null => {
   const v = (settings as Record<string, unknown> | null)?.[key];
   return typeof v === "string" && v.trim() ? v.trim() : null;
 };
@@ -110,7 +110,7 @@ const prefixOf = (c: CompanyRow) => {
   return p && /^[A-Za-z0-9]{1,8}$/.test(p) ? p.toUpperCase() : "INV";
 };
 
-type ContactRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean; address: unknown; phone: string | null };
+export type ContactRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean; address: unknown; phone: string | null };
 
 /**
  * Locks the buyers before their invoice (lock order: contact, then sale). One with a
@@ -137,7 +137,7 @@ function checkLimit(found: OverLimit | null, role: Role, accepted: boolean) {
 }
 
 /** The buyer contact; `share` holds off an archive until the transaction ends. */
-async function loadContact(tx: StockTx, companyId: string, contactId: string, share: boolean): Promise<ContactRow> {
+export async function loadContact(tx: StockTx, companyId: string, contactId: string, share: boolean): Promise<ContactRow> {
   const [row] = await tx.$queryRaw<ContactRow[]>`
     SELECT id, name, "taxId", type::text AS type, "isActive", address, phone FROM "Contact"
     WHERE id = ${contactId} AND "companyId" = ${companyId} ${lockClause(share, "SHARE")}`;
@@ -150,7 +150,7 @@ const addressState = (address: unknown): string | null => {
   const s = (address as { state?: unknown } | null)?.state;
   return typeof s === "string" ? (NAME_TO_CODE.get(s.trim().toLowerCase()) ?? null) : null;
 };
-const gstinOf = (taxId: string | null) => {
+export const gstinOf = (taxId: string | null) => {
   const g = taxId?.trim().toUpperCase() ?? "";
   return isGstin(g) ? g : null;
 };
@@ -178,7 +178,7 @@ const deliveryOf = (sent: PostalAddress | null | undefined, saved: { contactId: 
 const warningsFor = (gstin: string | null, address: unknown, subtotal: Decimal, stateCode: string | null, delivery: unknown) =>
   buyerWarnings({ gstin, address: addressOf(address), subtotal, stateCode, deliveryStateCode: addressState(delivery) });
 
-type Buyer = { contactId: string; name: string; gstin: string | null; stateCode: string | null };
+export type Buyer = { contactId: string; name: string; gstin: string | null; stateCode: string | null };
 
 /**
  * The buyer as the invoice keeps it. A valid GSTIN decides the state, then the state the
@@ -249,11 +249,11 @@ function supplyOf(company: CompanyTax, buyerState: string | null): { supply: Sup
   return { supply: company.stateCode === buyerState ? "INTRA" : "INTER", known: true };
 }
 
-const totalsOf = (p: { subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal }): Totals => ({
+export const totalsOf = (p: { subtotal: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; total: Decimal }): Totals => ({
   subtotal: text(p.subtotal), cgst: text(p.cgst), sgst: text(p.sgst), igst: text(p.igst), total: text(p.total),
 });
 
-const linePreviews = (priced: PricedSale): SalePreview["lines"] =>
+export const linePreviews = (priced: PricedSale): SalePreview["lines"] =>
   priced.lines.map((l, i) => ({
     lineNo: i + 1, unitPrice: text(l.unitPrice), taxRate: text(l.taxRate), taxableAmount: text(l.taxable),
     cgst: text(l.cgst), sgst: text(l.sgst), igst: text(l.igst), lineTotal: text(l.total),
@@ -262,7 +262,7 @@ const linePreviews = (priced: PricedSale): SalePreview["lines"] =>
 type Prepared = { items: Map<string, ItemRow>; lines: LineIn[]; buyer: Buyer | null; supply: SupplyKind; known: boolean; priced: PricedSale };
 
 /** Checks and prices the lines for a buyer. `company` is the registration and state the invoice is (or will be) filed under. */
-async function prepare(
+export async function prepare(
   tx: StockTx, co: string, lines: LineIn[], contact: ContactRow | null, chosenState: string | undefined, company: CompanyTax, keep?: Buyer
 ): Promise<Prepared> {
   const items = await loadItems(tx, co, unique(lines.map((l) => l.itemId)));
@@ -281,7 +281,7 @@ async function prepare(
   return { items, lines, buyer, supply, known, priced };
 }
 
-const inLines = (lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[]): LineIn[] =>
+export const inLines = (lines: { itemId: string; quantity: string; unitPrice?: string; taxRate?: string }[]): LineIn[] =>
   lines.map((l) => ({
     itemId: l.itemId, quantity: new Decimal(l.quantity),
     unitPrice: l.unitPrice === undefined ? null : new Decimal(l.unitPrice), taxRate: l.taxRate === undefined ? null : new Decimal(l.taxRate),
@@ -374,7 +374,7 @@ type LineRow = {
   taxRate: Decimal; taxableAmount: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal; lineTotal: Decimal;
 };
 
-const snapshotOf = (h: Header, lines: LineRow[]) => ({
+export const snapshotOf = (h: Header, lines: LineRow[]) => ({
   contactId: h.contactId, buyerName: h.buyerName, buyerGstin: h.buyerGstin, buyerStateCode: h.buyerStateCode,
   buyerAddress: h.buyerAddress, buyerPhone: h.buyerPhone, deliveryAddress: h.deliveryAddress,
   invoiceDate: day(h.invoiceDate), dueDate: h.dueDate ? day(h.dueDate) : null, supplyType: h.supplyType,
@@ -386,16 +386,16 @@ const snapshotOf = (h: Header, lines: LineRow[]) => ({
   })),
 });
 
-const headerOf = (s: SaleRow): Header => ({
+export const headerOf = (s: SaleRow): Header => ({
   contactId: s.contactId, buyerName: s.buyerName, buyerGstin: s.buyerGstin, buyerStateCode: s.buyerStateCode,
   buyerAddress: addressOf(s.buyerAddress), buyerPhone: s.buyerPhone, deliveryAddress: addressOf(s.deliveryAddress),
   invoiceDate: s.invoiceDate, dueDate: s.dueDate, supplyType: s.supplyType, subtotal: s.subtotal, cgst: s.cgst, sgst: s.sgst, igst: s.igst, total: s.total, note: s.note,
 });
 
 /** The header as Prisma writes it: an empty Json column is DbNull. */
-const columns = (h: Header) => ({ ...h, buyerAddress: h.buyerAddress ?? Prisma.DbNull, deliveryAddress: h.deliveryAddress ?? Prisma.DbNull });
+export const columns = (h: Header) => ({ ...h, buyerAddress: h.buyerAddress ?? Prisma.DbNull, deliveryAddress: h.deliveryAddress ?? Prisma.DbNull });
 
-const lineRows = (p: Prepared): LineRow[] =>
+export const lineRows = (p: Prepared): LineRow[] =>
   p.priced.lines.map((l, i) => {
     const it = p.items.get(p.lines[i].itemId) as ItemRow;
     return {
@@ -404,7 +404,7 @@ const lineRows = (p: Prepared): LineRow[] =>
     };
   });
 
-const writeLines = (tx: StockTx, co: string, saleId: string, rows: LineRow[]) =>
+export const writeLines = (tx: StockTx, co: string, saleId: string, rows: LineRow[]) =>
   tx.saleLine.createMany({ data: rows.map((r) => ({ ...r, companyId: co, saleId })) });
 
 /** What counts as a change to an issued invoice: the buyer, the note and each line's item, quantity, price and tax rate. */

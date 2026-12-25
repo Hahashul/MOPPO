@@ -51,6 +51,13 @@ enum SupplyType {
 }
 
 // Sales (T09): NONE is a bill of supply, issued by a Composition or unregistered seller; no tax.
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  LOST
+}
+
 enum SaleStatus {
   DRAFT
   ISSUED
@@ -135,6 +142,8 @@ model Company {
   purchases        Purchase[]
   purchaseLines    PurchaseLine[]
   sales            Sale[]
+  quotations       Quotation[]
+  quotationLines   QuotationLine[]
   payments         Payment[]
   payAllocations   PaymentAllocation[]
   saleLines        SaleLine[]
@@ -268,6 +277,7 @@ model Contact {
 
   purchases Purchase[]
   sales     Sale[]
+  quotations Quotation[]
   payments  Payment[]
   notes Note[]
   openingDues OpeningDue[]
@@ -302,6 +312,7 @@ model Item {
   balances         StockBalance[]
   purchaseLines    PurchaseLine[]
   saleLines        SaleLine[]
+  quotationLines   QuotationLine[]
   recipesMade      Recipe[]
   recipeLines      RecipeLine[]
   productionOrders ProductionOrder[]
@@ -794,6 +805,67 @@ model ProductionOrderLine {
   @@index([itemId])
 }
 
+// A price offered to a customer. No stock, money or GST effect. "Expired" is worked out from validUntil.
+model Quotation {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status         QuotationStatus @default(DRAFT)
+  number         String // QT/2026-27/0001, set on create
+  contactId      String
+  contact        Contact         @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  buyerName      String // snapshots
+  buyerGstin     String?
+  buyerStateCode String?
+  quoteDate      DateTime        @db.Date
+  validUntil     DateTime?       @db.Date
+  supplyType     SaleSupplyType  @default(INTRA)
+  subtotal       Decimal         @default(0) @db.Decimal(14, 2)
+  cgst           Decimal         @default(0) @db.Decimal(14, 2)
+  sgst           Decimal         @default(0) @db.Decimal(14, 2)
+  igst           Decimal         @default(0) @db.Decimal(14, 2)
+  total          Decimal         @default(0) @db.Decimal(14, 2)
+  note           String?
+  requestKey     String // QUOTE_NEW:<requestId>
+  version        Int             @default(1)
+  createdById    String
+  source         MovementSource  @default(USER)
+  agentId        String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  lines          QuotationLine[]
+  sales          Sale[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, requestKey])
+  @@index([companyId, status, quoteDate])
+}
+
+model QuotationLine {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  quotationId   String
+  quotation     Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  lineNo        Int
+  itemId        String
+  item          Item      @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName      String
+  hsn           String?
+  unitName      String
+  quantity      Decimal   @db.Decimal(14, 3)
+  unitPrice     Decimal   @db.Decimal(14, 2)
+  taxRate       Decimal   @db.Decimal(5, 2)
+  taxableAmount Decimal   @db.Decimal(14, 2)
+  cgst          Decimal   @default(0) @db.Decimal(14, 2)
+  sgst          Decimal   @default(0) @db.Decimal(14, 2)
+  igst          Decimal   @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal   @db.Decimal(14, 2)
+
+  @@unique([quotationId, lineNo])
+  @@index([companyId, itemId])
+}
+
 // A sales invoice (T09). A draft has no number; issuing takes the number and posts the stock out.
 model Sale {
   id                     String              @id @default(cuid())
@@ -809,6 +881,8 @@ model Sale {
   buyerAddress           Json? // {line1, city, state, pincode}, frozen on issue; null on older invoices
   buyerPhone             String?
   deliveryAddress        Json? // same shape; null: the buyer's address
+  quotationId            String? // made from this quotation; one live invoice per quotation
+  quotation              Quotation?          @relation(fields: [quotationId], references: [id], onDelete: Restrict)
   reverseCharge          Boolean             @default(false)
   companyGstin           String?
   companyStateCode       String?

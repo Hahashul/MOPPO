@@ -69,6 +69,7 @@ describe("who can do what", () => {
     "company.read": all, "company.update": managers, "company.delete": ["OWNER"],
     "purchase.read": managers, "purchase.save": managers, "purchase.receive": managers, "purchase.discard": managers,
     "purchase.copy": managers, "purchase.cancel": managers,
+    "quotation.read": all, "quotation.save": all,
     "sale.read": all, "sale.save": all, "sale.issue": all, "sale.amend": all, "sale.discard": all, "sale.cancel": managers,
     "note.read": all, "note.save": managers, "note.cancel": managers, "return.save": managers, "opening.read": all, "opening.save": managers,
     "payment.read": all, "payment.record": all, "payment.allocate": all, "payment.unallocate": managers, "payment.cancel": managers, "payment.refund": managers, "payment.setoff": managers,
