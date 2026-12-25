@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { DateBox } from "@/frontend/components/moppo/date-box";
+import { useId, useState } from "react";
 import { FilterChip, ListFilters } from "@/frontend/components/moppo/list-filters";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { Button } from "@/frontend/components/ui/button";
-import { Input } from "@/frontend/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { searchCustomers } from "./lookups";
 
@@ -28,26 +28,12 @@ const SORTS = [
 
 // A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
 export function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setText(value);
-  }
+  const id = useId();
   return (
-    <label className="flex items-center gap-2 text-sm text-muted-foreground">
-      {label}
-      <Input
-        type="date"
-        className="h-9 w-36 text-foreground"
-        value={text}
-        onChange={(e) => {
-          const next = e.target.value;
-          setText(next);
-          if (!next || next >= "2000") onChange(next);
-        }}
-      />
-    </label>
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <label htmlFor={id}>{label}</label>
+      <DateBox filter id={id} label={label} value={value} onChange={onChange} wrapClassName="w-36" className="h-9 text-foreground" />
+    </div>
   );
 }
 

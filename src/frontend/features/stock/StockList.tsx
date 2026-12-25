@@ -76,6 +76,9 @@ export function StockList({ list, kinds, filters }: Props) {
           total > 0 || filtered ? (
             <>
               <AdjustStockButton />
+              <Button variant="outline" nativeButton={false} render={<Link href="/stock/count" />}>
+                Stock count
+              </Button>
               {list.can.opening && (
                 <Button variant="outline" nativeButton={false} render={<Link href="/stock/opening" />}>
                   Opening stock

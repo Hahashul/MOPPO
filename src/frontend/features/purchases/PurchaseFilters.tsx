@@ -1,9 +1,9 @@
 "use client";
 
+import { DateFilter } from "@/frontend/features/sales/SaleFilters";
 import { useState } from "react";
 import { FilterChip, ListFilters } from "@/frontend/components/moppo/list-filters";
 import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
-import { Input } from "@/frontend/components/ui/input";
 import { searchSuppliers } from "./lookups";
 
 export type PurchaseFilterValues = { q: string; status: string; supplier: string; from: string; to: string; sort: string; due: string };
@@ -22,30 +22,6 @@ const SORTS = [
   { value: "total_desc", label: "Highest total" },
 ];
 
-// A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
-function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setText(value);
-  }
-  return (
-    <label className="flex items-center gap-2 text-sm text-muted-foreground">
-      {label}
-      <Input
-        type="date"
-        className="h-9 w-36 text-foreground"
-        value={text}
-        onChange={(e) => {
-          const next = e.target.value;
-          setText(next);
-          if (!next || next >= "2000") onChange(next);
-        }}
-      />
-    </label>
-  );
-}
 
 type Props = {
   filters: PurchaseFilterValues;

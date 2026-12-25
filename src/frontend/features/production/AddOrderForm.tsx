@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ export function AddOrderForm() {
   const sending = useRef(false);
   // One per intended new order, kept across retries so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
+  const { leave, leaveDialog } = useLeaveGuard(pending, Boolean(item || quantity));
   const ready = item && Number(quantity) > 0;
   const key = ready ? `${item.id}|${quantity}` : null;
 
@@ -191,13 +193,14 @@ export function AddOrderForm() {
       </div>
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => router.push(listUrl("/production/orders"))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl("/production/orders"))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
           {pending ? "Creating…" : "Create order"}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useState } from "react";
 import type { Dashboard, DashboardQuery, RangeKey } from "@/backend/modules/dashboard/schema";
 import { ReloadArea } from "@/frontend/components/moppo/reload-area";
 import { Button } from "@/frontend/components/ui/button";
-import { Input } from "@/frontend/components/ui/input";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs";
 import { dateText } from "@/frontend/features/reports/format";
@@ -50,8 +50,8 @@ export function Controls({ board, chosen, go, refused }: { refused: boolean; boa
               go({ range: undefined, from: String(f.get("from")), to: String(f.get("to")) });
             }}
           >
-            <Input type="date" name="from" aria-label="From" required defaultValue={range.from} className="w-40" />
-            <Input type="date" name="to" aria-label="To" required defaultValue={range.to} className="w-40" />
+            <DateBox label="From" name="from" aria-label="From" required defaultValue={range.from} className="w-40" />
+            <DateBox label="To" name="to" aria-label="To" required defaultValue={range.to} className="w-40" />
             <Button type="submit" size="sm" variant="outline">Show</Button>
           </form>
         )}

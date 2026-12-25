@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,6 @@ import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
-import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
@@ -60,7 +60,6 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [existing, setExisting] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -68,6 +67,7 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
   // One per intended new recipe, kept across retries so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
   const { restore } = useRestoreRecipe(() => router.refresh());
   const unit = draft.output?.unit;
   const filled = draft.lines.filter((l) => l.item);
@@ -241,6 +241,7 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
                       )
                     }
                     option={OptionRow}
+                    unusable={(o) => (o.hasActiveRecipe ? "Already has a recipe" : null)}
                     placeholder="Search name or SKU"
                     aria-invalid={invalid("outputItemId")}
                     autoFocus
@@ -306,6 +307,13 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
                               search={searchParts}
                               empty={() => "No parts match."}
                               option={OptionRow}
+                              unusable={(o) =>
+                                o.id === (saved?.outputItem.id ?? draft.output?.id)
+                                  ? "This is the item being made"
+                                  : draft.lines.some((l) => l.key !== line.key && l.item?.id === o.id)
+                                    ? "Already in this recipe"
+                                    : null
+                              }
                               placeholder="Search name or SKU"
                               aria-label={`Part ${n}`}
                               aria-invalid={Boolean(eItem) || undefined}
@@ -389,7 +397,7 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(LIST)))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl(LIST))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || stale}>
@@ -397,18 +405,10 @@ export function RecipeForm({ recipe, canArchive, canSetup }: Props) {
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this recipe will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl(LIST))}
-      />
       {saved && (
         <ArchiveRecipeDialog id={saved.id} name={saved.outputItem.name} open={archiving} onOpenChange={setArchiving} onDone={() => router.push(listUrl(LIST))} />
       )}
+      {leaveDialog}
     </form>
   );
 }

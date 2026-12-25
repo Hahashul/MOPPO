@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -37,9 +38,9 @@ export function SupplierReturnForm({ data }: { data: Data }) {
   const [noteDate, setNoteDate] = useState("");
   const [problem, setProblem] = useState<NoteError | null>(null);
   const [pending, startTransition] = useTransition();
+  const { leaveDialog } = useLeaveGuard(pending, Object.values(typed).some(Boolean) || Boolean(reason || noteNo || noteDate));
   const sending = useRef(false);
   const form = useRef<HTMLFormElement>(null);
-  useLeaveGuard(pending);
 
   const goods = data.lines.filter((l) => l.goods);
   const lines = goods.map((l) => ({ lineNo: l.lineNo, quantity: typed[l.lineNo] ?? "" })).filter((l) => l.quantity.trim());
@@ -95,6 +96,12 @@ export function SupplierReturnForm({ data }: { data: Data }) {
   const field = (id: string, label: string, value: string, set: (value: string) => void, props: React.ComponentProps<typeof Input>, required = false, hint?: string) => (
     <FormField label={label} required={required} id={id} hint={hint} error={fieldError(id)}>
       <Input id={id} value={value} onChange={change(set)} aria-invalid={Boolean(fieldError(id)) || undefined} className="h-9" {...props} />
+    </FormField>
+  );
+
+  const dateField = (id: string, label: string, value: string, set: (value: string) => void, min: string, required = false) => (
+    <FormField label={label} required={required} id={id} error={fieldError(id)}>
+      <DateBox id={id} label={label} value={value} min={min} max={data.maxDate} onChange={(v) => change(set)({ target: { value: v } })} aria-invalid={Boolean(fieldError(id)) || undefined} className="h-9" />
     </FormField>
   );
 
@@ -185,12 +192,12 @@ export function SupplierReturnForm({ data }: { data: Data }) {
           </Card>
           <Card>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              {field("date", "Date", date, setDate, { type: "date", min: data.minDate, max: data.maxDate }, true)}
+              {dateField("date", "Date", date, setDate, data.minDate, true)}
               <FormField label="Reason" required id="reason" error={fieldError("reason")} wide>
                 <Textarea id="reason" rows={2} maxLength={200} value={reason} onChange={change(setReason)} aria-invalid={Boolean(fieldError("reason")) || undefined} />
               </FormField>
               {field("supplierNoteNo", "Supplier's credit note no.", noteNo, setNoteNo, { maxLength: 40, autoComplete: "off" }, false, "Add these later if it hasn't come.")}
-              {field("supplierNoteDate", "Supplier's credit note date", noteDate, setNoteDate, { type: "date", min: data.billDate, max: data.maxDate })}
+              {dateField("supplierNoteDate", "Supplier's credit note date", noteDate, setNoteDate, data.billDate)}
             </CardContent>
           </Card>
         </div>
@@ -253,6 +260,7 @@ export function SupplierReturnForm({ data }: { data: Data }) {
           {pending ? "Saving…" : "Save return"}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

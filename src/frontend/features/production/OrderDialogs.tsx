@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -188,6 +189,7 @@ export function DiscardOrderDialog({ order, onClose }: Props) {
 export function ChangeQuantityDialog({ order, onClose }: Props) {
   const [quantity, setQuantity] = useState(qty(order.quantity));
   const w = useWrite(onClose, "Quantity saved.");
+  const save = () => w.send(() => updateOrderQuantityAction({ id: order.id, version: order.version, quantity }));
   return (
     <ConfirmDialog
       open
@@ -199,11 +201,11 @@ export function ChangeQuantityDialog({ order, onClose }: Props) {
       destructive={false}
       pending={w.pending}
       confirmDisabled={!(Number(quantity) > 0)}
-      onConfirm={() => w.send(() => updateOrderQuantityAction({ id: order.id, version: order.version, quantity }))}
+      onConfirm={save}
       error={w.error}
     >
       <FormField label="Quantity to make" required id="change-quantity">
-        <QtyInput id="change-quantity" label="Quantity to make" unit={order.outputUnitName} value={quantity} onChange={(e) => setQuantity(e.target.value)} autoFocus />
+        <QtyInput id="change-quantity" label="Quantity to make" unit={order.outputUnitName} value={quantity} onChange={(e) => setQuantity(e.target.value)} onKeyDown={(e) => e.key === "Enter" && Number(quantity) > 0 && !w.pending && save()} autoFocus />
       </FormField>
     </ConfirmDialog>
   );
@@ -261,7 +263,7 @@ export function FinishSomeDialog({ order, onClose }: Props) {
           <QtyInput id="run-rejected" label="Rejected pieces" unit={order.outputUnitName} value={rejected} onChange={change(setRejected)} />
         </FormField>
         <FormField label="Date" id="run-date">
-          <Input id="run-date" type="date" value={date} max={indiaToday()} onChange={change(setDate)} />
+          <DateBox label="Date" id="run-date" value={date} max={indiaToday()} onChange={(v) => change(setDate)({ target: { value: v } })} />
         </FormField>
         <FormField label="Note" optional id="run-note">
           <Input id="run-note" value={note} maxLength={500} onChange={change(setNote)} />

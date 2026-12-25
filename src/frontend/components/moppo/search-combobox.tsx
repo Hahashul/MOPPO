@@ -21,10 +21,12 @@ type Props<T extends Option> = Omit<ComponentProps<typeof ComboboxInput>, "value
   empty: (q: string) => ReactNode;
   /** One option's row; the name by default. */
   option?: (o: T) => ReactNode;
+  /** Why an option can't be picked; it is greyed out and says so. */
+  unusable?: (o: T) => string | null;
 };
 
 /** A type-to-filter picker whose options come from the server, 300 ms after typing stops. */
-export function SearchCombobox<T extends Option>({ value, onChange, search, empty, option, ...input }: Props<T>) {
+export function SearchCombobox<T extends Option>({ value, onChange, search, empty, option, unusable, ...input }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; options: T[] } | null>(null);
@@ -61,11 +63,15 @@ export function SearchCombobox<T extends Option>({ value, onChange, search, empt
       <ComboboxContent className="min-w-64">
         <ComboboxEmpty>{found && found.q === q ? empty(q) : "Searching…"}</ComboboxEmpty>
         <ComboboxList>
-          {(o: T) => (
-            <ComboboxItem key={o.id} value={o}>
-              {option ? option(o) : <span className="min-w-0 flex-1 truncate">{o.name}</span>}
-            </ComboboxItem>
-          )}
+          {(o: T) => {
+            const why = unusable?.(o);
+            return (
+              <ComboboxItem key={o.id} value={o} disabled={Boolean(why)}>
+                {option ? option(o) : <span className="min-w-0 flex-1 truncate">{o.name}</span>}
+                {why && <span className="text-xs">{why}</span>}
+              </ComboboxItem>
+            );
+          }}
         </ComboboxList>
       </ComboboxContent>
     </Combobox>

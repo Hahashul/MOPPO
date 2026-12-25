@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -11,9 +12,7 @@ import type { CustomerOption } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { listUrl } from "@/frontend/components/moppo/last-list";
@@ -68,13 +67,12 @@ export function QuotationForm({ quotation, today }: { quotation: QuotationView |
   const [draft, setDraft] = useState(baseline);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stale, setStale] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
-  useLeaveGuard(pending);
   // One per intended new quotation, kept across retries so it is never saved twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
 
   const customer = draft.customer;
   const priced = draft.lines.filter(isComplete);
@@ -177,15 +175,14 @@ export function QuotationForm({ quotation, today }: { quotation: QuotationView |
               />
             </FormField>
             <FormField label="Quotation date" required id="quoteDate" error={shown.quoteDate}>
-              <Input id="quoteDate" type="date" value={draft.quoteDate} onChange={(e) => edit({ quoteDate: e.target.value }, "quoteDate")} aria-invalid={Boolean(shown.quoteDate) || undefined} className="h-11 sm:h-9" />
+              <DateBox label="Quotation date" id="quoteDate" value={draft.quoteDate} onChange={(v) => edit({ quoteDate: v }, "quoteDate")} aria-invalid={Boolean(shown.quoteDate) || undefined} className="h-11 sm:h-9" />
             </FormField>
             <FormField label="Valid until" optional id="validUntil" error={shown.validUntil} hint="Blank: no end date.">
-              <Input
+              <DateBox label="Valid until"
                 id="validUntil"
-                type="date"
                 value={draft.validUntil}
                 min={draft.quoteDate}
-                onChange={(e) => edit({ validUntil: e.target.value }, "validUntil")}
+                onChange={(v) => edit({ validUntil: v }, "validUntil")}
                 aria-invalid={Boolean(shown.validUntil) || undefined}
                 className="h-11 sm:h-9"
               />
@@ -259,7 +256,7 @@ export function QuotationForm({ quotation, today }: { quotation: QuotationView |
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(back)))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl(back))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || stale}>
@@ -267,15 +264,7 @@ export function QuotationForm({ quotation, today }: { quotation: QuotationView |
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this quotation will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl(back))}
-      />
+      {leaveDialog}
     </form>
   );
 }

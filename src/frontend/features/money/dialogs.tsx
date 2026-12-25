@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -118,7 +119,7 @@ export function EntryDialog({ accounts, transfer, accountId: chosen, onClose }: 
             <Input id="entry-amount" inputMode="decimal" value={amount} onChange={(e) => set(setAmount)(e.target.value)} />
           </FormField>
           <FormField label="Date" required id="entry-date">
-            <Input id="entry-date" type="date" value={date} max={indiaToday()} onChange={(e) => set(setDate)(e.target.value)} />
+            <DateBox label="Date" id="entry-date" value={date} max={indiaToday()} onChange={(v) => set(setDate)(v)} />
           </FormField>
         </div>
         {!transfer && (
@@ -226,7 +227,7 @@ export function AccountDialog({ account, accounts, onClose }: { account: Account
               <Input id="opening-amount" inputMode="decimal" value={openingBalance} onChange={(e) => set(setOpeningBalance)(e.target.value)} />
             </FormField>
             <FormField label="At the start of" id="opening-date">
-              <Input id="opening-date" type="date" value={openingDate} max={indiaToday()} onChange={(e) => set(setOpeningDate)(e.target.value)} />
+              <DateBox label="At the start of" id="opening-date" value={openingDate} max={indiaToday()} onChange={(v) => set(setOpeningDate)(v)} />
             </FormField>
           </div>
           <p className="text-xs text-muted-foreground">

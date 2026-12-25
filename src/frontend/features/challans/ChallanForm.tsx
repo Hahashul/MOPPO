@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/
 import { Input } from "@/frontend/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { listUrl } from "@/frontend/components/moppo/last-list";
@@ -84,13 +84,12 @@ export function ChallanForm({ challan, today }: { challan: ChallanView | null; t
   const [draft, setDraft] = useState(baseline);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stale, setStale] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
-  useLeaveGuard(pending);
   // One per intended new challan, kept across retries so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
 
   const party = draft.party;
   const fromGstin = Boolean(party?.gstin);
@@ -204,7 +203,7 @@ export function ChallanForm({ challan, today }: { challan: ChallanView | null; t
               </Select>
             </FormField>
             <FormField label="Challan date" required id="challanDate" error={shown.challanDate}>
-              <Input id="challanDate" type="date" value={draft.challanDate} onChange={(e) => edit({ challanDate: e.target.value }, "challanDate")} aria-invalid={Boolean(shown.challanDate) || undefined} className="h-11 sm:h-9" />
+              <DateBox label="Challan date" id="challanDate" value={draft.challanDate} onChange={(v) => edit({ challanDate: v }, "challanDate")} aria-invalid={Boolean(shown.challanDate) || undefined} className="h-11 sm:h-9" />
             </FormField>
             <FormField label="State the goods go to" id="buyerStateCode" error={shown.buyerStateCode} hint={fromGstin ? "Set from the GSTIN." : "Decides CGST + SGST or IGST."}>
               <StateCombobox value={stateCode} onChange={(code) => edit({ buyerStateCode: code }, "buyerStateCode")} disabled={!party || fromGstin} invalid={Boolean(shown.buyerStateCode)} />
@@ -269,7 +268,7 @@ export function ChallanForm({ challan, today }: { challan: ChallanView | null; t
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(back)))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl(back))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || stale}>
@@ -277,15 +276,7 @@ export function ChallanForm({ challan, today }: { challan: ChallanView | null; t
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this challan will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl(back))}
-      />
+      {leaveDialog}
     </form>
   );
 }

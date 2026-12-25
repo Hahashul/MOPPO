@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -104,7 +105,7 @@ function CreditNoteDialog({ note, onClose }: { note: SupplierReturnView; onClose
         <Input id="supplierNoteNo" maxLength={40} autoComplete="off" value={supplierNoteNo} onChange={(e) => setNo(e.target.value)} />
       </FormField>
       <FormField label="Date" required id="supplierNoteDate" error={on("supplierNoteDate")}>
-        <Input id="supplierNoteDate" type="date" min={note.billDate} value={supplierNoteDate} onChange={(e) => setDate(e.target.value)} />
+        <DateBox label="Supplier's credit note date" id="supplierNoteDate" min={note.billDate} value={supplierNoteDate} onChange={(v) => setDate(v)} />
       </FormField>
     </ConfirmDialog>
   );

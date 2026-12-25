@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -11,9 +12,7 @@ import type { DraftPreview, PurchaseError, SupplierOption } from "@/backend/modu
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { listUrl } from "@/frontend/components/moppo/last-list";
@@ -70,13 +69,12 @@ export function OrderForm({ order, today }: { order: OrderView | null; today: st
   const [draft, setDraft] = useState(baseline);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stale, setStale] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
-  useLeaveGuard(pending);
   // One per intended new order, kept across retries so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
 
   const supplier = draft.supplier;
   const priced = draft.lines.filter(isComplete);
@@ -172,15 +170,14 @@ export function OrderForm({ order, today }: { order: OrderView | null; today: st
               />
             </FormField>
             <FormField label="Order date" required id="orderDate" error={shown.orderDate}>
-              <Input id="orderDate" type="date" value={draft.orderDate} onChange={(e) => edit({ orderDate: e.target.value }, "orderDate")} aria-invalid={Boolean(shown.orderDate) || undefined} className="h-11 sm:h-9" />
+              <DateBox label="Order date" id="orderDate" value={draft.orderDate} onChange={(v) => edit({ orderDate: v }, "orderDate")} aria-invalid={Boolean(shown.orderDate) || undefined} className="h-11 sm:h-9" />
             </FormField>
             <FormField label="Expected date" optional id="expectedDate" error={shown.expectedDate} hint="When the goods should come.">
-              <Input
+              <DateBox label="Expected date"
                 id="expectedDate"
-                type="date"
                 value={draft.expectedDate}
                 min={draft.orderDate}
-                onChange={(e) => edit({ expectedDate: e.target.value }, "expectedDate")}
+                onChange={(v) => edit({ expectedDate: v }, "expectedDate")}
                 aria-invalid={Boolean(shown.expectedDate) || undefined}
                 className="h-11 sm:h-9"
               />
@@ -248,7 +245,7 @@ export function OrderForm({ order, today }: { order: OrderView | null; today: st
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(back)))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl(back))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || stale}>
@@ -256,15 +253,7 @@ export function OrderForm({ order, today }: { order: OrderView | null; today: st
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this order will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl(back))}
-      />
+      {leaveDialog}
     </form>
   );
 }

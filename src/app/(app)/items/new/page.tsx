@@ -35,7 +35,7 @@ export default async function NewItemPage() {
           hsn: "",
           kindId: kindOptions.length === 1 ? kindOptions[0].id : "",
           unitId: unitOptions.length === 1 ? unitOptions[0].id : "",
-          taxRate: "",
+          taxRate: "18",
           salePrice: "0",
           costPrice: session.role === "STAFF" ? null : "0",
           reorderLevel: "0",

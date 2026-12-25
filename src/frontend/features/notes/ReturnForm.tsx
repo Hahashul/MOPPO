@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -40,9 +41,9 @@ export function ReturnForm({ data }: { data: Data }) {
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<NoteError | null>(null);
   const [pending, startTransition] = useTransition();
+  const { leaveDialog } = useLeaveGuard(pending, Object.keys(typed).length > 0 || reason !== "");
   const sending = useRef(false);
   const form = useRef<HTMLFormElement>(null);
-  useLeaveGuard(pending);
 
   const credit = kind === "SALE_CREDIT";
   const noGst = data.supplyType === "NONE";
@@ -250,15 +251,14 @@ export function ReturnForm({ data }: { data: Data }) {
           <Card>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <FormField label="Date" required id="date" error={fieldError("date")}>
-                <Input
+                <DateBox label="Date"
                   id="date"
-                  type="date"
                   min={data.minDate}
                   max={data.maxDate}
                   value={date}
-                  onChange={(e) => {
+                  onChange={(v) => {
                     setProblem(null);
-                    setDate(e.target.value);
+                    setDate(v);
                   }}
                   aria-invalid={Boolean(fieldError("date")) || undefined}
                   className="h-9"
@@ -337,6 +337,7 @@ export function ReturnForm({ data }: { data: Data }) {
           {pending ? "Saving…" : `Save ${KIND_LABEL[kind].toLowerCase()}`}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

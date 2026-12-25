@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +12,6 @@ import type { AmendPreview, CustomerOption, SaleView, SalePreview } from "@/back
 import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/alert";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
@@ -152,16 +152,15 @@ export function SaleForm({ sale, today, company }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** Why saving is blocked until a reload (STALE) or for good (no longer editable). */
   const [blocked, setBlocked] = useState<"stale" | "closed" | null>(null);
-  const [leaving, setLeaving] = useState(false);
   /** The credit-limit refusal an owner or admin may continue past. */
   const [overLimit, setOverLimit] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
-  useLeaveGuard(pending);
   // One per intended new invoice, kept across retries so it is never saved twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const self = saved ? { id: saved.id, version: saved.version } : { requestId };
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
 
   const priced = draft.lines.filter(isComplete);
   const customer = draft.customer;
@@ -339,25 +338,23 @@ export function SaleForm({ sale, today, company }: Props) {
               )}
             </FormField>
             <FormField label="Invoice date" required id="invoiceDate" error={shown.invoiceDate} hint={amending ? "The date can't change." : company.canEdit ? undefined : "Today or an earlier date this financial year."}>
-              <Input
+              <DateBox label="Invoice date"
                 id="invoiceDate"
-                type="date"
                 value={draft.invoiceDate}
                 disabled={amending}
                 min={company.canEdit ? undefined : financialYearStart(today)}
                 max={company.canEdit ? undefined : today}
-                onChange={(e) => edit({ invoiceDate: e.target.value }, "invoiceDate")}
+                onChange={(v) => edit({ invoiceDate: v }, "invoiceDate")}
                 aria-invalid={Boolean(shown.invoiceDate) || undefined}
                 className={CONTROL}
               />
             </FormField>
             <FormField label="Due date" optional id="dueDate" error={shown.dueDate} hint="Blank: due 30 days after the invoice date.">
-              <Input
+              <DateBox label="Due date"
                 id="dueDate"
-                type="date"
                 value={draft.dueDate}
                 min={draft.invoiceDate}
-                onChange={(e) => edit({ dueDate: e.target.value }, "dueDate")}
+                onChange={(v) => edit({ dueDate: v }, "dueDate")}
                 aria-invalid={Boolean(shown.dueDate) || undefined}
                 className={CONTROL}
               />
@@ -486,7 +483,7 @@ export function SaleForm({ sale, today, company }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl(back)))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl(back))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || blocked !== null || (amending && (amend?.noChange === true || shortages > 0 || draft.reason.trim().length < 3))}>
@@ -508,15 +505,7 @@ export function SaleForm({ sale, today, company }: Props) {
         }}
       />
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this invoice will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl(back))}
-      />
+      {leaveDialog}
     </form>
   );
 }

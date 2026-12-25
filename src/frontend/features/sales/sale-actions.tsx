@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -162,7 +163,7 @@ export function IssueDialog({ id, version, total, creditLimit, open, onOpenChang
             </div>
             <div className="space-y-1">
               <label htmlFor="paid-on" className="text-sm font-medium">Payment date</label>
-              <Input id="paid-on" type="date" value={paidOn} max={indiaToday()} onChange={(e) => { setPaidOn(e.target.value); setFieldError(null); }} aria-invalid={fieldError?.field === "payment.paidOn" || undefined} className="h-11 sm:h-9" />
+              <DateBox label="Payment date" id="paid-on" value={paidOn} max={indiaToday()} onChange={(v) => { setPaidOn(v); setFieldError(null); }} aria-invalid={fieldError?.field === "payment.paidOn" || undefined} className="h-11 sm:h-9" />
               {fieldError?.field === "payment.paidOn" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
             </div>
             <div className="space-y-1">

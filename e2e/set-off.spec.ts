@@ -88,7 +88,7 @@ test("over the credit limit: an owner continues on issue and on edit; Paid now t
   await draft(page, c.name, item);
   await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
   await dialog(page).getByRole("switch", { name: "Paid now" }).click();
-  await expect(dialog(page).getByLabel("Payment date")).not.toHaveValue("");
+  await expect(dialog(page).getByLabel("Payment date", { exact: true })).not.toHaveValue("");
   await dialog(page).getByRole("button", { name: "Issue and take payment", exact: true }).click();
   await expect(dialog(page).getByRole("button", { name: "Issue anyway" }).or(see(page, /issued and paid/))).toBeVisible({ timeout: 20_000 });
 });

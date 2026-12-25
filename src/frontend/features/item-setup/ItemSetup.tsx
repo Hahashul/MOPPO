@@ -327,7 +327,7 @@ export function ItemSetup({ kinds: kindRows, units: unitRows }: { kinds: KindRow
             <div className="space-y-1">
               <Label htmlFor="unit-whole">Whole numbers only</Label>
               <p id="unit-whole-hint" className="text-xs text-muted-foreground">
-                For things you count, like pieces or boxes.
+                Tick this for pieces, dozens and boxes.
               </p>
             </div>
             <Switch

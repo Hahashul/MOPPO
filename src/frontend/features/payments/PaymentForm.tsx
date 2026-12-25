@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -57,9 +58,10 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   const [settle, setSettle] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<PaymentError | null>(null);
+  const [touched, setTouched] = useState(false);
   const [pending, startTransition] = useTransition();
+  const { leave, leaveDialog } = useLeaveGuard(pending, touched);
   const sending = useRef(false);
-  useLeaveGuard(pending);
   const focusDoc = useRef(documentId);
   // The one pre-picked invoice whose Settle box still follows the Amount; cleared once the user edits that box.
   const follow = useRef<OpenDocument | null>(null);
@@ -105,6 +107,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
   function edit<T>(set: (v: T) => void) {
     return (v: T) => {
       setProblem(null);
+      setTouched(true);
       set(v);
     };
   }
@@ -181,7 +184,7 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
               />
             </FormField>
             <FormField label="Date" required id="paidOn" error={fieldError("paidOn")}>
-              <Input id="paidOn" type="date" max={today} value={paidOn} onChange={(e) => edit(setPaidOn)(e.target.value)} aria-invalid={Boolean(fieldError("paidOn")) || undefined} className={CONTROL} />
+              <DateBox label="Payment date" id="paidOn" max={today} value={paidOn} onChange={edit(setPaidOn)} aria-invalid={Boolean(fieldError("paidOn")) || undefined} className={CONTROL} />
             </FormField>
             <FormField label="Mode" required id="mode" error={fieldError("mode")}>
               <Select value={mode} onValueChange={(v) => edit(setMode)(v as ModeKey)}>
@@ -259,13 +262,14 @@ export function PaymentForm({ direction, today, contact: initialContact, documen
         </Alert>
       )}
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => router.push(listUrl("/payments" + (direction === "PAID" ? "?direction=PAID" : "")))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl("/payments" + (direction === "PAID" ? "?direction=PAID" : "")))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || !ready || checking || !result?.ok}>
           {pending ? "Saving…" : `Save ${d.noun}`}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

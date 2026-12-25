@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import Link from "next/link";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { InfoIcon } from "lucide-react";
@@ -149,6 +150,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
 
   const base = toValues(saved);
   const dirty = FIELDS.some((k) => values[k] !== base[k]);
+  const { leaveDialog } = useLeaveGuard(pending, dirty);
   const gstinRequired = values.gstRegistration === "REGULAR" || values.gstRegistration === "COMPOSITION";
 
   function set<K extends keyof Values>(key: K, value: Values[K]) {
@@ -358,6 +360,7 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
           {pending && !stale ? "Saving…" : "Save changes"}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

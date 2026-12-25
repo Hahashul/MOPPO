@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { applyCreditAction, listOpenDocumentsAction, recordRefundAction, recordSetOffAction, removeCreditAction } from "@/backend/modules/payments/actions";
@@ -136,7 +137,7 @@ export function RefundDialog({ credit, side, onClose }: { credit: Credit; side: 
         </FormField>
         <AccountField id="refund-account" label={side === "RECEIVED" ? "Paid from" : "Received in"} account={account} />
         <FormField label="Date" required id="refund-date">
-          <Input id="refund-date" type="date" value={paidOn} max={indiaToday()} onChange={(e) => set(setPaidOn)(e.target.value)} />
+          <DateBox label="Date" id="refund-date" value={paidOn} max={indiaToday()} onChange={(v) => set(setPaidOn)(v)} />
         </FormField>
         <FormField label="Reference" optional id="refund-reference">
           <Input id="refund-reference" maxLength={60} value={reference} onChange={(e) => set(setReference)(e.target.value)} />
@@ -188,7 +189,7 @@ export function SetOffDialog({ contactId, onClose }: { contactId: string; onClos
             <Input id="setoff-amount" inputMode="decimal" value={amount} onChange={(e) => set(setAmount)(e.target.value)} />
           </FormField>
           <FormField label="Date" required id="setoff-date">
-            <Input id="setoff-date" type="date" value={paidOn} max={indiaToday()} onChange={(e) => set(setPaidOn)(e.target.value)} />
+            <DateBox label="Date" id="setoff-date" value={paidOn} max={indiaToday()} onChange={(v) => set(setPaidOn)(v)} />
           </FormField>
         </div>
         <section className="space-y-2">

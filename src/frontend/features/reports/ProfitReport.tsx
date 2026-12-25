@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import type { ProfitFigures, ProfitReport, ReportResult } from "@/backend/modules/reports/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { TextLink } from "@/frontend/components/moppo/text-link";
@@ -53,8 +53,8 @@ export function ProfitReportPage({ result }: { result: ReportResult<ProfitReport
       <PageHeader title="Gross profit" caption={r?.basis} />
       <TextLink href="/reports">Back to Reports</TextLink>
       <form key={r ? `${r.from}|${r.to}` : "refused"} className="flex flex-wrap items-center gap-2">
-        <Input type="date" name="from" aria-label="From" required defaultValue={r?.from} className="w-40" />
-        <Input type="date" name="to" aria-label="To" required defaultValue={r?.to} className="w-40" />
+        <DateBox label="From" name="from" aria-label="From" required defaultValue={r?.from} className="w-40" />
+        <DateBox label="To" name="to" aria-label="To" required defaultValue={r?.to} className="w-40" />
         <Button type="submit" size="sm" variant="outline">Show</Button>
       </form>
       {!result.ok && <p role="alert" className="text-sm text-destructive">{result.error.message}</p>}

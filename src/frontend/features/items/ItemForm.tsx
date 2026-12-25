@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { GST_SLABS, oldRateWarning } from "@/backend/lib/gst-rates";
 import { indiaToday } from "@/frontend/features/stock/format";
 import { listUrl } from "@/frontend/components/moppo/last-list";
@@ -82,6 +83,7 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
   const [errors, setErrors] = useState<string[]>([]);
   const [blank, setBlank] = useState<Partial<Record<keyof ItemFormValues, string>>>({});
   const [pending, startTransition] = useTransition();
+  const { leave, leaveDialog } = useLeaveGuard(pending, JSON.stringify([values, custom]) !== JSON.stringify([initial, initialCustom]));
   const backHref = itemId ? `/items/${itemId}` : "/items";
   const unit = units.find((u) => u.id === values.unitId);
   const wholeUnit = unit?.wholeNumbers ? unit.name : null;
@@ -242,13 +244,14 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
       )}
 
       <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(listUrl(backHref))}>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => leave(listUrl(backHref))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : mode === "create" ? "Add item" : "Save changes"}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

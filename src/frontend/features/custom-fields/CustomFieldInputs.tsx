@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { Checkbox } from "@/frontend/components/ui/checkbox";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
@@ -55,10 +56,12 @@ export function CustomFieldInputs({ fields, values, onChange }: Props) {
                   ))}
                 </SelectContent>
               </Select>
+            ) : f.type === "DATE" ? (
+              <DateBox id={id} label={f.label} value={text} onChange={(v) => onChange(f.key, v)} required={f.isRequired} className="h-9" />
             ) : (
               <Input
                 id={id}
-                type={f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"}
+                type={f.type === "NUMBER" ? "number" : "text"}
                 step={f.type === "NUMBER" ? "any" : undefined}
                 value={text}
                 onChange={(e) => onChange(f.key, e.target.value)}

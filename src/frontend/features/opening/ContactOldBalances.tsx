@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -107,6 +108,12 @@ function OldBalanceDialog({ row, what, onClose }: NonNullable<Open> & { onClose:
     </FormField>
   );
 
+  const dateBox = (field: "billDate" | "dueDate", label: string) => (
+    <FormField label={label} id={`old-${field}`}>
+      <DateBox id={`old-${field}`} label={label} value={values[field]} onChange={(v) => setValues((s) => ({ ...s, [field]: v }))} />
+    </FormField>
+  );
+
   return (
     <ConfirmDialog
       open
@@ -131,8 +138,8 @@ function OldBalanceDialog({ row, what, onClose }: NonNullable<Open> & { onClose:
         <div className="grid gap-3 sm:grid-cols-2">
           {box("billNo", "Bill no.", { maxLength: 40 })}
           {box("amount", "Amount (₹)", { inputMode: "decimal" })}
-          {box("billDate", "Bill date", { type: "date" })}
-          {box("dueDate", "Due date", { type: "date" })}
+          {dateBox("billDate", "Bill date")}
+          {dateBox("dueDate", "Due date")}
         </div>
       )}
     </ConfirmDialog>

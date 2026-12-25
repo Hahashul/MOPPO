@@ -1,5 +1,7 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { listUrl } from "@/frontend/components/moppo/last-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,7 +15,6 @@ import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
 import { FormSection } from "@/frontend/components/moppo/form-layout";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
@@ -50,7 +51,6 @@ export function PurchaseForm({ bill, today, company }: Props) {
   /** Why saving is blocked until a reload (STALE) or for good (no longer a draft). */
   const [blocked, setBlocked] = useState<"stale" | "closed" | null>(null);
   const [receiving, setReceiving] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
@@ -58,6 +58,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
   const [requestId] = useState(() => crypto.randomUUID());
   const self = saved ? { id: saved.id, version: saved.version } : { requestId };
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const { leave, leaveDialog } = useLeaveGuard(pending, dirty);
 
   const priced = draft.lines.filter(isComplete);
   const { result, calculating, retry } = usePreview(
@@ -184,7 +185,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
     });
   }
 
-  const text = (field: "billNo" | "billDate" | "dueDate" | "printedTotal", props: React.ComponentProps<"input">) => (
+  const text = (field: "billNo" | "printedTotal", props: React.ComponentProps<"input">) => (
     <Input
       id={field}
       value={draft[field]}
@@ -193,6 +194,18 @@ export function PurchaseForm({ bill, today, company }: Props) {
       aria-describedby={shown[field] ? `${field}-error` : undefined}
       className={CONTROL}
       {...props}
+    />
+  );
+
+  const date = (field: "billDate" | "dueDate", label: string) => (
+    <DateBox
+      id={field}
+      label={label}
+      value={draft[field]}
+      onChange={(v) => edit({ [field]: v }, field)}
+      aria-invalid={Boolean(shown[field]) || undefined}
+      aria-describedby={shown[field] ? `${field}-error` : undefined}
+      className={CONTROL}
     />
   );
 
@@ -256,10 +269,10 @@ export function PurchaseForm({ bill, today, company }: Props) {
               {text("billNo", { maxLength: 40, autoComplete: "off" })}
             </FormField>
             <FormField label="Bill date" required id="billDate" error={shown.billDate}>
-              {text("billDate", { type: "date" })}
+              {date("billDate", "Bill date")}
             </FormField>
             <FormField label="Due date" optional id="dueDate" error={shown.dueDate}>
-              {text("dueDate", { type: "date" })}
+              {date("dueDate", "Due date")}
             </FormField>
             <SupplyTypeField
               value={supplyType}
@@ -345,7 +358,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
       )}
 
       <div className="flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={() => (dirty ? setLeaving(true) : router.push(listUrl("/purchases")))}>
+        <Button type="button" variant="ghost" onClick={() => leave(listUrl("/purchases"))}>
           Cancel
         </Button>
         <Button type="submit" variant="outline" disabled={pending || blocked !== null}>
@@ -356,15 +369,6 @@ export function PurchaseForm({ bill, today, company }: Props) {
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title="Leave without saving?"
-        description="Your changes to this bill will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Leave"
-        onConfirm={() => router.push(listUrl("/purchases"))}
-      />
       {saved && <DiscardDialog id={saved.id} version={saved.version} open={discarding} onOpenChange={setDiscarding} onDiscarded={() => router.push(listUrl("/purchases"))} />}
       {receiving && (
         <ReceiveDialog
@@ -384,6 +388,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
           }}
         />
       )}
+      {leaveDialog}
     </form>
   );
 }

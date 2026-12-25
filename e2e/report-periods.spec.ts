@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { prettyDate } from "../src/frontend/components/moppo/date-parse";
 import { signIn } from "./helpers";
 
 // Today / This month / Last month / This year on the reports: they fill From and To and light up.
@@ -11,7 +12,7 @@ test("report period buttons set the dates", async ({ page }) => {
   const to = page.getByLabel("To", { exact: true });
   // The default is the financial year so far.
   await expect(tab("This year")).toHaveAttribute("aria-selected", "true");
-  const today = await to.inputValue();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const [y, m] = today.split("-").map(Number);
   const day = (year: number, month: number, d: number) => new Date(Date.UTC(year, month - 1, d)).toISOString().slice(0, 10);
 
@@ -24,8 +25,8 @@ test("report period buttons set the dates", async ({ page }) => {
     await tab(name).click();
     await expect(page).toHaveURL(new RegExp(`from=${start}&to=${end}`));
     await expect(tab(name)).toHaveAttribute("aria-selected", "true");
-    await expect(from).toHaveValue(start);
-    await expect(to).toHaveValue(end);
+    await expect(from).toHaveValue(prettyDate(start));
+    await expect(to).toHaveValue(prettyDate(end));
   }
 
   // Typed dates that match no button leave all of them off.

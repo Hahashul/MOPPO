@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { DateBox } from "@/frontend/components/moppo/date-box";
+import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
@@ -62,30 +63,13 @@ async function searchAnyItem(q: string) {
   return res.ok ? res.data : [];
 }
 
-// A date input reports half-typed years (0002, 0020 …): only a full one goes to the URL.
 function DateField({ label, value, onChange, invalid }: { label: string; value: string; onChange: (v: string) => void; invalid?: boolean }) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setText(value);
-  }
+  const id = useId();
   return (
-    <label className="grid gap-1.5 text-[13px] font-medium">
-      {label}
-      <Input
-        type="date"
-        className="h-9 w-full sm:w-36"
-        value={text}
-        aria-invalid={invalid || undefined}
-        aria-describedby="rf-range-note"
-        onChange={(e) => {
-          const next = e.target.value;
-          setText(next);
-          if (!next || next >= "2000") onChange(next);
-        }}
-      />
-    </label>
+    <div className="grid gap-1.5 text-[13px] font-medium">
+      <label htmlFor={id}>{label}</label>
+      <DateBox filter id={id} label={label} value={value} onChange={onChange} wrapClassName="w-full sm:w-36" className="h-9" aria-invalid={invalid || undefined} aria-describedby="rf-range-note" />
+    </div>
   );
 }
 

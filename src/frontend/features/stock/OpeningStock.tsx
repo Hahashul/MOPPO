@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,6 +37,7 @@ export function OpeningStock({ list, filters }: Props) {
   const [saving, startSave] = useTransition();
   // Blocks repeat clicks before the re-render disables the button: one request per Save.
   const sending = useRef(false);
+  const { leaveDialog } = useLeaveGuard(saving, Object.values(entries).some((e) => e.quantity.trim() !== ""));
 
   const entry = (r: Row): Entry => entries[r.id] ?? { quantity: "", unitCost: r.costPrice };
 
@@ -144,6 +146,7 @@ export function OpeningStock({ list, filters }: Props) {
 
   return (
     <div className="space-y-6">
+      {leaveDialog}
       <PageHeader
         title="Opening stock"
         caption="Rows left blank are skipped."

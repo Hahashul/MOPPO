@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -54,7 +55,7 @@ export function EwayBillCard({ doc, id, ewayBill, mayBeNeeded }: Props) {
             <Input id="ewayBillNo" inputMode="numeric" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} className="h-11 tabular-nums sm:h-9" />
           </FormField>
           <FormField label="E-way bill date" optional id="ewayBillDate">
-            <Input id="ewayBillDate" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-11 sm:h-9" />
+            <DateBox label="E-way bill date" id="ewayBillDate" value={date} onChange={(v) => setDate(v)} className="h-11 sm:h-9" />
           </FormField>
           {error && (
             <p role="alert" className="text-sm text-destructive">

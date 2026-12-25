@@ -39,7 +39,7 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
-  useLeaveGuard(pending);
+  const { leave, leaveDialog } = useLeaveGuard(pending, JSON.stringify([values, custom]) !== JSON.stringify([initial, initialCustom]));
   const backHref = contactId ? `/contacts/${contactId}` : "/contacts";
 
   function set<K extends keyof ContactFormValues>(key: K, value: ContactFormValues[K]) {
@@ -165,13 +165,14 @@ export function ContactForm({ mode, contactId, initial, initialCustom, customFie
       )}
 
       <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" disabled={pending} onClick={() => router.push(listUrl(backHref))}>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => leave(listUrl(backHref))}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : mode === "create" ? "Add contact" : "Save changes"}
         </Button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

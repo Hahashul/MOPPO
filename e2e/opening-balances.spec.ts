@@ -64,12 +64,12 @@ test("old balances are added, edited, part paid and cancelled", async ({ page })
 
   await page.getByRole("button", { name: "Add old balances" }).or(page.getByRole("link", { name: "Add old balances" })).click();
   await page.getByLabel("Bill no.").fill(`A-${t}`);
-  await page.getByLabel("Bill date").fill("2026-09-01");
+  await page.getByLabel("Bill date", { exact: true }).fill("2026-09-01");
   await page.getByLabel("Amount still owed (₹)").fill("500");
   await page.getByRole("button", { name: "Add row" }).click();
   await pickSearch(page, page.getByLabel("Customer").nth(1), name, name);
   await page.getByLabel("Bill no.").nth(1).fill(`B-${t}`);
-  await page.getByLabel("Bill date").nth(1).fill("2026-09-02");
+  await page.getByLabel("Bill date", { exact: true }).nth(1).fill("2026-09-02");
   await page.getByLabel("Amount still owed (₹)").nth(1).fill("250");
   await shots(page, "old-balance-entry");
   await page.getByRole("button", { name: "Save old balances", exact: true }).click();

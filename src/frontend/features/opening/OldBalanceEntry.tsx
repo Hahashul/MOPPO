@@ -1,5 +1,7 @@
 "use client";
 
+import { useLeaveGuard } from "@/frontend/hooks/use-leave-guard";
+import { DateBox } from "@/frontend/components/moppo/date-box";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -41,6 +43,7 @@ export function OldBalanceEntry({ direction: first, contact }: { direction: Dire
   };
   // A row with only its contact prefilled counts as blank.
   const filled = rows.filter((r) => r.billNo.trim() || r.billDate || r.amount.trim());
+  const { leaveDialog } = useLeaveGuard(pending, filled.length > 0);
 
   function save() {
     if (sending.current || filled.length === 0) return;
@@ -73,14 +76,21 @@ export function OldBalanceEntry({ direction: first, contact }: { direction: Dire
     });
   }
 
-  const box = (r: Row, field: "billNo" | "billDate" | "dueDate" | "amount", label: string, props: React.ComponentProps<"input">) => (
-    <FormField label={label} id={`${field}-${r.key}`} optional={field === "dueDate"}>
+  const box = (r: Row, field: "billNo" | "amount", label: string, props: React.ComponentProps<"input">) => (
+    <FormField label={label} id={`${field}-${r.key}`}>
       <Input id={`${field}-${r.key}`} value={r[field]} onChange={(e) => edit(r.key, { [field]: e.target.value })} autoComplete="off" {...props} />
+    </FormField>
+  );
+
+  const dateBox = (r: Row, field: "billDate" | "dueDate", label: string) => (
+    <FormField label={label} id={`${field}-${r.key}`} optional={field === "dueDate"}>
+      <DateBox id={`${field}-${r.key}`} label={label} value={r[field]} onChange={(v) => edit(r.key, { [field]: v })} />
     </FormField>
   );
 
   return (
     <div className="space-y-6">
+      {leaveDialog}
       <PageHeader
         title="Old balances"
         caption="Unpaid bills from before you started on Moppo. They don't change stock, sales or GST."
@@ -122,8 +132,8 @@ export function OldBalanceEntry({ direction: first, contact }: { direction: Dire
                 />
               </FormField>
               {box(r, "billNo", "Bill no.", { maxLength: 40 })}
-              {box(r, "billDate", "Bill date", { type: "date" })}
-              {box(r, "dueDate", "Due date", { type: "date" })}
+              {dateBox(r, "billDate", "Bill date")}
+              {dateBox(r, "dueDate", "Due date")}
               {box(r, "amount", "Amount still owed (₹)", { inputMode: "decimal", className: "text-right tabular-nums" })}
               <Button variant="ghost" size="icon" aria-label={`Remove row ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                 <Trash2Icon />
