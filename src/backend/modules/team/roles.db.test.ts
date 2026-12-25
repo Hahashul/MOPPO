@@ -71,7 +71,7 @@ describe("who can do what", () => {
     "purchase.copy": managers, "purchase.cancel": managers,
     "sale.read": all, "sale.save": all, "sale.issue": all, "sale.amend": all, "sale.discard": all, "sale.cancel": managers,
     "note.read": all, "note.save": managers, "note.cancel": managers, "return.save": managers, "opening.read": all, "opening.save": managers,
-    "payment.read": all, "payment.record": all, "payment.allocate": all, "payment.unallocate": managers, "payment.cancel": managers,
+    "payment.read": all, "payment.record": all, "payment.allocate": all, "payment.unallocate": managers, "payment.cancel": managers, "payment.refund": managers, "payment.setoff": managers,
     "report.basic": all, "report.full": managers,
     "production.read": all, "recipe.save": all, "recipe.deactivate": managers,
     "order.save": all, "order.complete": all, "order.discard": all, "order.cancel": managers,

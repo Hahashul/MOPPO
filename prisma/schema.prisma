@@ -80,6 +80,7 @@ enum PaymentMode {
   UPI
   CHEQUE
   OTHER
+  SET_OFF // set-off only: no money moves
 }
 
 // Regular claims input tax credit; Composition and Unregistered don't (T07 plan, section 5).
@@ -493,12 +494,16 @@ model Payment {
   agentId       String?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
-  allocations   PaymentAllocation[]
+  isRefund      Boolean             @default(false) // money given back against unused credit
+  setOffId      String? // the same value on both halves of a set-off
+  allocations   PaymentAllocation[] @relation("AllocationSource")
+  refundedBy    PaymentAllocation[] @relation("AllocationRefund")
 
   @@unique([companyId, number])
   @@unique([companyId, requestKey])
   @@index([companyId, direction, paidOn])
   @@index([companyId, contactId])
+  @@index([companyId, setOffId])
 }
 
 // One slice of a payment that settles one invoice or bill. Never deleted: removedAt marks a slice taken off.
@@ -507,7 +512,9 @@ model PaymentAllocation {
   companyId   String
   company     Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
   paymentId   String?
-  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  payment     Payment?  @relation("AllocationSource", fields: [paymentId], references: [id], onDelete: Cascade)
+  refundId    String? // the refund payment that gave this money back
+  refund      Payment?  @relation("AllocationRefund", fields: [refundId], references: [id], onDelete: Restrict)
   noteId      String?
   note        Note?     @relation(fields: [noteId], references: [id], onDelete: Restrict)
   saleId      String?
@@ -527,6 +534,7 @@ model PaymentAllocation {
   @@index([paymentId])
   @@index([noteId])
   @@index([openingDueId])
+  @@index([refundId])
 }
 
 enum OpeningDueStatus {

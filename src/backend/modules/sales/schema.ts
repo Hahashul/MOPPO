@@ -49,6 +49,7 @@ export const SALE_ERROR_CODES = [
   "PAYMENT_REFUSED",
   "KEY_REUSED",
   "DATE_NOT_ALLOWED",
+  "CREDIT_LIMIT",
   "WALK_IN_ARCHIVED",
   // passed on from the stock ledger
   "ITEM_ARCHIVED",
@@ -130,6 +131,12 @@ export const refuse = {
   }),
   walkInArchived: (): SaleError => ({ code: "WALK_IN_ARCHIVED", message: "The walk-in customer is archived. Restore it in Contacts or choose another customer.", field: "contactId" }),
   noChange: (): SaleError => ({ code: "NO_CHANGE", message: "Nothing has changed on this invoice." }),
+  creditLimit: (o: OverLimit, canOverride: boolean): SaleError => ({
+    code: "CREDIT_LIMIT",
+    message: `This takes the customer ${inr(new Decimal(o.over))} over their credit limit of ${inr(new Decimal(o.limit))}. ${canOverride ? "Continue anyway if that is fine." : "Take a payment, or ask an owner or admin."}`,
+    field: "contactId",
+    details: { ...o, canOverride: canOverride ? "yes" : "no" },
+  }),
   buyerState: (): SaleError => ({
     code: "BUYER_STATE_REQUIRED",
     message: "Choose the buyer's state. It decides CGST and SGST or IGST.",
@@ -248,7 +255,9 @@ export const payNowInput = z.object({
 });
 export type PayNowInput = z.input<typeof payNowInput>;
 
-export const issueInput = z.object({ id: id("Choose an invoice."), version, payment: payNowInput.optional(), dryRun });
+// overLimit: an owner or admin has seen the credit-limit warning and continues. Ignored for staff.
+const overLimit = z.boolean().default(false);
+export const issueInput = z.object({ id: id("Choose an invoice."), version, payment: payNowInput.optional(), overLimit, dryRun });
 export type IssueInput = z.input<typeof issueInput>;
 export const discardInput = z.object({ id: id("Choose an invoice."), version });
 export type DiscardInput = z.input<typeof discardInput>;
@@ -268,6 +277,7 @@ export const amendInput = z.object({
   note,
   dueDate: dueDate.optional(), // left out: the saved due date stays
   lines: z.array(lineInput),
+  overLimit,
   dryRun,
 });
 export type AmendInput = z.input<typeof amendInput>;
@@ -404,11 +414,14 @@ export type StockCheckLine = {
   shortBy: DecimalText; // "0" when enough
 };
 
+export type OverLimit = { limit: string; over: string }; // past the customer's credit limit by `over`
+
 export type IssuePreview = {
   ok: boolean; // false: there is a shortage or another reason to refuse
   lines: StockCheckLine[];
   shortages: StockCheckLine[];
   totals: Totals;
+  creditLimit: OverLimit | null; // before any "Paid now", which lowers `over` by its amount
 };
 
 export type WalkIn = { id: string; name: string; gstin: null; stateCode: string | null; stateName: string | null };
@@ -429,6 +442,7 @@ export type AmendPreview = {
   lines: SalePreview["lines"];
   stock: StockCheckLine[]; // net stock effect per item: needed = new quantity less the quantity this invoice holds
   shortages: StockCheckLine[];
+  creditLimit: OverLimit | null;
 };
 
 export type AmendResult = {

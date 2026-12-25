@@ -2,16 +2,21 @@
 
 import { callService } from "@/backend/lib/action";
 import type { Ctx } from "@/backend/lib/ctx";
-import type { AllocateInput, CancelInput, ListPaymentsInput, OpenDocsInput, PaymentResult, RecordInput, RemoveInput } from "./schema";
+import type { AllocateInput, CancelInput, CreditsInput, ListPaymentsInput, OpenDocsInput, PaymentResult, RecordInput, RefundInput, RemoveCreditInput, RemoveInput, SetOffInput, ApplyCreditInput } from "./schema";
 import {
   allocatePayment,
   cancelPayment,
   contactBalance,
   getPayment,
+  listCredits,
   listOpenDocuments,
   listPayments,
   recordPayment,
+  recordRefund,
+  recordSetOff,
   removeAllocation,
+  removeCredit,
+  applyCredit,
 } from "./service";
 
 // The service checks every input with Zod and returns { ok, data } or
@@ -23,6 +28,8 @@ const MONEY = [
   ["/sales", "layout"],
   ["/purchases", "layout"],
   ["/contacts", "layout"],
+  ["/notes", "layout"],
+  ["/supplier-returns", "layout"],
 ] as const;
 
 const call = <T>(work: (ctx: Ctx) => Promise<PaymentResult<T>>, refresh?: Parameters<typeof callService>[2]) => callService("payments", work, refresh);
@@ -43,6 +50,26 @@ export async function removeAllocationAction(input: RemoveInput) {
 
 export async function cancelPaymentAction(input: CancelInput) {
   return call((ctx) => cancelPayment(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function applyCreditAction(input: ApplyCreditInput) {
+  return call((ctx) => applyCredit(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function removeCreditAction(input: RemoveCreditInput) {
+  return call((ctx) => removeCredit(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function recordRefundAction(input: RefundInput) {
+  return call((ctx) => recordRefund(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function recordSetOffAction(input: SetOffInput) {
+  return call((ctx) => recordSetOff(ctx, input), isWrite(input) ? MONEY : undefined);
+}
+
+export async function listCreditsAction(input: CreditsInput) {
+  return call((ctx) => listCredits(ctx, input));
 }
 
 export async function getPaymentAction(id: string) {

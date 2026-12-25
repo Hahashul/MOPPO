@@ -81,7 +81,7 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
     const collectedDays = () => once<Days>("collected", async () => {
       const rows = await client.payment.groupBy({
         by: ["paidOn"], _sum: { amount: true }, _count: true,
-        where: { status: "ACTIVE", direction: "RECEIVED", paidOn: { gte: new Date(readFrom), lte: new Date(range.to) } },
+        where: { status: "ACTIVE", direction: "RECEIVED", isRefund: false, mode: { not: "SET_OFF" }, paidOn: { gte: new Date(readFrom), lte: new Date(range.to) } },
       });
       return new Map(rows.map((r) => [day(r.paidOn), { total: r._sum.amount ?? ZERO, count: r._count }]));
     });

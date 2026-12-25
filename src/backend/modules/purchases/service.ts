@@ -15,7 +15,7 @@ import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { NOTE_REF } from "@/backend/modules/notes/schema";
 import { shortKey, shortReturn } from "@/backend/modules/notes/supplier";
-import { openWithDue, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
+import { creditsOn, openWithDue, paymentSummary, paymentsOn } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { REF as STOCK_REF, StockRefusal } from "@/backend/modules/stock/schema";
@@ -743,7 +743,8 @@ export async function cancelPurchase(ctx: Ctx, input: unknown): Promise<Purchase
       const returns = await tx.note.findMany({ where: { purchaseId: id, status: "ACTIVE" }, select: { number: true }, orderBy: { number: "asc" } });
       if (returns.length) throw new PurchaseRefusal(refuse.hasReturns(returns.map((n) => n.number)));
       const payments = await paymentsOn(tx, co, "PURCHASE", id);
-      if (payments.length) throw new PurchaseRefusal(refuse.hasPayments(payments.map((x) => x.number)));
+      const settledBy = [...payments.map((x) => x.number), ...(await creditsOn(tx, co, "PURCHASE", id))]; // another return's credit counts too
+      if (settledBy.length) throw new PurchaseRefusal(refuse.hasPayments(settledBy));
 
       // The lines that put stock in are the ones to take out, whatever the item's type says now.
       const posted = await tx.stockMovement.findMany({ where: { refType: REF.PURCHASE, refId: cur.id } });

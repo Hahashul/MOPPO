@@ -365,8 +365,9 @@ function entries(co: string, f: StatementFilter) {
         SELECT 'OLD_BILL', o.id, o."billDate", o."billNo", NULL::text, o.amount, 0::numeric, o."createdAt"
         FROM "OpeningDue" o WHERE o."companyId" = ${co} AND o."contactId" = ${f.contactId} AND o.direction = 'RECEIVED' AND o.status = 'ACTIVE' AND o."billDate" <= ${f.to}::date
         UNION ALL
-        SELECT 'RECEIPT', p.id, p."paidOn", p.number, p.reference, 0::numeric, p.amount, p."createdAt"
-        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'RECEIVED' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
+        SELECT CASE WHEN p."isRefund" THEN 'REFUND' WHEN p."setOffId" IS NOT NULL THEN 'SET_OFF' ELSE 'RECEIPT' END, p.id, p."paidOn", p.number, p.reference,
+          CASE WHEN p."isRefund" THEN p.amount ELSE 0 END, CASE WHEN p."isRefund" THEN 0 ELSE p.amount END, p."createdAt"
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = (CASE WHEN p."isRefund" THEN 'PAID' ELSE 'RECEIVED' END)::"PaymentDirection" AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
         UNION ALL
         SELECT CASE WHEN n.kind = 'SALE_CREDIT' THEN 'CREDIT_NOTE' ELSE 'DEBIT_NOTE' END, n.id, n.date, n.number, NULL::text,
           CASE WHEN n.kind = 'SALE_DEBIT' THEN n.total ELSE 0 END, CASE WHEN n.kind = 'SALE_CREDIT' THEN n.total ELSE 0 END, n."createdAt"
@@ -378,8 +379,9 @@ function entries(co: string, f: StatementFilter) {
         SELECT 'OLD_BILL', o.id, o."billDate", o."billNo", NULL::text, 0::numeric, o.amount, o."createdAt"
         FROM "OpeningDue" o WHERE o."companyId" = ${co} AND o."contactId" = ${f.contactId} AND o.direction = 'PAID' AND o.status = 'ACTIVE' AND o."billDate" <= ${f.to}::date
         UNION ALL
-        SELECT 'PAYMENT', p.id, p."paidOn", p.number, p.reference, p.amount, 0::numeric, p."createdAt"
-        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = 'PAID' AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
+        SELECT CASE WHEN p."isRefund" THEN 'REFUND' WHEN p."setOffId" IS NOT NULL THEN 'SET_OFF' ELSE 'PAYMENT' END, p.id, p."paidOn", p.number, p.reference,
+          CASE WHEN p."isRefund" THEN 0 ELSE p.amount END, CASE WHEN p."isRefund" THEN p.amount ELSE 0 END, p."createdAt"
+        FROM "Payment" p WHERE p."companyId" = ${co} AND p."contactId" = ${f.contactId} AND p.direction = (CASE WHEN p."isRefund" THEN 'RECEIVED' ELSE 'PAID' END)::"PaymentDirection" AND p.status = 'ACTIVE' AND p."paidOn" <= ${f.to}::date
         UNION ALL
         SELECT 'SUPPLIER_RETURN', n.id, n.date, n.number, n."supplierNoteNo", n.total, 0::numeric, n."createdAt"
         FROM "Note" n WHERE n."companyId" = ${co} AND n."contactId" = ${f.contactId} AND n.kind = 'PURCHASE_RETURN' AND n.status = 'ACTIVE' AND n.date <= ${f.to}::date`;
@@ -399,8 +401,8 @@ const statementTotals = once(async (client: Db, co: string, f: StatementFilter):
   return { opening: m2(r.opening), debit: m2(r.debit), credit: m2(r.credit), closing: m2(dec(r.opening).plus(dec(r.moved))), n: r.n };
 });
 
-const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes", SUPPLIER_RETURN: "supplier-returns" } as const;
-const TYPE_WORD = { OPENING: "Opening balance", OLD_BILL: "Old balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note", SUPPLIER_RETURN: "Supplier return" } as const;
+const HREF = { INVOICE: "sales", BILL: "purchases", RECEIPT: "payments", PAYMENT: "payments", REFUND: "payments", SET_OFF: "payments", CREDIT_NOTE: "notes", DEBIT_NOTE: "notes", SUPPLIER_RETURN: "supplier-returns" } as const;
+const TYPE_WORD = { OPENING: "Opening balance", OLD_BILL: "Old balance", INVOICE: "Invoice", BILL: "Bill", RECEIPT: "Receipt", PAYMENT: "Payment", REFUND: "Refund", SET_OFF: "Set off", CREDIT_NOTE: "Credit note", DEBIT_NOTE: "Debit note", SUPPLIER_RETURN: "Supplier return" } as const;
 
 const statementDef: Def<StatementFilter, StatementRow, StatementTotals> = {
   access: "report.full",

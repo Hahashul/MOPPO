@@ -240,7 +240,8 @@ export type NoteView = {
     unitPrice: DecimalText; taxRate: DecimalText; condition: "GOOD" | "DAMAGED" | "NO_GOODS"; unitCost: DecimalText | null; // null for staff
   })[];
   usedOnInvoice: DecimalText;
-  usedElsewhere: { saleId: string; number: string; amount: DecimalText }[];
+  usedElsewhere: { allocationId: string; saleId: string; number: string; amount: DecimalText }[];
+  refunded: DecimalText; // credit given back in money
   unused: DecimalText; // credit notes only; "0" for a debit note or a cancelled note
   stock: { itemId: string; itemName: string; unit: string; quantity: DecimalText; createdAt: string }[];
   history: { event: "CREATED" | "CANCELLED"; at: string; by: { userId: string | null; name: string | null } }[];
@@ -337,7 +338,8 @@ export type SupplierReturnView = {
     unitPrice: DecimalText; taxRate: DecimalText; condition: "GOOD" | "SHORT" | "NO_GOODS"; unitCost: DecimalText | null; // GOOD: "Sent back"
   })[];
   usedOnBill: DecimalText;
-  usedElsewhere: { purchaseId: string; number: string; amount: DecimalText }[];
+  usedElsewhere: { allocationId: string; purchaseId: string; number: string; amount: DecimalText }[];
+  refunded: DecimalText; // money the supplier sent back
   unused: DecimalText;
   stock: NoteView["stock"];
   supplierNoteNo: string | null;

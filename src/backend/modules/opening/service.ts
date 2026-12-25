@@ -6,7 +6,7 @@ import type { Ctx } from "@/backend/lib/ctx";
 import { dueDayOf, isOverdue } from "@/backend/lib/due";
 import { invalidFrom } from "@/backend/lib/result";
 import { runService } from "@/backend/lib/service-run";
-import { dueOf, NOTHING, paymentsOn, settledOn } from "@/backend/modules/payments/due";
+import { creditsOn, dueOf, NOTHING, paymentsOn, settledOn } from "@/backend/modules/payments/due";
 import { moneyOf, todayIst } from "@/backend/modules/payments/schema";
 import type { StockTx } from "@/backend/modules/stock/service";
 import {
@@ -47,7 +47,7 @@ async function views(client: StockTx, co: string, role: Role, rows: Row[]): Prom
     const active = r.status === "ACTIVE";
     const due = active ? dueOf(r.amount, s) : new Prisma.Decimal(0);
     const dueDay = dueDayOf(day(r.billDate), r.dueDate ? day(r.dueDate) : null);
-    const free = active && isManager(role) && s.paid.isZero();
+    const free = active && isManager(role) && s.paid.isZero() && s.credited.isZero();
     return {
       id: r.id, version: r.version, contactId: r.contactId, contactName: r.contact.name, direction: r.direction, status: r.status,
       billNo: r.billNo, billDate: day(r.billDate), dueDate: r.dueDate ? day(r.dueDate) : null, dueDay,
@@ -168,7 +168,8 @@ async function lockFree(tx: StockTx, co: string, id: string, version: number) {
   if (cur.status === "CANCELLED") throw new OpeningRefusal(refuse.cancelled());
   if (cur.version !== version) throw new OpeningRefusal(refuse.stale());
   const payments = await paymentsOn(tx, co, "OPENING", id);
-  if (payments.length) throw new OpeningRefusal(refuse.hasPayments(payments.map((x) => x.number)));
+  const settledBy = [...payments.map((x) => x.number), ...(await creditsOn(tx, co, "OPENING", id))];
+  if (settledBy.length) throw new OpeningRefusal(refuse.hasPayments(settledBy));
   return cur;
 }
 

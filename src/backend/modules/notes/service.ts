@@ -396,8 +396,8 @@ export async function cancelNote(ctx: Ctx, input: unknown): Promise<NoteResult<C
       if (closed) throw refuse("MONTH_CLOSED", closed);
       if (!v.dryRun && v.reason.length < 3) throw refuse("REASON_REQUIRED", "Say why, in at least 3 characters.", "reason");
 
-      const usedElsewhere = await tx.paymentAllocation.count({ where: { noteId: note.id, removedAt: null, NOT: { saleId: sale.id } } });
-      if (usedElsewhere) throw refuse("CREDIT_USED", "Its credit is already used on another invoice.");
+      const usedElsewhere = await tx.paymentAllocation.count({ where: { noteId: note.id, removedAt: null, OR: [{ saleId: null }, { saleId: { not: sale.id } }] } });
+      if (usedElsewhere) throw refuse("CREDIT_USED", "Its credit is already used on another invoice or refunded. Take that off first.");
       if (note.kind === "SALE_DEBIT") {
         const others = (await activeNotes(tx, sale.id)).filter((n) => n.id !== note.id);
         if ([...leftPerLine(sale.lines, others).values()].some((x) => x.taxableAmount.lt(0))) {
@@ -509,7 +509,8 @@ async function viewOf(client: Db, role: Role, id: string): Promise<NoteView> {
     usedOnInvoice: text(sum(n.allocations.filter((a) => a.saleId === sale.id).map((a) => a.amount))),
     usedElsewhere: n.allocations
       .filter((a) => a.saleId && a.saleId !== sale.id)
-      .map((a) => ({ saleId: a.saleId as string, number: numberOf.get(a.saleId as string) ?? "", amount: text(a.amount) })),
+      .map((a) => ({ allocationId: a.id, saleId: a.saleId as string, number: numberOf.get(a.saleId as string) ?? "", amount: text(a.amount) })),
+    refunded: text(sum(n.allocations.filter((a) => a.refundId).map((a) => a.amount))),
     unused: text(active && n.kind === "SALE_CREDIT" ? n.total.minus(used) : ZERO),
     stock: moves.map((m) => {
       const line = n.lines.find((l) => l.lineNo === lineNoOfKey(m.idempotencyKey));

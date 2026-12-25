@@ -13,9 +13,9 @@ import { runService } from "@/backend/lib/service-run";
 import { isProfileComplete } from "@/backend/modules/company/schema";
 import { createContact } from "@/backend/modules/contacts/service";
 import { NOTE_REF } from "@/backend/modules/notes/schema";
-import { dueOf, NOTHING, openWithDue, payStateOf, paymentSummary, paymentsOn, salesByPayment, settledOn, type Settled } from "@/backend/modules/payments/due";
+import { creditsOn, dueOf, NOTHING, openWithDue, payStateOf, paymentSummary, paymentsOn, salesByPayment, settledOn, type Settled } from "@/backend/modules/payments/due";
 import { keys as paymentKeys, moneyOf, MODES, PaymentRefusal, todayIst } from "@/backend/modules/payments/schema";
-import { writePayment } from "@/backend/modules/payments/service";
+import { receivableNet, writePayment } from "@/backend/modules/payments/service";
 import { currentCosts, getDefaultWarehouse, lockItems, postMovements, type MovementLine, type StockTx } from "@/backend/modules/stock/service";
 import { StockRefusal } from "@/backend/modules/stock/schema";
 import {
@@ -44,6 +44,7 @@ import {
   type CancelResult,
   type CustomerOption,
   type IssuePreview,
+  type OverLimit,
   type IssueResult,
   type PricedSale,
   type Registration,
@@ -108,6 +109,30 @@ const prefixOf = (c: CompanyRow) => {
 };
 
 type ContactRow = { id: string; name: string; taxId: string | null; type: string; isActive: boolean; address: unknown };
+
+/**
+ * Locks the buyers before their invoice (lock order: contact, then sale). One with a
+ * credit limit is locked for writing, so two invoices can't both slip under it.
+ */
+async function lockBuyers(tx: StockTx, companyId: string, ids: string[]) {
+  for (const id of [...new Set(ids)].sort()) {
+    const [c] = await tx.$queryRaw<{ limited: boolean }[]>`SELECT "creditLimit" > 0 AS limited FROM "Contact" WHERE id = ${id} AND "companyId" = ${companyId}`;
+    if (c) await tx.$queryRaw`SELECT id FROM "Contact" WHERE id = ${id} AND "companyId" = ${companyId} ${Prisma.raw(c.limited ? "FOR NO KEY UPDATE" : "FOR SHARE")}`;
+  }
+}
+
+/** How far `adding` would take the customer past their credit limit (dues less unused credit); null within it, or with no limit. */
+async function overLimit(tx: StockTx, companyId: string, contactId: string, adding: Decimal): Promise<OverLimit | null> {
+  const c = await tx.contact.findFirst({ where: { id: contactId }, select: { creditLimit: true } });
+  if (!c?.creditLimit.gt(0) || adding.lte(0)) return null;
+  const over = (await receivableNet(tx, companyId, contactId)).plus(adding).minus(c.creditLimit);
+  return over.gt(0) ? { limit: c.creditLimit.toString(), over: over.toString() } : null;
+}
+
+/** Staff are stopped; an owner or admin may continue by saying so. */
+function checkLimit(found: OverLimit | null, role: Role, accepted: boolean) {
+  if (found && !(accepted && isManager(role))) throw new SaleRefusal(refuse.creditLimit(found, isManager(role)));
+}
 
 /** The buyer contact; `share` holds off an archive until the transaction ends. */
 async function loadContact(tx: StockTx, companyId: string, contactId: string, share: boolean): Promise<ContactRow> {
@@ -373,8 +398,8 @@ function paymentState(s: { status: string; invoiceDate: Date; dueDate: Date | nu
     dueDay,
     overdue: isOverdue({ dueDay, open: issued && due.gt(0), today: todayIst() }),
     can: {
-      amend: issued && !closed && !noted && !(settled.paid.gt(0) && due.isZero()), // a fully paid invoice is locked
-      cancel: issued && !closed && !noted && isManager(role) && settled.paid.isZero(), // any payment blocks it
+      amend: issued && !closed && !noted && !(settled.paid.plus(settled.credited).gt(0) && due.isZero()), // a fully paid invoice is locked
+      cancel: issued && !closed && !noted && isManager(role) && settled.paid.plus(settled.credited).isZero(), // any payment or credit blocks it
     },
   };
 }
@@ -635,7 +660,8 @@ export function previewIssue(ctx: Ctx, input: unknown): Promise<SaleResult<Issue
     if (cur.status !== "DRAFT") throw new SaleRefusal(cur.status === "ISSUED" ? refuse.alreadyIssued() : refuse.notDraft());
     const prep = await prepareIssue(client, co, cur, false);
     const lines = await stockCheck(client, needsOf(prep.lines, prep.items));
-    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), totals: totalsOf(prep.priced) };
+    const creditLimit = await overLimit(client, co, prep.buyer.contactId, prep.priced.total);
+    return { ok: shortOf(lines).length === 0, lines, shortages: shortOf(lines), totals: totalsOf(prep.priced), creditLimit };
   });
 }
 
@@ -661,6 +687,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
     const co = ctx.companyId;
     const work = async (tx: StockTx) => {
       const lock = !dryRun;
+      if (lock) await lockBuyers(tx, co, [(await lockSale(tx, co, id, false)).contactId]);
       const cur = await lockSale(tx, co, id, lock);
       if (cur.status === "ISSUED") return { replayed: true, lines: [] as StockCheckLine[] };
       if (cur.status === "CANCELLED") throw new SaleRefusal(refuse.notDraft());
@@ -672,6 +699,9 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       const prep = await prepareIssue(tx, co, cur, lock);
       const stock = await stockCheck(tx, needsOf(prep.lines, prep.items));
       if (shortOf(stock).length) throw insufficient(shortOf(stock), false);
+      // "Paid now" never adds to what is owed.
+      const credit = await overLimit(tx, co, prep.buyer.contactId, prep.priced.total.minus(amount ?? ZERO));
+      checkLimit(credit, role, p.data.overLimit);
 
       const moves: MovementLine[] = [];
       const moveLine: number[] = []; // moves[k] is invoice line moveLine[k]
@@ -688,6 +718,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
         throw e instanceof StockRefusal ? lineRefusal(e, moveLine[e.index]) : e;
       });
       if (dryRun) {
+        if (pay?.paidOn && pay.paidOn < day(cur.invoiceDate)) throw new SaleRefusal(refuse.payment({ code: "DATE_BEFORE_DOCUMENT", message: `The invoice is dated ${day(cur.invoiceDate)}. The payment can't be dated before it.`, field: "paidOn" }));
         if (amount && amount.gt(prep.priced.total)) throw new SaleRefusal(refuse.payment({ code: "OVER_DUE", message: `The invoice is only ${prep.priced.total.toString()}. Take at most that now.`, field: "amount" }));
         return { replayed: false, lines: stock };
       }
@@ -718,7 +749,7 @@ export async function issueInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "Sale", entityId: id, action: "ISSUE",
         oldValue: { status: "DRAFT" },
-        newValue: { ...snapshotOf(header, rows), status: "ISSUED", number, stock: stock.map((l) => ({ itemId: l.itemId, quantity: l.needed })) },
+        newValue: { ...snapshotOf(header, rows), status: "ISSUED", number, stock: stock.map((l) => ({ itemId: l.itemId, quantity: l.needed })), ...(credit ? { creditLimitOverride: credit } : {}) },
       });
       if (pay && amount) {
         // The receipt in the same transaction: if it is refused the invoice is not issued either.
@@ -748,7 +779,8 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
   if (closed) throw new SaleRefusal(refuse.monthClosed(closed));
   const settled = (await settledOn(tx, co, "SALE", [cur.id])).get(cur.id);
   if (settled?.notes) throw new SaleRefusal(refuse.hasNotes(await activeNoteNumbers(tx, cur.id)));
-  const paid = settled?.paid.gt(0) ? settled.paid : undefined;
+  const applied = settled?.paid.plus(settled.credited); // credit here is from another document's note
+  const paid = applied?.gt(0) ? applied : undefined;
   if (paid && dueOf(cur.total, settled).isZero()) throw new SaleRefusal(refuse.fullyPaid());
   const contact = await loadContact(tx, co, v.contactId, lock);
   const same = contact.id === cur.contactId;
@@ -778,7 +810,10 @@ async function prepareAmend(tx: StockTx, co: string, v: AmendIn, cur: SaleRow, l
 
   // Paid money stays with this customer and can't exceed the new total.
   if (paid) {
-    if (!same) throw new SaleRefusal(refuse.hasPayments((await paymentsOn(tx, co, "SALE", cur.id)).map((p) => p.number), "Take them off before changing the customer."));
+    if (!same) {
+      const settledBy = [...(await paymentsOn(tx, co, "SALE", cur.id)).map((p) => p.number), ...(await creditsOn(tx, co, "SALE", cur.id))];
+      throw new SaleRefusal(refuse.hasPayments(settledBy, "Take them off before changing the customer."));
+    }
     if (prep.priced.total.lt(paid)) throw new SaleRefusal(refuse.belowPaid(paid, prep.priced.total));
   }
 
@@ -830,9 +865,13 @@ export function previewAmend(ctx: Ctx, input: unknown): Promise<SaleResult<Amend
       lines: linePreviews(a.prep.priced),
       stock,
       shortages: shortOf(stock),
+      creditLimit: await overLimit(client, ctx.companyId, a.header.contactId, addedBy(cur, a.header)),
     };
   });
 }
+
+/** What an edit adds to the customer's dues: the increase, or the whole total for a new customer. */
+const addedBy = (cur: SaleRow, next: Header) => (next.contactId === cur.contactId ? next.total.minus(cur.total) : next.total);
 
 /**
  * Edits an issued invoice (any member): buyer, lines and note change; the number
@@ -851,6 +890,8 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
     const co = ctx.companyId;
     const work = async (tx: StockTx) => {
       const lock = !v.dryRun;
+      // An edit that changes the customer locks both.
+      if (lock) await lockBuyers(tx, co, [(await lockSale(tx, co, v.id, false)).contactId, v.contactId]);
       const cur = await lockSale(tx, co, v.id, lock);
       checkAmendable(cur, v.version);
       if (!v.dryRun && v.reason.length < 3) throw new SaleRefusal(refuse.amendReason());
@@ -858,6 +899,8 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
       if (a.noChange) throw new SaleRefusal(refuse.noChange());
       const stock = a.stock.filter((l) => !new Decimal(l.needed).isZero());
       if (shortOf(stock).length) throw insufficient(shortOf(stock), true);
+      const credit = await overLimit(tx, co, a.header.contactId, addedBy(cur, a.header));
+      checkLimit(credit, role, v.overLimit);
 
       const newNo = cur.amendCount + 1;
       const note = `Invoice ${cur.number} edited`;
@@ -896,7 +939,7 @@ export async function amendInvoice(ctx: Ctx, input: unknown): Promise<SaleResult
         companyId: co, userId: ctx.userId, entity: "Sale", entityId: cur.id, action: "AMEND",
         oldValue: { ...a.before, number: cur.number, amendCount: cur.amendCount },
         newValue: {
-          ...a.after, number: cur.number, amendCount: newNo, reason: v.reason, source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
+          ...a.after, number: cur.number, amendCount: newNo, reason: v.reason, ...(credit ? { creditLimitOverride: credit } : {}), source: ctx.source, agentId: ctx.source === "AGENT" ? ctx.agentId : null,
           stock: [...back, ...out].map((m) => ({ itemId: m.itemId, quantity: text(m.quantity), key: m.idempotencyKey })),
         },
       });
@@ -935,7 +978,8 @@ export async function cancelInvoice(ctx: Ctx, input: unknown): Promise<SaleResul
       const notes = await activeNoteNumbers(tx, id);
       if (notes.length) throw new SaleRefusal(refuse.hasNotes(notes));
       const payments = await paymentsOn(tx, co, "SALE", id);
-      if (payments.length) throw new SaleRefusal(refuse.hasPayments(payments.map((p) => p.number), "Take them off the invoice first."));
+      const settledBy = [...payments.map((p) => p.number), ...(await creditsOn(tx, co, "SALE", id))]; // another note's credit counts too
+      if (settledBy.length) throw new SaleRefusal(refuse.hasPayments(settledBy, "Take them off the invoice first."));
 
       const held = await currentMovements(tx, cur);
       const moves: MovementLine[] = held.map((m) => ({

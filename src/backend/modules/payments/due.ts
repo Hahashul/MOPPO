@@ -61,6 +61,14 @@ export async function paymentSummary(tx: StockTx, companyId: string, kind: DocKi
   return { paid: s.paid.toString(), credited: s.credited.toString(), debitNotes: s.debits.toString(), due: dueOf(total, s).toString(), payments };
 }
 
+/** The numbers of notes whose credit sits on this document. */
+export async function creditsOn(tx: StockTx, companyId: string, kind: DocKind, id: string): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ number: string }[]>`
+    SELECT DISTINCT n.number FROM "PaymentAllocation" a JOIN "Note" n ON n.id = a."noteId"
+    WHERE a."companyId" = ${companyId} AND a.${COLUMN[kind]} = ${id} AND a."removedAt" IS NULL ORDER BY n.number`;
+  return rows.map((r) => r.number);
+}
+
 /** The active payments on one document, oldest first. */
 export async function paymentsOn(tx: StockTx, companyId: string, kind: DocKind, id: string): Promise<DocumentPayment[]> {
   const rows = await tx.$queryRaw<{ allocationId: string; paymentId: string; number: string; paidOn: Date; mode: string; amount: Decimal }[]>`
@@ -149,7 +157,7 @@ export async function onAccountOf(tx: StockTx, co: string, d: Direction, contact
     SELECT "contactId" AS id, SUM(free) AS total, COALESCE(SUM(free) FILTER (WHERE note), 0) AS notes FROM (
       SELECT x."contactId", x.amount - COALESCE(a.used, 0) AS free, false AS note
       FROM "Payment" x LEFT JOIN ${used("paymentId")} a ON a.id = x.id
-      WHERE x."companyId" = ${co} AND x.direction = ${d}::"PaymentDirection" AND x.status = 'ACTIVE' ${mine}
+      WHERE x."companyId" = ${co} AND x.direction = ${d}::"PaymentDirection" AND x.status = 'ACTIVE' AND NOT x."isRefund" ${mine}
       UNION ALL
       SELECT x."contactId", x.total - COALESCE(a.used, 0), true
       FROM "Note" x LEFT JOIN ${used("noteId")} a ON a.id = x.id

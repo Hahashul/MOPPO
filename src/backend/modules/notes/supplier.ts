@@ -483,7 +483,7 @@ export async function cancelSupplierReturn(ctx: Ctx, input: unknown): Promise<No
       const usedElsewhere = await tx.paymentAllocation.count({
         where: { noteId: note.id, removedAt: null, OR: [{ purchaseId: null }, { purchaseId: { not: note.purchaseId } }] },
       });
-      if (usedElsewhere) throw refuse("CREDIT_USED", "Its credit is already used on another bill.");
+      if (usedElsewhere) throw refuse("CREDIT_USED", "Its credit is already used on another bill or refunded. Take that off first.");
 
       const sent = note.lines.filter((l) => l.condition === "GOOD");
       const moves: MovementLine[] = sent.map((l) => ({
@@ -576,7 +576,8 @@ async function viewOf(client: Db, id: string): Promise<SupplierReturnView> {
     usedOnBill: text(sum(n.allocations.filter((a) => a.purchaseId === bill.id).map((a) => a.amount))),
     usedElsewhere: n.allocations
       .filter((a) => a.purchaseId && a.purchaseId !== bill.id)
-      .map((a) => ({ purchaseId: a.purchaseId as string, number: a.purchase?.number ?? "", amount: text(a.amount) })),
+      .map((a) => ({ allocationId: a.id, purchaseId: a.purchaseId as string, number: a.purchase?.number ?? "", amount: text(a.amount) })),
+    refunded: text(sum(n.allocations.filter((a) => a.refundId).map((a) => a.amount))),
     unused: text(active ? n.total.minus(sum(n.allocations.map((a) => a.amount))) : ZERO),
     stock: moves.map((m) => {
       const line = n.lines.find((l) => l.lineNo === lineNoOfKey(m.idempotencyKey));

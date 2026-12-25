@@ -386,7 +386,7 @@ export const purchaseViewSchema = z.object({
   due: decimalText, // total less paid and credited
   returns: z.array(z.object({ id: z.string(), number: z.string(), date: z.string(), total: decimalText, short: z.boolean(), cancelled: z.boolean() })),
   payments: z.array(
-    z.object({ allocationId: z.string(), paymentId: z.string(), number: z.string(), paidOn: z.string(), mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "CHEQUE", "OTHER"]), amount: decimalText })
+    z.object({ allocationId: z.string(), paymentId: z.string(), number: z.string(), paidOn: z.string(), mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "CHEQUE", "OTHER", "SET_OFF"]), amount: decimalText })
   ),
   // What was typed from the supplier's bill (refill the boxes with these); null: worked out.
   billCgst: decimalText.nullable(),

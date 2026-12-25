@@ -39,6 +39,12 @@ export const PAYMENT_ERROR_CODES = [
   "TOO_MANY_LINES",
   "KEY_REUSED",
   "DATE_BEFORE_DOCUMENT",
+  "CREDIT_NOT_FOUND",
+  "CREDIT_SHORT",
+  "REFUNDED",
+  "SET_OFF_LINE",
+  "REFUND_LINE",
+  "NOT_BOTH",
 ] as const;
 
 export type PaymentError = {
@@ -56,7 +62,8 @@ export const MAX_ALLOCATIONS = 100;
 export const MAX_MONEY = new Decimal("999999999999.99"); // Decimal(14,2)
 export const PAYMENT_PAGE_SIZE = 25;
 export const MODES = ["CASH", "BANK_TRANSFER", "UPI", "CHEQUE", "OTHER"] as const;
-export type Mode = (typeof MODES)[number];
+/** SET_OFF is written by a set-off only; nobody can choose it. */
+export type Mode = (typeof MODES)[number] | "SET_OFF";
 export type Direction = "RECEIVED" | "PAID";
 
 const DOC = { RECEIVED: "invoice", PAID: "bill" } as const;
@@ -109,6 +116,14 @@ export const refuse = {
   cancelled: (): PaymentError => ({ code: "ALREADY_CANCELLED", message: "This payment is cancelled." }),
   stale: (): PaymentError => ({ code: "STALE", message: "Someone else changed this payment. Reload and check the changes." }),
   tooMany: (): PaymentError => ({ code: "TOO_MANY_LINES", message: `A payment can settle up to ${MAX_ALLOCATIONS} documents.`, field: "allocations" }),
+  creditNotFound: (): PaymentError => ({ code: "CREDIT_NOT_FOUND", message: "This credit isn't available. Reload and try again." }),
+  creditShort: (unused: Decimal): PaymentError => ({
+    code: "CREDIT_SHORT", message: `Only ${inr(unused)} of this credit is unused.`, field: "amount", details: { unused: unused.toString() },
+  }),
+  hasRefund: (numbers: string[]): PaymentError => ({ code: "REFUNDED", message: `Money from this payment was refunded (${numbers.join(", ")}). Cancel the refund first.` }),
+  setOffLine: (): PaymentError => ({ code: "SET_OFF_LINE", message: "This is half of a set-off. Cancel the set-off instead." }),
+  refundLine: (): PaymentError => ({ code: "REFUND_LINE", message: "This is a refund. Cancel the refund payment instead." }),
+  notBoth: (): PaymentError => ({ code: "NOT_BOTH", message: "Set-off needs a contact that is both a customer and a supplier.", field: "contactId" }),
   retry: (): PaymentError => ({ code: "RETRY", message: "The connection dropped before the change was saved. Try again; nothing is saved twice." }),
   busy: (): PaymentError => ({ code: "RETRY", message: "The system was busy, so this change wasn't saved. Try again; nothing is saved twice." }),
 };
@@ -122,6 +137,8 @@ export function invalidFrom(issues: readonly { message: string; path: readonly P
 
 export const keys = {
   newPayment: (requestId: string) => `PAY_NEW:${requestId}`,
+  refund: (requestId: string) => `PAY_REFUND:${requestId}`,
+  setOff: (requestId: string, d: Direction) => `PAY_SETOFF:${requestId}:${d}`,
   issuePayment: (saleId: string) => `PAY_ISSUE:${saleId}`, // the receipt taken with "issue and take payment": one per invoice
 };
 
@@ -194,6 +211,51 @@ export const cancelInput = z.object({
 });
 export type CancelInput = z.input<typeof cancelInput>;
 
+/** Puts a credit note's (or supplier return's) unused credit on other invoices or bills. */
+export const applyCreditInput = z.object({ noteId: id("Choose a credit."), allocations: z.array(allocationInput).min(1, "Choose an invoice or bill to settle."), dryRun });
+export type ApplyCreditInput = z.input<typeof applyCreditInput>;
+
+export const removeCreditInput = z.object({
+  noteId: id("Choose a credit."),
+  allocationId: id("Choose an allocation."),
+  reason: z.string().trim().max(200, "Keep the reason to 200 characters.").default(""),
+  dryRun,
+});
+export type RemoveCreditInput = z.input<typeof removeCreditInput>;
+
+/** Money back against one unused credit: a note, or a payment with money on account. */
+export const refundInput = z
+  .object({
+    requestId: z.uuid({ message: "requestId must be a UUID made once per new refund." }),
+    noteId: id("Choose a credit.").optional(),
+    paymentId: id("Choose a credit.").optional(),
+    amount: z.string({ message: "Enter an amount." }).trim(),
+    mode: z.string({ message: "Choose how it was paid." }).trim(),
+    reference: z.string().trim().max(60, "Keep the reference to 60 characters.").default(""),
+    paidOn: z.string({ message: "Enter the refund date." }).trim().refine(isoDate, "Enter a valid refund date."),
+    note: z.string().trim().max(500, "Keep the note to 500 characters.").default(""),
+    dryRun,
+  })
+  .refine((v) => !v.noteId !== !v.paymentId, { message: "Choose the one credit to refund.", path: ["noteId"] });
+export type RefundInput = z.input<typeof refundInput>;
+
+/** One amount taken off what the contact owes (invoices) and off what we owe them (bills). */
+export const setOffInput = z.object({
+  requestId: z.uuid({ message: "requestId must be a UUID made once per new set-off." }),
+  contactId: id("Choose a contact."),
+  amount: z.string({ message: "Enter an amount." }).trim(),
+  paidOn: z.string({ message: "Enter the date." }).trim().refine(isoDate, "Enter a valid date."),
+  note: z.string().trim().max(500, "Keep the note to 500 characters.").default(""),
+  receivables: z.array(allocationInput).min(1, "Choose the invoices to clear."), // must add up to amount
+  payables: z.array(allocationInput).min(1, "Choose the bills to clear."), // must add up to amount
+  dryRun,
+});
+export type SetOffInput = z.input<typeof setOffInput>;
+
+/** `side`: RECEIVED is what we hold for a customer, PAID what a supplier holds of ours. */
+export const creditsInput = z.object({ contactId: id("Choose a contact."), side: z.enum(["RECEIVED", "PAID"]) });
+export type CreditsInput = z.input<typeof creditsInput>;
+
 // ---------- Read inputs (lenient: a mistyped URL shows the normal list) ----------
 
 export const idInput = z.object({ id: id("Choose a payment.") });
@@ -222,7 +284,7 @@ type Person = { userId: string | null; name: string | null };
 
 export type AllocationView = {
   id: string;
-  documentType: "SALE" | "PURCHASE" | "OPENING"; // OPENING: an old balance; link it to the contact
+  documentType: "SALE" | "PURCHASE" | "OPENING" | "REFUND"; // OPENING: an old balance; link it to the contact. REFUND: documentId is the refund payment
   documentId: string;
   documentNumber: string | null;
   documentTotal: DecimalText;
@@ -256,6 +318,9 @@ export type PaymentView = {
   createdBy: Person;
   source: "USER" | "AGENT";
   agentId: string | null;
+  isRefund: boolean;
+  refundOf: { noteId: string | null; paymentId: string | null; number: string } | null; // a refund: the credit it used
+  setOffWith: { paymentId: string; number: string } | null; // a set-off: the other half; cancelling either cancels both
   can: { allocate: boolean; removeAllocation: boolean; cancel: boolean };
 };
 
@@ -285,6 +350,7 @@ export type PaymentRow = {
   onAccount: DecimalText;
   mode: Mode;
   reference: string | null;
+  isRefund: boolean;
 };
 
 export type PaymentList = {
@@ -320,6 +386,25 @@ export type BalanceSide = {
 
 /** Receivable: customer invoices and receipts. Payable: supplier bills and payments. A contact of type BOTH has both. */
 export type ContactBalance = { contactId: string; contactName: string; type: "CUSTOMER" | "SUPPLIER" | "BOTH"; receivable: BalanceSide; payable: BalanceSide | null }; // payable null: the person may not see suppliers
+
+export type Credit = {
+  noteId: string | null; // one of noteId and paymentId is set
+  paymentId: string | null;
+  number: string;
+  date: string;
+  total: DecimalText;
+  unused: DecimalText;
+};
+
+export type CreditChange = { noteId: string; unused: DecimalText; changes: PaymentPreview["changes"] }; // unused: what is left after (or would be)
+
+export type SetOffChange = {
+  receipt: PaymentView | null; // null: a dry run
+  payment: PaymentView | null;
+  receivableChanges: PaymentPreview["changes"];
+  payableChanges: PaymentPreview["changes"];
+  replayed: boolean;
+};
 
 /** A person's payments on one invoice or bill, for its view. */
 export type DocumentPayment = { allocationId: string; paymentId: string; number: string; paidOn: string; mode: Mode; amount: DecimalText };
