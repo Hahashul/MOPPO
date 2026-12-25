@@ -130,6 +130,27 @@ describe("cash and bank", () => {
     expect(JSON.stringify(history)).not.toContain("123456789012");
   });
 
+  it("lists cancelled rows only when asked, and they move no balance", async () => {
+    const account = ok(await saveAccount(owner, { name: "QA Cancelled", kind: "BANK", openingBalance: "0", openingDate: "2026-12-01" }));
+    const enter = async (amount: string, date: string) =>
+      ok(await recordEntry(owner, { kind: "IN", accountId: account.id, amount, date, category: "OTHER", requestId: randomUUID() })).id;
+    const gone = await enter("5", "2026-12-02");
+    await enter("20", "2026-12-03");
+    ok(await cancelEntry(owner, { id: gone, reason: "QA mistake" }));
+    const c = await contact();
+    const paid = ok(await pay(owner, c.id, "7", "UPI", { accountId: account.id, paidOn: "2026-12-04" })).payment!;
+    ok(await cancelPayment(owner, { id: paid.id, version: paid.version, reason: "QA mistake" }));
+
+    expect(ok(await dayBook(owner, { accountId: account.id }))).toMatchObject({ total: 1, rows: [{ balance: "20", cancelled: false }] });
+    const all = ok(await dayBook(owner, { accountId: account.id, includeCancelled: true }));
+    expect(all.total).toBe(3);
+    expect(all.rows.map((r) => [r.moneyIn, r.balance, r.cancelled, r.counted])).toEqual([
+      ["5", "0", true, false], ["20", "20", false, true], ["7", "20", true, false],
+    ]);
+    expect(ok(await dayBook(owner, { accountId: account.id, includeCancelled: true, from: "2026-12-03" })).broughtForward).toBe("0");
+    expect(ok(await moneyOverview(owner)).accounts.find((a) => a.id === account.id)!.balance).toBe("20");
+  });
+
   it("keeps one cash and one bank account, names unique, and staff out", async () => {
     expect(code(await saveAccount(owner, { name: "cash", kind: "CASH" }))).toBe("NAME_TAKEN");
     expect(code(await setAccountActive(owner, { id: cash, active: false }))).toBe("LAST_ACCOUNT");

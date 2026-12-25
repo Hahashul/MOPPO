@@ -28,22 +28,22 @@ const dayDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const text = (d: Decimal) => d.toString();
 
 /** Every active movement of money, one row per account it touches; `change` is what it does to that account. */
-const moves = (co: string) => Prisma.sql`
+const moves = (co: string, withCancelled = false) => Prisma.sql`
   SELECT "accountId" AS account, 'PAYMENT' AS source, id, "paidOn" AS date, "createdAt" AS at,
          CASE WHEN "isRefund" THEN 'REFUND' WHEN direction = 'RECEIVED' THEN 'RECEIPT' ELSE 'PAYMENT' END AS type,
          number, "contactName" AS party, NULL::text AS category, note,
-         CASE WHEN direction = 'RECEIVED' THEN amount ELSE -amount END AS change
-    FROM "Payment" WHERE "companyId" = ${co} AND status = 'ACTIVE' AND "accountId" IS NOT NULL
+         CASE WHEN direction = 'RECEIVED' THEN amount ELSE -amount END AS change, status::text = 'CANCELLED' AS cancelled
+    FROM "Payment" WHERE "companyId" = ${co} AND (status = 'ACTIVE' OR ${withCancelled}) AND "accountId" IS NOT NULL
   UNION ALL
   SELECT e."accountId", 'ENTRY', e.id, e.date, e."createdAt",
          CASE e.kind WHEN 'IN' THEN 'MONEY_IN' WHEN 'OUT' THEN 'MONEY_OUT' ELSE 'TRANSFER' END,
-         NULL, t.name, e.category, e.note, CASE WHEN e.kind = 'IN' THEN e.amount ELSE -e.amount END
+         NULL, t.name, e.category, e.note, CASE WHEN e.kind = 'IN' THEN e.amount ELSE -e.amount END, e.status::text = 'CANCELLED'
     FROM "MoneyEntry" e LEFT JOIN "MoneyAccount" t ON t.id = e."toAccountId"
-    WHERE e."companyId" = ${co} AND e.status = 'ACTIVE'
+    WHERE e."companyId" = ${co} AND (e.status = 'ACTIVE' OR ${withCancelled})
   UNION ALL
-  SELECT e."toAccountId", 'ENTRY', e.id, e.date, e."createdAt", 'TRANSFER', NULL, f.name, NULL, e.note, e.amount
+  SELECT e."toAccountId", 'ENTRY', e.id, e.date, e."createdAt", 'TRANSFER', NULL, f.name, NULL, e.note, e.amount, e.status::text = 'CANCELLED'
     FROM "MoneyEntry" e JOIN "MoneyAccount" f ON f.id = e."accountId"
-    WHERE e."companyId" = ${co} AND e.status = 'ACTIVE' AND e."toAccountId" IS NOT NULL`;
+    WHERE e."companyId" = ${co} AND (e.status = 'ACTIVE' OR ${withCancelled}) AND e."toAccountId" IS NOT NULL`;
 
 async function balancesOf(tx: StockTx, co: string): Promise<Map<string, Decimal>> {
   const rows = await tx.$queryRaw<{ id: string; balance: Decimal }[]>`
@@ -226,14 +226,14 @@ export async function dayBook(ctx: Ctx, input: unknown): Promise<MoneyResult<Day
     if (!account) throw new MoneyRefusal(refuse.account());
     const from = v.from ? dayDate(v.from) : null;
     const to = v.to ? dayDate(v.to) : null;
-    const counted = Prisma.sql`(${account.openingDate}::date IS NULL OR date >= ${account.openingDate}::date)`;
-    const mine = Prisma.sql`(${moves(co)}) m WHERE account = ${account.id}`;
+    const counted = Prisma.sql`(${account.openingDate}::date IS NULL OR date >= ${account.openingDate}::date) AND NOT cancelled`;
+    const mine = Prisma.sql`(${moves(co, v.includeCancelled)}) m WHERE account = ${account.id}`;
     const within = Prisma.sql`(${from}::date IS NULL OR date >= ${from}::date) AND (${to}::date IS NULL OR date <= ${to}::date)`;
 
     const [rows, [sums]] = await Promise.all([
       client.$queryRaw<(Omit<DayBookRow, "date" | "moneyIn" | "moneyOut" | "balance"> & { date: Date; change: Decimal; running: Decimal })[]>`
         SELECT * FROM (
-          SELECT source, id, date, at, type, number, party, category, note, change, ${counted} AS counted,
+          SELECT source, id, date, at, type, number, party, category, note, change, cancelled, ${counted} AS counted,
                  SUM(CASE WHEN ${counted} THEN change ELSE 0 END) OVER (ORDER BY date, at, id) AS running
           FROM ${mine}
         ) b WHERE ${within} ORDER BY date, at, id LIMIT ${DAY_BOOK_PAGE_SIZE} OFFSET ${(v.page - 1) * DAY_BOOK_PAGE_SIZE}`,
@@ -257,7 +257,7 @@ export async function dayBook(ctx: Ctx, input: unknown): Promise<MoneyResult<Day
         return {
           source: r.source, id: r.id, date: day(r.date), type: r.type, number: r.number, party: r.party, category: r.category, note: r.note,
           moneyIn: change.gt(0) ? text(change) : "0", moneyOut: change.lt(0) ? text(change.neg()) : "0",
-          balance: text(opening.plus(r.running)), counted: r.counted,
+          balance: text(opening.plus(r.running)), counted: r.counted, cancelled: r.cancelled,
         };
       }),
       total: sums.n, page: v.page, pageCount: Math.max(1, Math.ceil(sums.n / DAY_BOOK_PAGE_SIZE)),

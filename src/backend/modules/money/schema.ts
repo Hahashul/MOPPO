@@ -106,6 +106,7 @@ export const dayBookInput = z.object({
   from: z.string().trim().refine(isoDate).optional().catch(undefined),
   to: z.string().trim().refine(isoDate).optional().catch(undefined),
   page: z.coerce.number().int().min(1).default(1).catch(1),
+  includeCancelled: z.boolean().default(false).catch(false), // listed, but they move no balance
 });
 export type DayBookInput = z.input<typeof dayBookInput>;
 
@@ -145,7 +146,8 @@ export type DayBookRow = {
   moneyIn: DecimalText; // "0" when money went out
   moneyOut: DecimalText;
   balance: DecimalText; // after this row
-  counted: boolean; // false: dated before the opening balance, so it moves nothing
+  counted: boolean; // false: cancelled, or dated before the opening balance, so it moves nothing
+  cancelled: boolean;
 };
 export type DayBook = {
   account: { id: string; name: string; kind: MoneyKind; openingEntered: boolean };

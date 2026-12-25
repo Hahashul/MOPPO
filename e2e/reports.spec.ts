@@ -46,6 +46,14 @@ async function bill(page: Page, item: string, qty: string) {
 }
 
 const stripValue = (page: Page, label: string) => page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+const amount = (text: string) => Number(text.replace(/[^0-9.-]/g, ""));
+// December's taxable sales as the GST summary and the sales register show them.
+async function decemberSales(page: Page) {
+  await page.goto("/reports/gst-summary");
+  const summary = amount(await page.locator('[data-slot="table-row"]').filter({ hasText: "Dec 2026" }).getByRole("cell").nth(1).innerText());
+  await page.goto("/reports/sales-register?from=2026-12-01&to=2026-12-31");
+  return { summary, register: amount(await stripValue(page, "Taxable value (₹)").innerText()) };
+}
 // The filter is named after who the report is about: Customer or Supplier.
 const pickContact = (page: Page, name: string) => pickSearch(page, page.getByRole("combobox", { name: /^(Customer|Supplier)$/ }), name, name);
 const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -87,15 +95,14 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   await row.getByRole("link").first().click();
   await expect(page).toHaveURL(inv.url);
 
-  // The GST summary's December row ties to the registers for December.
+  // The GST summary's December row opens the registers for December. Its taxable sales also count credit and
+  // debit notes (other specs leave some), which the register of invoices does not, so the two are compared by change below.
   await page.goto("/reports/gst-summary");
   const month = page.locator('[data-slot="table-row"]').filter({ hasText: "Dec 2026" }); // not the chart's hidden table
   await expect(month).toBeVisible();
-  const salesValue = (await month.getByRole("cell").nth(1).innerText()).trim();
   await expect(page.getByText("For your accountant to file. Moppo does not file GST.")).toBeVisible();
   await month.getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page).toHaveURL(/sales-register\?from=2026-12-01&to=2026-12-31/);
-  await expect(stripValue(page, "Taxable value (₹)")).toHaveText(salesValue);
 
   // The purchase register and both ageing reports show their contact.
   await page.goto("/reports/purchase-register");
@@ -139,6 +146,13 @@ test("owner: registers tie to GST, CSV, ageing to statement, stock, print", asyn
   await expect(page.locator('[data-slot="table-row"]').filter({ hasText: item })).toBeVisible();
   await page.getByRole("tab", { name: "Movement" }).click();
   await expect(page.locator('[data-slot="table-row"]').filter({ hasText: item })).toBeVisible();
+
+  // One more invoice of 100.00 before tax raises the GST summary and the sales register by the same amount.
+  const before = await decemberSales(page);
+  await invoice(page, item, "1");
+  const after = await decemberSales(page);
+  expect(after.summary - before.summary).toBeCloseTo(100, 2);
+  expect(after.register - before.register).toBeCloseTo(100, 2);
 });
 
 test("a wrong range, an empty range and an unknown contact say so", async ({ page }) => {
