@@ -9,6 +9,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
+import { TakeOffCredit } from "@/frontend/features/payments/credit-dialogs";
 import { TotalsRows } from "@/frontend/features/sales/Totals";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
 import { CONDITION_LABEL, KIND_LABEL } from "./labels";
@@ -17,7 +18,7 @@ import { NoteStatus } from "./NoteStatus";
 
 const LINK = "inline-block py-0.5 text-primary underline-offset-4 hover:underline";
 
-export function NoteViewPage({ note }: { note: NoteView }) {
+export function NoteViewPage({ note, canManage }: { note: NoteView; canManage: boolean }) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -131,9 +132,18 @@ export function NoteViewPage({ note }: { note: NoteView }) {
                       <dt className="text-muted-foreground">
                         Used on <Link href={`/sales/${u.saleId}`} className={LINK}>{u.number}</Link>
                       </dt>
-                      <dd>{formatMoney(u.amount)}</dd>
+                      <dd className="flex items-center gap-2">
+                        {formatMoney(u.amount)}
+                        {canManage && <TakeOffCredit noteId={note.id} allocationId={u.allocationId} number={u.number} side="RECEIVED" />}
+                      </dd>
                     </div>
                   ))}
+                  {Number(note.refunded) > 0 && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Refunded</dt>
+                      <dd>{formatMoney(note.refunded)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Not used yet</dt>
                     <dd className="font-medium">{formatMoney(note.unused)}</dd>

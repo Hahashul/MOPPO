@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { refuse, type SaleView, type StockCheckLine } from "@/backend/modules/sales/schema";
+import { refuse, type SaleView, type StockCheckLine, type OverLimit } from "@/backend/modules/sales/schema";
 import { Alert, AlertDescription } from "@/frontend/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
@@ -50,9 +50,9 @@ function CancelledNote({ sale }: { sale: SaleView }) {
   );
 }
 
-type Props = { sale: SaleView; shortages: StockCheckLine[]; canEditCompany: boolean };
+type Props = { sale: SaleView; shortages: StockCheckLine[]; canEditCompany: boolean; creditLimit: OverLimit | null };
 
-export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
+export function SaleViewPage({ sale, shortages, canEditCompany, creditLimit }: Props) {
   // Server component: rendered once per request, so the clock read is stable.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -73,7 +73,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany }: Props) {
           </>
         }
         caption={caption}
-        action={<SaleButtons sale={sale} shortages={shortages} />}
+        action={<SaleButtons sale={sale} shortages={shortages} creditLimit={creditLimit} />}
       />
       <CancelledNote sale={sale} />
       {sale.closed && (

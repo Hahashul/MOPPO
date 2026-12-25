@@ -4,7 +4,7 @@ import { listOpeningDuesAction } from "@/backend/modules/opening/actions";
 import { listRecordActivity } from "@/backend/database/audit";
 import { getContact } from "@/backend/modules/contacts/service";
 import { listFields } from "@/backend/modules/custom-fields/service";
-import { contactBalanceAction, listPaymentsAction } from "@/backend/modules/payments/actions";
+import { contactBalanceAction, listCreditsAction, listPaymentsAction } from "@/backend/modules/payments/actions";
 import { listSalesAction } from "@/backend/modules/sales/actions";
 import { getSupplierSummaryAction, listPurchasesAction } from "@/backend/modules/purchases/actions";
 import { ContactView } from "@/frontend/features/contacts/ContactView";
@@ -19,7 +19,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
 
   const manager = session.role !== "STAFF";
 
-  const [contact, fields, activity, bills, summary, balance, sales, received, paid, old] = await Promise.all([
+  const [contact, fields, activity, bills, summary, balance, sales, received, paid, old, theirs, ours] = await Promise.all([
     getContact(session.companyId, id),
     listFields(session.companyId, "CONTACT"),
     listRecordActivity(session.companyId, "Contact", id),
@@ -32,6 +32,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     // Staff only see money received.
     manager ? listPaymentsAction({ direction: "PAID", contactId: id }) : null,
     listOpeningDuesAction({ contactId: id }),
+    listCreditsAction({ contactId: id, side: "RECEIVED" }),
+    manager ? listCreditsAction({ contactId: id, side: "PAID" }) : null,
   ]);
   if (!contact) notFound();
   if (bills && !bills.ok) throw new Error(bills.error.message);
@@ -41,6 +43,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   if (!received.ok) throw new Error(received.error.message);
   if (paid && !paid.ok) throw new Error(paid.error.message);
   if (!old.ok) throw new Error(old.error.message);
+  if (!theirs.ok) throw new Error(theirs.error.message);
+  if (ours && !ours.ok) throw new Error(ours.error.message);
 
   return (
     <ContactView
@@ -53,6 +57,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       payments={[{ direction: "RECEIVED", list: received.data }, ...(paid ? [{ direction: "PAID" as const, list: paid.data }] : [])]}
       canManage={manager}
       oldBalances={old.data}
+      credits={[...theirs.data.map((c) => ({ ...c, side: "RECEIVED" as const })), ...(ours?.data.map((c) => ({ ...c, side: "PAID" as const })) ?? [])]}
     />
   );
 }

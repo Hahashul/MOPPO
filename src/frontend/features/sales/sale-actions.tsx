@@ -4,12 +4,14 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { discardSaleDraftAction, getSaleAction, issueInvoiceAction } from "@/backend/modules/sales/actions";
+import type { OverLimit } from "@/backend/modules/sales/schema";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { Input } from "@/frontend/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { Switch } from "@/frontend/components/ui/switch";
 import { MODE_LABELS, type ModeKey } from "@/frontend/features/payments/labels";
 import { formatMoney } from "@/frontend/features/items/format";
+import { indiaToday } from "@/frontend/features/stock/format";
 import { failMessage, NOT_SAVED } from "./lookups";
 
 type DiscardProps = {
@@ -65,10 +67,10 @@ export function DiscardDialog({ id, version, open, onOpenChange, onDiscarded }: 
   );
 }
 
-type IssueProps = { id: string; version: number; total: string; open: boolean; onOpenChange: (open: boolean) => void };
+type IssueProps = { id: string; version: number; total: string; creditLimit: OverLimit | null; open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Asks once, then issues: the invoice gets its number and the stock goes out. */
-export function IssueDialog({ id, version, total, open, onOpenChange }: IssueProps) {
+export function IssueDialog({ id, version, total, creditLimit, open, onOpenChange }: IssueProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,9 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
   const [amount, setAmount] = useState(total);
   const [mode, setMode] = useState<ModeKey>("CASH");
   const [reference, setReference] = useState("");
+  const [paidOn, setPaidOn] = useState(indiaToday);
+  // The service refused over the credit limit and this person may continue anyway.
+  const [overLimit, setOverLimit] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   function issue() {
@@ -86,9 +91,10 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
     setFieldError(null);
     startTransition(async () => {
       try {
-        const payment = paidNow ? { amount: amount.trim(), mode, reference: reference.trim() || undefined } : undefined;
-        const res = await issueInvoiceAction({ id, version, payment });
+        const payment = paidNow ? { amount: amount.trim(), mode, reference: reference.trim() || undefined, paidOn: paidOn || undefined } : undefined;
+        const res = await issueInvoiceAction({ id, version, payment, overLimit });
         if (!res.ok) {
+          setOverLimit(res.error.code === "CREDIT_LIMIT" && res.error.details?.canOverride === "yes");
           if (res.error.field?.startsWith("payment.")) setFieldError({ field: res.error.field, message: failMessage(res.error) });
           else setError(failMessage(res.error));
           // A shortage or a stale version: the page then shows the current state.
@@ -112,12 +118,13 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
       onOpenChange={(o) => {
         setError(null);
         setFieldError(null);
+        setOverLimit(false);
         onOpenChange(o);
       }}
       title="Issue this invoice?"
       description="It gets its number and the stock goes out. After this, changes need a reason."
       cancelLabel="Not yet"
-      confirmLabel={paidNow ? "Issue and take payment" : "Issue invoice"}
+      confirmLabel={overLimit ? "Issue anyway" : paidNow ? "Issue and take payment" : "Issue invoice"}
       destructive={false}
       pendingLabel="Issuing…"
       pending={pending}
@@ -125,6 +132,11 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
       onConfirm={issue}
     >
       <div className="space-y-3">
+        {creditLimit && !paidNow && !error && (
+          <p className="text-sm text-destructive">
+            This takes the customer {formatMoney(creditLimit.over)} over their credit limit of {formatMoney(creditLimit.limit)}.
+          </p>
+        )}
         <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
           Paid now
           <Switch
@@ -145,6 +157,11 @@ export function IssueDialog({ id, version, total, open, onOpenChange }: IssuePro
               </label>
               <Input id="paid-amount" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setFieldError(null); }} aria-invalid={fieldError?.field === "payment.amount" || undefined} className="h-11 sm:h-9" />
               {fieldError?.field === "payment.amount" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="paid-on" className="text-sm font-medium">Payment date</label>
+              <Input id="paid-on" type="date" value={paidOn} max={indiaToday()} onChange={(e) => { setPaidOn(e.target.value); setFieldError(null); }} aria-invalid={fieldError?.field === "payment.paidOn" || undefined} className="h-11 sm:h-9" />
+              {fieldError?.field === "payment.paidOn" && <p role="alert" className="text-sm text-destructive">{fieldError.message}</p>}
             </div>
             <div className="space-y-1">
               <label htmlFor="paid-mode" className="text-sm font-medium">How was it paid</label>

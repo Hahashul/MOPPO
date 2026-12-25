@@ -13,8 +13,9 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
-import type { ContactBalance as Balance } from "@/backend/modules/payments/schema";
+import type { ContactBalance as Balance, Credit, Direction } from "@/backend/modules/payments/schema";
 import { ContactBalance } from "@/frontend/features/payments/ContactBalance";
+import { ContactCredits } from "@/frontend/features/payments/ContactCredits";
 import { SupplierBills } from "@/frontend/features/purchases/SupplierBills";
 import type { OpeningList } from "@/backend/modules/opening/schema";
 import { ContactOldBalances } from "@/frontend/features/opening/ContactOldBalances";
@@ -48,13 +49,14 @@ type Props = {
   payments: { direction: "RECEIVED" | "PAID"; list: PaymentList }[];
   canManage: boolean;
   oldBalances: OpeningList;
+  credits: (Credit & { side: Direction })[];
 };
 
 function formatRupees(value: { toString(): string }) {
   return `₹${Number(value.toString()).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-export function ContactView({ contact, fields, activity, purchases, balance, sales, payments, canManage, oldBalances }: Props) {
+export function ContactView({ contact, fields, activity, purchases, balance, sales, payments, canManage, oldBalances, credits }: Props) {
   const addr = (contact.address ?? {}) as { line1?: string; city?: string; state?: string; pincode?: string };
   const custom = (contact.customFields ?? {}) as Record<string, unknown>;
   const typeLabel = CONTACT_TYPE_LABELS[contact.type];
@@ -156,6 +158,12 @@ export function ContactView({ contact, fields, activity, purchases, balance, sal
           {hasBillsSection && <SupplierBills supplierId={contact.id} bills={purchases.bills} />}
           {(contact.type !== "SUPPLIER" || sales.total > 0) && <ContactInvoices contactId={contact.id} sales={sales} />}
           <ContactOldBalances list={oldBalances} addHref={oldBalances.can.add ? `/contacts/old-balances?contact=${contact.id}${contact.type === "SUPPLIER" ? "&direction=PAID" : ""}` : undefined} />
+          <ContactCredits
+            contactId={contact.id}
+            credits={credits}
+            canManage={canManage}
+            canSetOff={contact.type === "BOTH" && Number(balance.receivable.due) > 0 && Number(balance.payable?.due ?? 0) > 0}
+          />
           <ContactPayments contactId={contact.id} lists={payments} />
         </div>
 

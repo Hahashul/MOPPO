@@ -17,7 +17,7 @@ import { PaymentFilters, type PaymentFilterValues } from "./PaymentFilters";
 type Props = { list: PaymentList; filters: PaymentFilterValues; contact: { id: string; name: string } | null; manager: boolean };
 
 const columnsFor = (who: string): RecordColumn<PaymentRow>[] => [
-  { key: "number", header: "Number", primary: true, cell: (r) => r.number },
+  { key: "number", header: "Number", primary: true, cell: (r) => (r.isRefund ? `${r.number} · Refund` : r.number) },
   {
     key: "contact",
     header: who,

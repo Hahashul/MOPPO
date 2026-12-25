@@ -8,6 +8,7 @@ import { PageHeader } from "@/frontend/components/moppo/page-header";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
+import { TakeOffCredit } from "@/frontend/features/payments/credit-dialogs";
 import { RETURN_CONDITION } from "@/frontend/features/notes/labels";
 import { NoteStatus } from "@/frontend/features/notes/NoteStatus";
 import { TotalsRows } from "@/frontend/features/purchases/Totals";
@@ -127,9 +128,18 @@ export function SupplierReturnViewPage({ note }: { note: SupplierReturnView }) {
                       <dt className="text-muted-foreground">
                         Used on <Link href={`/purchases/${u.purchaseId}`} className={LINK}>{u.number}</Link>
                       </dt>
-                      <dd>{formatMoney(u.amount)}</dd>
+                      <dd className="flex items-center gap-2">
+                        {formatMoney(u.amount)}
+                        <TakeOffCredit noteId={note.id} allocationId={u.allocationId} number={u.number} side="PAID" />
+                      </dd>
                     </div>
                   ))}
+                  {Number(note.refunded) > 0 && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Refunded</dt>
+                      <dd>{formatMoney(note.refunded)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Not used yet</dt>
                     <dd className="font-medium">{formatMoney(note.unused)}</dd>

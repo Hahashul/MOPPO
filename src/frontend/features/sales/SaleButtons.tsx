@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { SaleView, StockCheckLine } from "@/backend/modules/sales/schema";
+import type { SaleView, StockCheckLine, OverLimit } from "@/backend/modules/sales/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { CancelDialog } from "./CancelDialog";
 import { DiscardDialog, IssueDialog } from "./sale-actions";
 
-type Props = { sale: Pick<SaleView, "id" | "number" | "version" | "status" | "can" | "totals">; shortages: StockCheckLine[] };
+type Props = { sale: Pick<SaleView, "id" | "number" | "version" | "status" | "can" | "totals">; shortages: StockCheckLine[]; creditLimit: OverLimit | null };
 
 /** The invoice view's header actions. */
-export function SaleButtons({ sale, shortages }: Props) {
+export function SaleButtons({ sale, shortages, creditLimit }: Props) {
   const router = useRouter();
   const [issuing, setIssuing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -44,7 +44,7 @@ export function SaleButtons({ sale, shortages }: Props) {
           Issue invoice
         </Button>
       )}
-      <IssueDialog id={sale.id} version={sale.version} total={sale.totals.total} open={issuing} onOpenChange={setIssuing} />
+      <IssueDialog id={sale.id} version={sale.version} total={sale.totals.total} creditLimit={creditLimit} open={issuing} onOpenChange={setIssuing} />
       <DiscardDialog id={sale.id} version={sale.version} open={discarding} onOpenChange={setDiscarding} onDiscarded={() => router.push("/sales")} />
       {cancelling && <CancelDialog id={sale.id} number={sale.number!} version={sale.version} onClose={() => setCancelling(false)} />}
     </>

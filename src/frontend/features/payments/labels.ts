@@ -7,4 +7,5 @@ export const DIRECTION = {
   PAID: { noun: "payment", who: "Supplier", docs: "bills", doc: "bill", record: "Record payment", path: "paid", due: "you owe" },
 } as const;
 
-export const modeLabel = (mode: string) => MODE_LABELS[mode as ModeKey] ?? mode;
+/** SET_OFF is written by a set-off only, so it is not in the list a person chooses from. */
+export const modeLabel = (mode: string) => (mode === "SET_OFF" ? "Set-off" : (MODE_LABELS[mode as ModeKey] ?? mode));

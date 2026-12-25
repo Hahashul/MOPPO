@@ -19,6 +19,11 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
   const d = DIRECTION[payment.direction];
   const cancelled = payment.status === "CANCELLED";
   const docPath = payment.direction === "RECEIVED" ? "sales" : "purchases";
+  // A refund goes the other way: money out to a customer, money in from a supplier.
+  const who = payment.isRefund ? DIRECTION[payment.direction === "PAID" ? "RECEIVED" : "PAID"].who : d.who;
+  const creditHref = payment.refundOf?.paymentId
+    ? `/payments/${payment.refundOf.paymentId}`
+    : `/${payment.direction === "PAID" ? "notes" : "supplier-returns"}/${payment.refundOf?.noteId}`;
   const active = payment.allocations.filter((a) => !a.removedAt);
   const removed = payment.allocations.filter((a) => a.removedAt);
 
@@ -31,6 +36,7 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
           <>
             <StatusChip status={payment.status} />
             <Badge className="text-foreground">{payment.direction === "RECEIVED" ? "Received" : "Paid"}</Badge>
+            {payment.isRefund && <Badge className="text-foreground">Refund</Badge>}
           </>
         }
         caption={`${payment.direction === "RECEIVED" ? "From" : "To"} ${payment.contactName}`}
@@ -55,7 +61,7 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
               <DetailList
                 items={[
                   {
-                    label: d.who,
+                    label: who,
                     value: (
                       <Link href={`/contacts/${payment.contactId}`} className={LINK}>
                         {payment.contactName}
@@ -66,12 +72,14 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
                   { label: "Mode", value: modeLabel(payment.mode) },
                   { label: "Reference", value: payment.reference },
                   { label: "Recorded", value: [payment.createdBy.name, formatDayTime(payment.createdAt)].filter(Boolean).join(" · ") },
+                  ...(payment.refundOf ? [{ label: "Refund of", value: <Link href={creditHref} className={LINK}>{payment.refundOf.number}</Link> }] : []),
+                  ...(payment.setOffWith ? [{ label: "Set off with", value: <Link href={`/payments/${payment.setOffWith.paymentId}`} className={LINK}>{payment.setOffWith.number}</Link> }] : []),
                   { label: "Note", value: payment.note, wide: true },
                 ]}
               />
             </CardContent>
           </Card>
-          <Card>
+          {!payment.isRefund && <Card>
             <CardHeader>
               <CardTitle>Settles</CardTitle>
             </CardHeader>
@@ -86,6 +94,7 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
                         <p className="font-medium">
                           <Link href={a.documentType === "OPENING" ? `/contacts/${payment.contactId}` : a.documentType === "REFUND" ? `/payments/${a.documentId}` : `/${docPath}/${a.documentId}`} className={LINK}>
                             {a.documentType === "OPENING" && "Old balance "}
+                            {a.documentType === "REFUND" && "Refund "}
                             {a.documentNumber ?? d.doc}
                           </Link>
                         </p>
@@ -101,14 +110,14 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
                       </div>
                       <div className="flex items-center gap-3">
                         <span className={`tabular-nums ${a.removedAt ? "text-muted-foreground line-through" : ""}`}>{formatMoney(a.amount)}</span>
-                        {payment.can.removeAllocation && !a.removedAt && <RemoveAllocation payment={payment} allocationId={a.id} documentNumber={a.documentNumber} />}
+                        {payment.can.removeAllocation && !a.removedAt && a.documentType !== "REFUND" && <RemoveAllocation payment={payment} allocationId={a.id} documentNumber={a.documentNumber} />}
                       </div>
                     </li>
                   ))}
                 </ul>
               )}
             </CardContent>
-          </Card>
+          </Card>}
         </div>
 
         <div className="space-y-6">
@@ -119,8 +128,12 @@ export function PaymentViewPage({ payment }: { payment: PaymentView }) {
             <CardContent>
               <dl className="space-y-2 text-sm tabular-nums">
                 <Row label="Amount" value={formatMoney(payment.amount)} />
-                <Row label="Settles" value={formatMoney(payment.allocated)} />
-                <Row label="Not yet matched" value={formatMoney(payment.onAccount)} strong />
+                {!payment.isRefund && (
+                  <>
+                    <Row label="Settles" value={formatMoney(payment.allocated)} />
+                    <Row label="Not yet matched" value={formatMoney(payment.onAccount)} strong />
+                  </>
+                )}
               </dl>
             </CardContent>
           </Card>

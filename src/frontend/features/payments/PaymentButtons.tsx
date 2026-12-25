@@ -7,7 +7,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { AllocateDialog, CancelPaymentDialog } from "./payment-dialogs";
 
 /** The payment view's header actions. */
-export function PaymentButtons({ payment }: { payment: Pick<PaymentView, "id" | "number" | "version" | "direction" | "contactId" | "can" | "onAccount"> }) {
+export function PaymentButtons({ payment }: { payment: Pick<PaymentView, "id" | "number" | "version" | "direction" | "contactId" | "can" | "onAccount" | "isRefund" | "setOffWith"> }) {
   const [cancelling, setCancelling] = useState(false);
   const [allocating, setAllocating] = useState(false);
   const spare = Number(payment.onAccount) > 0;
@@ -20,7 +20,7 @@ export function PaymentButtons({ payment }: { payment: Pick<PaymentView, "id" | 
       )}
       {payment.can.cancel && (
         <Button variant="outline" onClick={() => setCancelling(true)}>
-          Cancel {payment.direction === "RECEIVED" ? "receipt" : "payment"}
+          Cancel {payment.isRefund ? "refund" : payment.direction === "RECEIVED" ? "receipt" : "payment"}
         </Button>
       )}
       <Button variant="ghost" nativeButton={false} render={<Link href={`/payments${payment.direction === "PAID" ? "?direction=PAID" : ""}`} />}>

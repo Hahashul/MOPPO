@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { allocatePaymentAction, cancelPaymentAction, listOpenDocumentsAction, removeAllocationAction } from "@/backend/modules/payments/actions";
-import type { OpenDocument, PaymentChange, PaymentPreview, PaymentView } from "@/backend/modules/payments/schema";
+import type { OpenDocument, PaymentPreview, PaymentView } from "@/backend/modules/payments/schema";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { Textarea } from "@/frontend/components/ui/textarea";
@@ -17,10 +17,10 @@ import { allocationsOf, SettleLines } from "./SettleLines";
 import { useDryRun } from "./use-dry-run";
 
 type P = Pick<PaymentView, "id" | "number" | "version" | "direction" | "contactId">;
-type Ask = () => Promise<{ ok: true; data: PaymentChange } | { ok: false; error: { code: string; message: string } }>;
+type Ask = () => Promise<{ ok: true; data: unknown } | { ok: false; error: { code: string; message: string } }>;
 
 /** What the change would do to each invoice or bill: due before and after, from the service. */
-function Changes({ preview, docWord }: { preview: PaymentPreview; docWord: string }) {
+export function Changes({ preview, docWord }: { preview: PaymentPreview; docWord: string }) {
   if (preview.changes.length === 0) return <p className="text-sm text-muted-foreground">No {docWord} changes.</p>;
   return (
     <div className="max-h-60 min-w-0 overflow-y-auto">
@@ -47,7 +47,7 @@ function Changes({ preview, docWord }: { preview: PaymentPreview; docWord: strin
 }
 
 /** Runs a write after a dry run showed its effect; closes and refreshes on success. */
-function useChange(onClose: () => void, done: string) {
+export function useChange(onClose: () => void, done: string) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -79,7 +79,7 @@ function useChange(onClose: () => void, done: string) {
 }
 
 /** Cancel a payment: the reason, and what happens to each invoice or bill it had settled. Mount it to open it. */
-export function CancelPaymentDialog({ payment, onClose }: { payment: P; onClose: () => void }) {
+export function CancelPaymentDialog({ payment, onClose }: { payment: P & Pick<PaymentView, "isRefund" | "setOffWith">; onClose: () => void }) {
   const d = DIRECTION[payment.direction];
   const [reason, setReason] = useState("");
   const { error, pending, run } = useChange(onClose, `${payment.number} cancelled.`);
@@ -89,10 +89,16 @@ export function CancelPaymentDialog({ payment, onClose }: { payment: P; onClose:
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && !pending && onClose()}
-      title={`Cancel ${d.noun} ${payment.number}?`}
-      description={`It keeps its number and stays in the list as Cancelled. Any ${d.docs} it settled owe that money again.`}
-      cancelLabel={`Keep ${d.noun}`}
-      confirmLabel={`Cancel ${d.noun}`}
+      title={`Cancel ${payment.isRefund ? "refund" : d.noun} ${payment.number}?`}
+      description={
+        payment.isRefund
+          ? "It keeps its number and stays in the list as Cancelled. The credit it used can be used again."
+          : payment.setOffWith
+            ? `This is half of a set-off. ${payment.setOffWith.number} is cancelled with it, and the invoices and bills owe that money again.`
+            : `It keeps its number and stays in the list as Cancelled. Any ${d.docs} it settled owe that money again.`
+      }
+      cancelLabel={`Keep ${payment.isRefund ? "refund" : d.noun}`}
+      confirmLabel={`Cancel ${payment.isRefund ? "refund" : d.noun}`}
       pendingLabel="Cancelling…"
       pending={pending}
       confirmDisabled={!result?.ok || reason.trim().length < 3}
@@ -103,7 +109,7 @@ export function CancelPaymentDialog({ payment, onClose }: { payment: P; onClose:
       <FormField label="Reason" required id="cancel-reason" hint="Shown on the payment.">
         <Textarea id="cancel-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormField>
-      {result?.ok && result.preview ? <Changes preview={result.preview} docWord={d.doc} /> : !shown && <Skeleton className="h-16" aria-label="Loading" />}
+      {result?.ok && result.preview ? !payment.isRefund && <Changes preview={result.preview} docWord={d.doc} /> : !shown && <Skeleton className="h-16" aria-label="Loading" />}
     </ConfirmDialog>
   );
 }

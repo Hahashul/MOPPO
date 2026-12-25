@@ -17,5 +17,5 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const preview = sale.data.status === "DRAFT" ? await previewIssueAction(id) : null;
   const shortages = preview?.ok ? preview.data.shortages : [];
 
-  return <SaleViewPage sale={sale.data} shortages={shortages} canEditCompany={company.data.can.edit} />;
+  return <SaleViewPage sale={sale.data} shortages={shortages} canEditCompany={company.data.can.edit} creditLimit={preview?.ok ? preview.data.creditLimit : null} />;
 }

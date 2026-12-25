@@ -86,6 +86,11 @@ function Changes({ amend }: { amend: AmendPreview | null }) {
   if (amend.noChange) return <p className="text-sm text-muted-foreground">Nothing has changed yet.</p>;
   return (
     <div className="space-y-3 text-sm tabular-nums">
+      {amend.creditLimit && (
+        <p className="text-destructive">
+          {formatMoney(amend.creditLimit.over)} over the credit limit of {formatMoney(amend.creditLimit.limit)}.
+        </p>
+      )}
       <p>
         Total {formatMoney(amend.totalsBefore.total)} → <strong>{formatMoney(amend.totalsAfter.total)}</strong>
       </p>
@@ -133,6 +138,8 @@ export function SaleForm({ sale, today, company }: Props) {
   /** Why saving is blocked until a reload (STALE) or for good (no longer editable). */
   const [blocked, setBlocked] = useState<"stale" | "closed" | null>(null);
   const [leaving, setLeaving] = useState(false);
+  /** The credit-limit refusal an owner or admin may continue past. */
+  const [overLimit, setOverLimit] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const sending = useRef(false);
   useLeaveGuard(pending);
@@ -193,7 +200,7 @@ export function SaleForm({ sale, today, company }: Props) {
     }
   }
 
-  function save() {
+  function save(accepted = false) {
     if (sending.current || blocked) return;
     sending.current = true;
     const lines = draft.lines.filter((l) => !isBlank(l));
@@ -207,13 +214,14 @@ export function SaleForm({ sale, today, company }: Props) {
           lines: lines.map(lineInput),
         };
         const res = amending
-          ? await amendInvoiceAction({ id: saved!.id, version: saved!.version, reason: draft.reason, ...common })
+          ? await amendInvoiceAction({ id: saved!.id, version: saved!.version, reason: draft.reason, overLimit: accepted, ...common })
           : await saveSaleDraftAction({ ...self, invoiceDate: draft.invoiceDate, ...common });
         if (!res.ok) {
           const { code } = res.error;
           if (code === "KEY_REUSED") setRequestId(crypto.randomUUID());
           if (code === "STALE") return setBlocked("stale");
           if (code === "NOT_DRAFT" || code === "NOT_ISSUED" || code === "SALE_CANCELLED") return setBlocked("closed");
+          if (code === "CREDIT_LIMIT" && res.error.details?.canOverride === "yes") return setOverLimit(res.error.message);
           const found = fieldErrors(res.error, lines.map((l) => l.key));
           toast.error(failMessage(res.error), { id: "sale-form" });
           if (code === "RETRY" || Object.keys(found).length === 0) return;
@@ -471,6 +479,20 @@ export function SaleForm({ sale, today, company }: Props) {
           {pending ? "Saving…" : amending ? "Save changes" : "Save draft"}
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={overLimit !== null}
+        onOpenChange={(o) => !o && setOverLimit(null)}
+        title="Over the credit limit"
+        description={overLimit ?? undefined}
+        cancelLabel="Keep editing"
+        confirmLabel="Save anyway"
+        destructive={false}
+        onConfirm={() => {
+          setOverLimit(null);
+          save(true);
+        }}
+      />
 
       <ConfirmDialog
         open={leaving}
