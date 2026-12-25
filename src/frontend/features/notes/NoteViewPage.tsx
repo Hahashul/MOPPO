@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/frontend/components/ui/table";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { EwayBillCard } from "@/frontend/features/challans/EwayBillCard";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -116,6 +117,7 @@ export function NoteViewPage({ note, canManage }: { note: NoteView; canManage: b
               <TotalsRows totals={note.totals} supplyType={note.supplyType} />
             </CardContent>
           </Card>
+          {active && <EwayBillCard key={note.ewayBill.number} doc="NOTE" id={note.id} ewayBill={note.ewayBill} />}
           {active && note.kind === "SALE_CREDIT" && (
             <Card>
               <CardHeader>

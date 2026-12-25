@@ -14,7 +14,7 @@ const TD = "border-b border-neutral-200 px-2 py-1.5 align-top";
 const H2 = "text-xs font-semibold text-neutral-600";
 
 /** The print-ready document: always a white page with dark text, whatever the theme. */
-export function PrintPaper({ paper, warning }: { paper: Paper; warning?: React.ReactNode }) {
+export function PrintPaper({ paper, warning, options }: { paper: Paper; warning?: React.ReactNode; options?: React.ReactNode }) {
   const [ticked, setTicked] = useState<string[]>(paper.copies.slice(0, 1));
   const copies = paper.copies.length ? paper.copies.filter((c) => ticked.includes(c)) : [""];
 
@@ -39,6 +39,7 @@ export function PrintPaper({ paper, warning }: { paper: Paper; warning?: React.R
               ))}
             </fieldset>
           )}
+          {options}
           {paper.whatsapp && <WhatsAppShare href={paper.whatsapp} />}
           <PrintButton disabled={copies.length === 0} />
         </div>
@@ -138,7 +139,7 @@ function Sheet({ paper, copy, next }: { paper: Paper; copy: string; next: boolea
       {/* Words, totals, bank and signature stay together on one page. */}
       <div className="mt-4 break-inside-avoid space-y-6">
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,18rem)] items-start gap-6">
-          <p>Amount in words: {paper.words}</p>
+          <p>{paper.words && `Amount in words: ${paper.words}`}</p>
           <div className="space-y-3 tabular-nums">
             <dl className="space-y-1">
               <Money rows={paper.totals} />

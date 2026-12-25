@@ -30,6 +30,8 @@ type Props = {
   error?: string;
   /** Price and GST % can't be changed (staff on an issued invoice); they follow the item. */
   rateLocked?: boolean;
+  /** The item picker's search; the challan form also offers items that are not sold. */
+  search?: (q: string) => Promise<SellableItemOption[]>;
 };
 
 // Below 46rem of card width (not of the screen: the totals column narrows the card) each line is a block: item on its own row, then the numbers two by two.
@@ -61,7 +63,7 @@ function NumberInput({ label, prefix, suffix, invalid, ...props }: React.Compone
   );
 }
 
-export function LineEditor({ lines, onChange, amounts, calculating, errors, error, rateLocked }: Props) {
+export function LineEditor({ lines, onChange, amounts, calculating, errors, error, rateLocked, search = searchItems }: Props) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   const set = (key: string, patch: Partial<DraftLine>) =>
@@ -122,7 +124,7 @@ export function LineEditor({ lines, onChange, amounts, calculating, errors, erro
                             ...(item && "salePrice" in item ? { unitPrice: item.salePrice, taxRate: item.taxRate } : {}),
                           })
                         }
-                        search={searchItems}
+                        search={search}
                         empty={() => "No items match."}
                         option={(o) => (
                           <>

@@ -10,6 +10,7 @@ import type { RecordActivity } from "@/backend/database/audit";
 import { INVOICE_VOCAB } from "@/frontend/features/activity/documents";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { RecordName } from "@/frontend/components/moppo/record-name";
+import { EwayBillCard } from "@/frontend/features/challans/EwayBillCard";
 import { ago } from "@/frontend/features/activity/RecentActivity";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay, formatDayTime, formatSigned } from "@/frontend/features/stock/format";
@@ -263,6 +264,7 @@ export function SaleViewPage({ sale, shortages, canEditCompany, creditLimit, act
           {sale.status === "ISSUED" && (
             <DocumentPayments direction="RECEIVED" documentId={sale.id} contactId={sale.buyer.contactId} paid={sale.paid} due={sale.due} debitNotes={sale.debitNotes} credited={sale.credited} payments={sale.payments} canPay={sale.can.pay} />
           )}
+          {sale.status !== "CANCELLED" && <EwayBillCard key={sale.ewayBill.number} doc="SALE" id={sale.id} ewayBill={sale.ewayBill} mayBeNeeded={sale.ewayBill.mayBeNeeded} />}
           {sale.notes.length > 0 && (
             <Card>
               <CardHeader>

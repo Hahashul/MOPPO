@@ -39,6 +39,7 @@ type Values = {
   invoicePrefix: string;
   invoiceFooter: string;
   gstFiledUpTo: string;
+  ewayBillLimit: string;
   turnoverAbove5Cr: "yes" | "no";
 };
 
@@ -63,7 +64,7 @@ const MEANING: Record<GstRegistrationValue | "", string> = {
   UNREGISTERED: NO_CREDIT,
 };
 
-const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter", "gstFiledUpTo", "turnoverAbove5Cr"] as const;
+const FIELDS = ["name", "gstRegistration", "stateCode", "gstin", "addressLine", "city", "pincode", "phone", "email", "invoicePrefix", "invoiceFooter", "gstFiledUpTo", "turnoverAbove5Cr", "ewayBillLimit"] as const;
 
 // 44px controls on a phone, the usual 36px from sm up.
 const CONTROL = "h-11 sm:h-9";
@@ -81,6 +82,7 @@ const toValues = (p: CompanyProfile): Values => ({
   invoicePrefix: p.invoicePrefix ?? "",
   invoiceFooter: p.invoiceFooter ?? "",
   gstFiledUpTo: p.gstFiledUpTo ?? "",
+  ewayBillLimit: p.ewayBillLimit ?? "",
   turnoverAbove5Cr: p.turnoverAbove5Cr ? "yes" : "no",
 });
 
@@ -305,6 +307,9 @@ export function CompanyForm({ initial }: { initial: CompanyProfile }) {
                   <SelectItem value="yes">Yes</SelectItem>
                 </SelectContent>
               </Select>
+            </FormField>
+            <FormField label="E-way bill limit in your state (₹)" optional id="ewayBillLimit" hint="Blank uses the usual limit: ₹1,00,000 in Maharashtra, ₹50,000 elsewhere. To other states it is always ₹50,000." error={errors.ewayBillLimit}>
+              <Input id="ewayBillLimit" inputMode="numeric" value={values.ewayBillLimit} onChange={(e) => set("ewayBillLimit", e.target.value)} className={`${CONTROL} sm:max-w-48`} {...invalid("ewayBillLimit")} />
             </FormField>
           </FormSection>
         }

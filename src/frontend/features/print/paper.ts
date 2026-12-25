@@ -1,4 +1,5 @@
 // What goes on a printed paper, as plain text: one shape for every kind of document.
+import type { ChallanView } from "@/backend/modules/challans/schema";
 import type { NoteView, SupplierReturnView } from "@/backend/modules/notes/schema";
 import type { OrderView } from "@/backend/modules/purchase-orders/schema";
 import type { QuotationView } from "@/backend/modules/quotations/schema";
@@ -6,6 +7,7 @@ import type { SaleView } from "@/backend/modules/sales/schema";
 import { formatMoney } from "@/frontend/features/items/format";
 import { formatDay } from "@/frontend/features/stock/format";
 import { amountInWords, whatsappLink } from "./text";
+import { PURPOSE_LABEL } from "@/frontend/features/challans/labels";
 
 export type Row = { label: string; value: string };
 export type Party = { heading: string; name?: string; lines: string[] };
@@ -106,6 +108,7 @@ export function invoicePaper(sale: SaleView, today: string): Paper {
       `No. ${number}`,
       `Date ${formatDay(sale.invoiceDate)}`,
       `Due date ${formatDay(sale.dueDay)}`,
+      ewayFact(sale.ewayBill),
       sale.amended && `Amended on ${formatDay(sale.amended.at)}`
     ),
     copies: sale.lines.some((l) => l.tracksStock) ? INVOICE_COPIES : SERVICE_COPIES,
@@ -227,6 +230,61 @@ export function orderPaper(o: OrderView): Paper {
   };
 }
 
+const CHALLAN_COPIES = ["Original for consignee", "Duplicate for transporter", "Triplicate for consigner"];
+const ewayFact = (e: { number: string | null; date: string | null }) => e.number && `E-way bill ${e.number}${e.date ? ` dated ${formatDay(e.date)}` : ""}`;
+
+export function challanPaper(c: ChallanView, prices: boolean): Paper {
+  const b = c.buyer;
+  const a = b.address;
+  const taxCols = taxColsOf(c.supplyType);
+  const columns = columnsOf(taxCols, true);
+  const rows = c.lines.map((l) => [
+    String(l.lineNo), l.itemName, l.hsn ?? "", `${l.quantity} ${l.unitName}`, formatMoney(l.unitPrice), formatMoney(l.taxableAmount),
+    ...(taxCols.length ? [l.taxRate] : []),
+    ...taxCols.map((t) => formatMoney(l[t])),
+    formatMoney(l.lineTotal),
+  ]);
+
+  return {
+    title: "Delivery challan",
+    number: c.number,
+    back: { href: `/challans/${c.id}`, label: "Back to challan" },
+    cancelled: c.status === "CANCELLED",
+    seller: seller(c.seller),
+    facts: some(
+      `No. ${c.number}`,
+      `Date ${formatDay(c.challanDate)}`,
+      `Purpose: ${PURPOSE_LABEL[c.purpose]}`,
+      c.vehicle && `Vehicle ${c.vehicle}`,
+      c.transporter && `Transporter: ${c.transporter}`,
+      ewayFact(c.ewayBill)
+    ),
+    copies: CHALLAN_COPIES,
+    parties: [
+      {
+        heading: "To",
+        name: b.name,
+        lines: some(
+          a && some(a.line1, some(a.city, a.pincode).join(" "), a.state).join(", "),
+          b.contactPhone && `Phone ${b.contactPhone}`,
+          b.gstin && `GSTIN ${b.gstin}`,
+          b.stateName && `State: ${state(b.stateName, b.stateCode)}`
+        ),
+      },
+    ],
+    notes: some(b.stateName && `Place of supply: ${state(b.stateName, b.stateCode)}`, "Not a tax invoice."),
+    // Without prices: number, item, HSN and quantity only.
+    columns: prices ? columns : columns.slice(0, 4),
+    rows: prices ? rows : rows.map((r) => r.slice(0, 4)),
+    words: prices ? amountInWords(c.totals.total) : "",
+    totals: prices ? totalsOf(c.totals, taxCols) : [],
+    money: [],
+    bank: [],
+    after: some(c.note && `Note: ${c.note}`),
+    whatsapp: null,
+  };
+}
+
 type NoteOptions = {
   title: string;
   back: Paper["back"];
@@ -251,7 +309,7 @@ export function notePaper(note: NoteView | SupplierReturnView, { title, back, ag
     back,
     cancelled,
     seller: seller(note.seller),
-    facts: [`No. ${note.number}`, `Date ${formatDay(note.date)}`, against],
+    facts: some(`No. ${note.number}`, `Date ${formatDay(note.date)}`, against, "ewayBill" in note && ewayFact(note.ewayBill)),
     copies: [],
     parties: [
       {
