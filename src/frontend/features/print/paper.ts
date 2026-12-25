@@ -1,5 +1,6 @@
 // What goes on a printed paper, as plain text: one shape for every kind of document.
 import type { NoteView, SupplierReturnView } from "@/backend/modules/notes/schema";
+import type { OrderView } from "@/backend/modules/purchase-orders/schema";
 import type { QuotationView } from "@/backend/modules/quotations/schema";
 import type { SaleView } from "@/backend/modules/sales/schema";
 import { formatMoney } from "@/frontend/features/items/format";
@@ -184,6 +185,45 @@ export function quotationPaper(q: QuotationView): Paper {
     bank: [],
     after: some(q.note && `Note: ${q.note}`),
     whatsapp: whatsappLink(b.contactPhone, `Hello ${b.name}, quotation ${q.number} dated ${formatDay(q.quoteDate)} from ${q.seller.name}. Total ${formatMoney(q.totals.total)}${until}.`),
+  };
+}
+
+export function orderPaper(o: OrderView): Paper {
+  const s = o.supplier;
+  const taxCols = taxColsOf(o.supplyType);
+  const discounted = o.lines.some((l) => Number(l.discountPercent) !== 0);
+  const columns = columnsOf(taxCols, true);
+  if (discounted) columns.splice(5, 0, { label: "Disc %", right: true });
+  const expected = o.expectedDate ? `, needed by ${formatDay(o.expectedDate)}` : "";
+
+  return {
+    title: "Purchase order",
+    number: o.number,
+    back: { href: `/purchase-orders/${o.id}`, label: "Back to order" },
+    cancelled: o.status === "CANCELLED",
+    seller: seller({ ...o.company, stateName: null, stateCode: null, registration: null }),
+    facts: some(`No. ${o.number}`, `Date ${formatDay(o.orderDate)}`, o.expectedDate && `Expected by ${formatDay(o.expectedDate)}`),
+    copies: [],
+    parties: [{ heading: "To", name: s.name, lines: some(s.phone && `Phone ${s.phone}`, s.gstin && `GSTIN ${s.gstin}`) }],
+    notes: [],
+    columns,
+    rows: o.lines.map((l) => [
+      String(l.lineNo), l.itemName, l.hsn ?? "", `${l.quantity} ${l.unitName}`, formatMoney(l.rate),
+      ...(discounted ? [l.discountPercent] : []),
+      formatMoney(l.taxableAmount),
+      ...(taxCols.length ? [l.taxRate] : []),
+      ...taxCols.map((c) => formatMoney(l[c])),
+      formatMoney(l.lineTotal),
+    ]),
+    words: amountInWords(o.totals.total),
+    totals: totalsOf(o.totals, taxCols, o.totals.roundOff),
+    money: [],
+    bank: [],
+    after: some(o.note && `Note: ${o.note}`),
+    whatsapp:
+      o.status === "CANCELLED"
+        ? null
+        : whatsappLink(s.phone, `Hello ${s.name}, purchase order ${o.number} dated ${formatDay(o.orderDate)} from ${o.company.name}. Total ${formatMoney(o.totals.total)}${expected}.`),
   };
 }
 

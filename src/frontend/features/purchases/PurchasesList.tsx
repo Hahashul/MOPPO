@@ -30,7 +30,7 @@ const columns: RecordColumn<Row>[] = [
     cell: (r) => (
       <>
         <span className="block">{r.number ?? "Draft"}</span>
-        <span className="block max-w-36 truncate text-xs font-normal text-muted-foreground sm:max-w-xs">Bill {r.billNo}</span>
+        <span className="block max-w-36 truncate text-xs font-normal text-muted-foreground sm:max-w-xs">{r.billNo ? `Bill ${r.billNo}` : "No bill no. yet"}</span>
       </>
     ),
   },

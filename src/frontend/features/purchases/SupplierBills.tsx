@@ -22,7 +22,7 @@ export function SupplierBills({ supplierId, bills }: { supplierId: string; bills
               <li key={r.id}>
                 <Link href={billHref(r)} className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">Bill {r.billNo}</span>
+                    <span className="block truncate font-medium">{r.billNo ? `Bill ${r.billNo}` : "No bill no. yet"}</span>
                     <span className="block text-xs text-muted-foreground">{[r.number, formatDay(r.billDate)].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">

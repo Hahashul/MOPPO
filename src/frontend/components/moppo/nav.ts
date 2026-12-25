@@ -7,6 +7,7 @@ import {
   FileDiffIcon,
   FileInputIcon,
   FileOutputIcon,
+  ClipboardListIcon,
   FileTextIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
@@ -49,6 +50,7 @@ export const NAV: (NavLink | NavGroup)[] = [
     label: "Buying",
     icon: ShoppingCartIcon,
     children: [
+      { href: "/purchase-orders", label: "Purchase orders", icon: ClipboardListIcon, for: "manager" },
       { href: "/purchases", label: "Purchases", icon: FileInputIcon, for: "manager" },
       { href: "/supplier-returns", label: "Supplier returns", icon: Undo2Icon, for: "manager" },
     ],

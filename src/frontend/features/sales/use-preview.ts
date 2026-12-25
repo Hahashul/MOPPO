@@ -3,27 +3,27 @@
 import { useEffect, useState } from "react";
 import type { SaleError } from "@/backend/modules/sales/schema";
 
-type Answer<P> = { ok: true; data: P } | { ok: false; error: SaleError };
+type Answer<P, E> = { ok: true; data: P } | { ok: false; error: E };
 
-type Result<P> = {
+type Result<P, E> = {
   key: string;
   sentKeys: string[];
   preview: P | null;
-  error: SaleError | null;
+  error: E | null;
   failed: boolean;
 };
 
 /** Live totals: a dry run 400 ms after the last change. null input: nothing to ask yet. `ask` must be a stable function. */
-export function usePreview<I, P>(ask: (input: I) => Promise<Answer<P>>, input: I | null, sentKeys: string[]) {
+export function usePreview<I, P, E extends { code: string } = SaleError>(ask: (input: I) => Promise<Answer<P, E>>, input: I | null, sentKeys: string[]) {
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<Result<P> | null>(null);
+  const [result, setResult] = useState<Result<P, E> | null>(null);
   const key = input && JSON.stringify([input, sentKeys, attempt]);
 
   useEffect(() => {
     if (!key || !input) return;
     let stale = false;
     const t = setTimeout(async () => {
-      let next: Result<P> = { key, sentKeys, preview: null, error: null, failed: false };
+      let next: Result<P, E> = { key, sentKeys, preview: null, error: null, failed: false };
       try {
         const res = await ask(input);
         if (res.ok) next.preview = res.data;

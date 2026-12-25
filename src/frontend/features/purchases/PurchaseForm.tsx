@@ -12,7 +12,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/frontend/components/ui/al
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { ConfirmDialog } from "@/frontend/components/moppo/confirm-dialog";
 import { FormField } from "@/frontend/components/moppo/form-field";
@@ -26,6 +25,7 @@ import { OldRates } from "@/frontend/features/sales/OldRates";
 import { LineEditor } from "./LineEditor";
 import { failMessage, NOT_SAVED, searchSuppliers } from "./lookups";
 import { ReceiveDialog, type Refusal } from "./ReceiveDialog";
+import { SupplyTypeField } from "./SupplyTypeField";
 import { GstMissing, TotalsRows } from "./Totals";
 import { usePreview } from "./use-preview";
 
@@ -36,7 +36,6 @@ type Props = {
   company: { complete: boolean; canEdit: boolean; stateName: string | null };
 };
 
-const SUPPLY_LABELS: Record<string, string> = { INTRA: "Same state (CGST + SGST)", INTER: "Other state (IGST)" };
 const CONTROL = "h-11 sm:h-9";
 
 // Where focus goes for a refused field, in page order.
@@ -209,7 +208,7 @@ export function PurchaseForm({ bill, today, company }: Props) {
       {saved && <RecordName name="Draft" />}
       <PageHeader
         title={bill ? "Edit draft" : "New bill"}
-        caption={bill ? `${saved!.supplier.name} · Bill ${saved!.billNo}` : undefined}
+        caption={bill ? [saved!.supplier.name, saved!.billNo && `Bill ${saved!.billNo}`].filter(Boolean).join(" · ") : undefined}
         action={
           bill ? (
             <Button type="button" variant="outline" onClick={() => setDiscarding(true)}>
@@ -262,20 +261,13 @@ export function PurchaseForm({ bill, today, company }: Props) {
             <FormField label="Due date" optional id="dueDate" error={shown.dueDate}>
               {text("dueDate", { type: "date" })}
             </FormField>
-            <FormField label="Supply type" id="supplyType" hint={supplyHint} error={shown.supplyType}>
-              <Select value={supplyType} onValueChange={(v) => v && edit({ supplyType: v as Draft["supplyType"], ...NO_BILL_GST }, "supplyType", "billCgst", "billSgst", "billIgst")} disabled={!draft.supplier || known !== false}>
-                <SelectTrigger id="supplyType" className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-9" size="default">
-                  <SelectValue>{(v: string) => SUPPLY_LABELS[v]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(SUPPLY_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
+            <SupplyTypeField
+              value={supplyType}
+              onChange={(v) => edit({ supplyType: v, ...NO_BILL_GST }, "supplyType", "billCgst", "billSgst", "billIgst")}
+              disabled={!draft.supplier || known !== false}
+              hint={supplyHint}
+              error={shown.supplyType}
+            />
             <FormField label="Note" optional id="note" error={shown.note} wide>
               <Textarea id="note" rows={2} maxLength={500} value={draft.note} onChange={(e) => edit({ note: e.target.value }, "note")} />
             </FormField>

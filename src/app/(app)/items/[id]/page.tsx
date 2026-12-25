@@ -5,6 +5,7 @@ import { listRecordActivity } from "@/backend/database/audit";
 import { listFields } from "@/backend/modules/custom-fields/service";
 import { listKinds } from "@/backend/modules/item-setup/service";
 import { getItem } from "@/backend/modules/items/service";
+import { getOnOrderAction } from "@/backend/modules/purchase-orders/actions";
 import { toFieldDefs } from "@/frontend/features/custom-fields/defs";
 import { ItemView } from "@/frontend/features/items/ItemView";
 
@@ -22,6 +23,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     listRecordActivity(session.companyId, "Item", id, 10, canSeeCosts(session.role)),
   ]);
   if (!item) notFound();
+  // Purchase orders are for owner and admin only.
+  const onOrder = session.role === "STAFF" ? null : await getOnOrderAction(id);
 
   return (
     <ItemView
@@ -29,6 +32,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       kinds={kinds.map((k) => ({ id: k.id, name: k.name }))}
       fields={toFieldDefs(fields)}
       activity={activity}
+      onOrder={onOrder?.ok ? onOrder.data : null}
       canManage={session.role !== "STAFF"}
     />
   );

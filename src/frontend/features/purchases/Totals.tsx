@@ -5,7 +5,7 @@ import { formatMoney } from "@/frontend/features/items/format";
 
 type Props = {
   /** null: nothing to work out yet. */
-  totals: PurchaseView["totals"] | null;
+  totals: (Pick<PurchaseView["totals"], "subtotal" | "cgst" | "sgst" | "igst" | "roundOff" | "total"> & Partial<PurchaseView["totals"]>) | null;
   supplyType: PurchaseView["supplyType"];
   registration: PurchaseView["registration"];
   claimsInputTax: boolean;

@@ -67,7 +67,7 @@ export function PurchaseViewPage({ bill, activity }: { bill: PurchaseView; activ
             {bill.overdue && <OverdueBadge />}
           </>
         }
-        caption={`${bill.supplier.name} · Bill ${bill.billNo}`}
+        caption={[bill.supplier.name, bill.billNo && `Bill ${bill.billNo}`].filter(Boolean).join(" · ")}
         action={<BillButtons bill={bill} />}
       />
       <CancelledNote bill={bill} />

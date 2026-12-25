@@ -7,6 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/
 import { RecordButtons } from "@/frontend/components/moppo/record-actions";
 import { DetailList } from "@/frontend/components/moppo/detail-list";
 import { PageHeader } from "@/frontend/components/moppo/page-header";
+import { TextLink } from "@/frontend/components/moppo/text-link";
+import { formatDay } from "@/frontend/features/stock/format";
+import type { OnOrder } from "@/backend/modules/purchase-orders/schema";
 import { RecordName } from "@/frontend/components/moppo/record-name";
 import { RecentActivity } from "@/frontend/features/activity/RecentActivity";
 import { formatCustomValue, type CustomFieldDef } from "@/frontend/features/custom-fields/defs";
@@ -36,9 +39,11 @@ type Props = {
   fields: CustomFieldDef[];
   activity: RecordActivity[];
   canManage: boolean;
+  /** null: the person may not see purchase orders. */
+  onOrder: OnOrder | null;
 };
 
-export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
+export function ItemView({ item, kinds, fields, activity, canManage, onOrder }: Props) {
   const custom = (item.customFields ?? {}) as Record<string, unknown>;
   const kindNames = Object.fromEntries(kinds.map((k) => [k.id, k.name]));
   const kindName = kindNames[item.kindId] ?? null;
@@ -127,8 +132,19 @@ export function ItemView({ item, kinds, fields, activity, canManage }: Props) {
                     ),
                   },
                   { label: "Reorder level", value: `${item.reorderLevel.toString()} ${item.unit}` },
+                  ...(onOrder && onOrder.orders.length > 0 ? [{ label: "On order", value: `${onOrder.quantity} ${item.unit}` }] : []),
                 ]}
               />
+              {onOrder && onOrder.orders.length > 0 && (
+                <ul className="mt-3 space-y-1 text-sm">
+                  {onOrder.orders.map((o) => (
+                    <li key={o.id}>
+                      <TextLink href={`/purchase-orders/${o.id}`}>{o.number}</TextLink> · {o.left} {item.unit} from {o.supplierName}
+                      {o.expectedDate && `, expected ${formatDay(o.expectedDate)}`}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {item.kind.tracksStock && (
                 <Link href={`/stock/${item.id}`} className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
                   View stock history →
