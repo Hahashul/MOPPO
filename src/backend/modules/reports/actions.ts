@@ -43,6 +43,9 @@ export async function lowStockAction(input?: unknown) {
 export async function productionOutputAction(input?: unknown) {
   return call((ctx) => reports.productionOutput(ctx, input));
 }
+export async function profitReportAction(input?: unknown) {
+  return call((ctx) => reports.profitReport(ctx, input));
+}
 export async function searchReportItemsAction(input?: unknown) {
   return call((ctx) => reports.searchReportItems(ctx, input));
 }

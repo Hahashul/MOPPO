@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/backend/database/db";
 import type { Ctx } from "@/backend/lib/ctx";
 import { todayIst } from "@/backend/modules/payments/schema";
+import { createNote } from "@/backend/modules/notes/service";
 import { listPurchases } from "@/backend/modules/purchases/service";
 import * as reports from "@/backend/modules/reports/service";
 import { amendInvoice, issueInvoice, listSales, saveSaleDraft } from "@/backend/modules/sales/service";
@@ -136,6 +137,29 @@ describe("getDashboard", () => {
     // Amended to 3 pieces: sales 300, the first-saved cost 40 each.
     ok(await amendInvoice(A.owner, { ...first, reason: "qa more", note: "", lines: [{ itemId: costed, quantity: "3" }] }));
     expect(card(await board(A.owner), "gross-profit")).toMatchObject({ amount: "240.00", covered: 2, invoices: 3 });
+  });
+
+  it("the profit card equals the profit report, net of notes; a damaged return stays a loss", async () => {
+    const figures = async () => {
+      const b = await board(A.owner);
+      const r = ok(await reports.profitReport(A.owner, { from: b.range.from, to: b.range.to }));
+      const c = card(b, "gross-profit");
+      expect(c).toMatchObject({ amount: r.totals.profit, marginPercent: r.totals.marginPercent, invoices: r.totals.invoices, covered: r.totals.invoices - r.totals.leftOut });
+      for (const list of [r.byMonth, r.byItem, r.byCustomer]) expect(list.reduce((a, x) => a + Number(x.profit), 0).toFixed(2)).toBe(r.totals.profit);
+      return r.totals;
+    };
+    const s = await issue(A.owner, first.contactId, costed, "4"); // sales 400, cost 4 x 90
+    const before = await figures();
+    expect(before.leftOut).toBe(1);
+    ok(await createNote(A.owner, {
+      saleId: s.id, saleVersion: s.version, kind: "SALE_CREDIT", date: today, reason: "qa return", requestId: randomUUID(),
+      lines: [{ lineNo: 1, good: "1", damaged: "1", amount: "" }],
+    }));
+    const after = await figures();
+    expect(Number(after.sales) - Number(before.sales)).toBe(-200);
+    expect(Number(after.cost) - Number(before.cost)).toBe(-90); // only the good piece gives its cost back
+    expect((await reports.profitReport(A.admin, {})).ok).toBe(true); // {} is the financial year, not the card's month
+    expect(await reports.profitReport(A.staff, {})).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
   });
 
   it("a card that fails leaves the others", async () => {

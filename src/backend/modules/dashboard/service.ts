@@ -5,9 +5,9 @@ import type { ServiceError, ServiceResult } from "@/backend/lib/result";
 import { runService } from "@/backend/lib/service-run";
 import { openWithDue } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
+import { profitOf, profitRows, type ProfitRow } from "@/backend/modules/reports/profit";
 import { lowStock, payablesAgeing, receivablesAgeing, salesRegister, stockValuation } from "@/backend/modules/reports/service";
 import type { ReportResult } from "@/backend/modules/reports/schema";
-import { REF } from "@/backend/modules/sales/schema";
 import { cardsFor } from "./cards";
 import { addDays, changeOf, chartDates, dashboardRange, daysFrom } from "./range";
 import type { CardData, CardId, Dashboard, DashboardCard, DashboardQuery, Dates, HeadlinePart, RangeKey } from "./schema";
@@ -97,23 +97,9 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
     const anyInvoices = () => once("any", async () => (await client.sale.count({ take: 1 })) > 0);
     const myDrafts = () => client.sale.count({ where: { status: "DRAFT", createdById: me } });
 
-    /** Every issued invoice the gross profit card needs, with the cost saved on its stock lines. */
-    const invoiceCosts = () => client.$queryRaw<{ date: Date; subtotal: Decimal; cost: Decimal; missing: boolean }[]>`
-        SELECT s."invoiceDate" AS date, s.subtotal, COALESCE(SUM(-m.quantity * m."unitCost"), 0) AS cost, COALESCE(bool_or(m.id IS NOT NULL AND m."unitCost" IS NULL), false) AS missing
-        FROM "Sale" s
-        LEFT JOIN "StockMovement" m ON m."companyId" = ${co} AND m."refId" = s.id AND (
-          (s."amendCount" = 0 AND m."refType" = ${REF.SALE})
-          OR (s."amendCount" > 0 AND m."refType" = ${REF.AMEND} AND starts_with(m."idempotencyKey", ${`${REF.AMEND}:`} || s.id || ':' || s."amendCount" || ':')))
-        WHERE s."companyId" = ${co} AND s.status = 'ISSUED' AND s."invoiceDate" BETWEEN ${readFrom}::date AND ${range.to}::date
-        GROUP BY s.id`;
-    /** Profit of the invoices in `span`. An invoice with a stock line that has no saved cost is left out whole. */
-    const profit = (all: Awaited<ReturnType<typeof invoiceCosts>>, { from, to }: Dates) => {
-      const rows = all.filter((r) => day(r.date) >= from && day(r.date) <= to);
-      const known = rows.filter((r) => !r.missing);
-      const sales = sumOf(known.map((r) => new Decimal(r.subtotal)));
-      const amount = sales.minus(sumOf(known.map((r) => new Decimal(r.cost))));
-      return { amount, sales, covered: known.length, invoices: rows.length };
-    };
+    /** The gross profit card's rows: the same ones the profit report adds up. */
+    const profitLines = () => profitRows(client, co, readFrom, range.to);
+    const profit = (all: ProfitRow[], { from, to }: Dates) => profitOf(all.filter((r) => day(r.date) >= from && day(r.date) <= to));
 
     const loaders: { [K in CardId]: [Action, () => Promise<CardData[K]>] } = {
       overdue: ["report.full", async () => {
@@ -136,16 +122,16 @@ export function getDashboard(ctxIn: Ctx, q: DashboardQuery = {}): Promise<Servic
         return { sales: s.total, collected: c.total, last14: s.last14, points: s.points.map((p, i) => ({ date: p.date, sales: p.value, collected: c.points[i].value })) };
       }],
       "gross-profit": ["report.full", async () => {
-        const rows = await invoiceCosts();
+        const rows = await profitLines();
         const [now, before] = [profit(rows, range), profit(rows, previous)];
         return {
-          amount: now.covered ? m2(now.amount) : null,
-          marginPercent: now.sales.isZero() ? 0 : Math.round(now.amount.div(now.sales).times(100).toNumber()),
+          amount: now.any ? m2(now.amount) : null,
+          marginPercent: now.marginPercent,
           covered: now.covered, invoices: now.invoices,
-          change: now.covered && before.covered ? changeOf(now.amount, before.amount, true) : { kind: "none" },
+          change: now.any && before.any ? changeOf(now.amount, before.amount, true) : { kind: "none" },
           points: bucketsOf(shown, range).map(({ date, span }) => {
             const p = profit(rows, span);
-            return { date, value: p.covered ? m2(p.amount) : null };
+            return { date, value: p.any ? m2(p.amount) : null };
           }),
           last14: shown.last14,
         };

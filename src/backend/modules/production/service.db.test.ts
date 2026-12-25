@@ -1,3 +1,4 @@
+import { listRecordActivity } from "@/backend/database/audit";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -692,6 +693,17 @@ describe("in parts", () => {
   const view = async (id: string) => must(getOrder(A.owner, { id }));
   const itemCost = async (id: string) => (await prisma.item.findUniqueOrThrow({ where: { id } })).costPrice.toString();
   const why = "qa wrong count";
+
+  it("history keeps line numbers and names, and hides part cost without the right to see it", async () => {
+    const { widget } = await widgetSetup(A);
+    const d = await draft(A.owner, widget.id, "1");
+    await complete(A.owner, d);
+    const read = (costs: boolean) => listRecordActivity(A.company.id, "ProductionOrder", d.id, 10, costs);
+    const created = (await read(false)).find((r) => r.action === "CREATE")!;
+    expect(created.newValue).toMatchObject({ lines: [{ lineNo: expect.any(Number), itemName: expect.any(String) }, {}, {}] });
+    expect(JSON.stringify(await read(false))).not.toContain("componentCost");
+    expect(JSON.stringify(await read(true))).toContain("componentCost");
+  });
 
   it("40, then 57 good with 3 rejected: not done at 97; run 2 short, cancelled and made again with new keys", async () => {
     const { widget, steel, screw, d } = await hundred();

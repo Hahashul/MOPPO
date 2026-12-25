@@ -234,8 +234,20 @@ export const BASIS = {
   valuation: () => "On hand times the item's current cost price.",
   movement: (r: Range) => `Stock lines dated ${span(r)}: opening, what came in, what went out, and closing.`,
   lowStock: () => "Active items at or below their reorder level now.",
+  profit: (r: Range) => `Sales before tax minus the saved cost of what went out, for invoices and notes dated ${span(r)}. Damaged returns keep their cost. Invoices with no saved cost are left out.`,
   production: (r: Range) => `Good and rejected pieces and part cost of production runs dated ${span(r)}, per recipe. Cancelled runs are left out.`,
 };
 
 /** One choice in a report's item picker. */
 export type ReportItemOption = { id: string; name: string; sku: string };
+
+// ---------- Profit (owner and admin). Money is a string with 2 decimals, before tax. ----------
+
+export type ProfitFigures = { sales: string; cost: string; profit: string; marginPercent: number };
+export type ProfitReport = Range & {
+  totals: ProfitFigures & { invoices: number; leftOut: number }; // leftOut of `invoices` have no saved cost and are not counted
+  byMonth: ({ month: string } & ProfitFigures)[]; // every month of the range
+  byItem: ({ itemId: string; itemName: string; quantity: string } & ProfitFigures)[]; // highest profit first
+  byCustomer: ({ contactId: string; customer: string } & ProfitFigures)[]; // highest profit first
+  basis: string;
+};

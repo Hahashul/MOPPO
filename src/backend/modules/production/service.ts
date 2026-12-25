@@ -412,8 +412,9 @@ const lineData = (co: string, orderId: string, lines: DraftLine[]) =>
     quantity: new Decimal(l.quantity), recipeQuantity: l.recipeQuantity ? new Decimal(l.recipeQuantity) : null,
   }));
 
-const orderSnap = (o: { quantity: Decimal; recipeId: string; recipeVersion: number }, lines: { itemId: string; quantity: string }[]) => ({
-  quantity: text(o.quantity), recipeId: o.recipeId, recipeVersion: o.recipeVersion, lines,
+const orderSnap = (o: { quantity: Decimal; recipeId: string; recipeVersion: number }, lines: { lineNo: number; itemId: string; itemName: string; quantity: string }[]) => ({
+  quantity: text(o.quantity), recipeId: o.recipeId, recipeVersion: o.recipeVersion,
+  lines: lines.map(({ lineNo, itemId, itemName, quantity }) => ({ lineNo, itemId, itemName, quantity })), // line number and name: history compares by them
 });
 
 // ---------- Orders: reading ----------
@@ -609,7 +610,7 @@ export async function createOrder(ctx: Ctx, input: unknown): Promise<ProductionR
       await tx.productionOrderLine.createMany({ data: lineData(co, order.id, lines) });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "ProductionOrder", entityId: order.id, action: "CREATE",
-        newValue: { ...orderSnap(order, lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity }))), outputItemId: out.id },
+        newValue: { ...orderSnap(order, lines), outputItemId: out.id },
       });
       return { id: order.id, lines, replayed: false };
     };
@@ -644,8 +645,8 @@ export async function updateOrderQuantity(ctx: Ctx, input: unknown): Promise<Pro
       await tx.productionOrder.updateMany({ where: { id: cur.id }, data: { quantity, version: { increment: 1 } } });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "ProductionOrder", entityId: cur.id, action: "UPDATE",
-        oldValue: orderSnap(cur, cur.lines.map((l) => ({ itemId: l.itemId, quantity: text(l.quantity) }))),
-        newValue: orderSnap({ ...cur, quantity }, lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity }))),
+        oldValue: orderSnap(cur, cur.lines.map((l) => ({ ...l, quantity: text(l.quantity) }))),
+        newValue: orderSnap({ ...cur, quantity }, lines),
       });
       return { lines, changed: true };
     });
@@ -683,8 +684,8 @@ export async function refreshOrderFromRecipe(ctx: Ctx, input: unknown): Promise<
       });
       await writeAudit(tx, {
         companyId: co, userId: ctx.userId, entity: "ProductionOrder", entityId: cur.id, action: "UPDATE",
-        oldValue: orderSnap(cur, cur.lines.map((l) => ({ itemId: l.itemId, quantity: text(l.quantity) }))),
-        newValue: orderSnap({ ...cur, recipeId: rec.id, recipeVersion: rec.version }, lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity }))),
+        oldValue: orderSnap(cur, cur.lines.map((l) => ({ ...l, quantity: text(l.quantity) }))),
+        newValue: orderSnap({ ...cur, recipeId: rec.id, recipeVersion: rec.version }, lines),
       });
       return { lines, changed: true };
     });

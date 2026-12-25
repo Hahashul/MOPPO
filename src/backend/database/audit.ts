@@ -51,17 +51,17 @@ export type RecordActivity = {
 };
 
 /**
- * The latest audit rows for one contact or item, newest first, for a record's
+ * The latest audit rows for one record, newest first, for a record's
  * "Recent activity" card. Entity names match what writeAudit writes. Names come
  * from one batched User lookup; the ids are taken from this company's own rows,
  * and a deleted user shows as null.
  */
 export async function listRecordActivity(
   companyId: string,
-  entity: "Contact" | "Item",
+  entity: "Contact" | "Item" | "Sale" | "Purchase" | "ProductionOrder", // purchases: owner and admin pages only
   entityId: string,
   take = 10,
-  showCosts = false // canSeeCosts(role): an item's cost, and the reason that names it, are removed without it
+  showCosts = false // canSeeCosts(role): an item's cost (and the reason that names it) and an order's part cost are removed without it
 ): Promise<RecordActivity[]> {
   const client = db(companyId);
   const rows = await client.auditLog.findMany({
@@ -88,8 +88,9 @@ export async function listRecordActivity(
   const names = new Map(users.map((u) => [u.id, u.name]));
 
   const hide = (v: unknown) => {
-    if (showCosts || entity !== "Item" || !v || typeof v !== "object") return v;
-    return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "costPrice" && k !== "reason"));
+    const secret = entity === "Item" ? ["costPrice", "reason"] : entity === "ProductionOrder" ? ["componentCost"] : [];
+    if (showCosts || !secret.length || !v || typeof v !== "object") return v;
+    return Object.fromEntries(Object.entries(v).filter(([k]) => !secret.includes(k)));
   };
 
   return rows.map(({ userId, ...r }) => ({

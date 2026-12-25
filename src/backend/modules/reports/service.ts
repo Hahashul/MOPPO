@@ -8,6 +8,7 @@ import { runService } from "@/backend/lib/service-run";
 import { onAccountOf, openByAge } from "@/backend/modules/payments/due";
 import { todayIst } from "@/backend/modules/payments/schema";
 import { GST_STATES } from "@/backend/lib/gstin";
+import { profitOf, profitRows, type ProfitRow } from "./profit";
 import { gstB2cRows, gstDocumentRows, gstFixRows, gstHsnRows, gstInvoiceRows, gstSplitRows, salesLines, type Sums } from "./gst";
 import { lookupInput } from "@/backend/modules/sales/schema";
 import {
@@ -17,7 +18,7 @@ import {
   refuse, registerInput, ReportRefusal, gstMonthInput,
   type GstB2cRow, type GstDoc, type GstDocumentRow, type GstHsnRow, type GstInvoiceRow, type GstPart, type GstReturn, statementInput, valuationInput,
   type AgeingChart, type AgeingRow, type AgeingTotals, type ByMonth, type MovementChart, type ProductionChart, type PurchaseChart, type SalesChart, type TopContact, type ValuationChart, type ExportFile, type GstMonth, type GstSummary, type GstTotals, type LowStockRow, type MovementRow,
-  type Page, type ProductionRow, type PurchaseRow, type PurchaseTotals, type Range, type ReportError, type ReportId, type ReportResult,
+  type Page, type ProductionRow, type ProfitReport, type PurchaseRow, type PurchaseTotals, type Range, type ReportError, type ReportId, type ReportResult,
   type SalesRow, type SalesTotals, type StatementRow, type StatementTotals, type ValuationRow,
 } from "./schema";
 
@@ -755,6 +756,38 @@ export function gstSummary(ctx: Ctx, input: unknown): Promise<ReportResult<GstSu
 }
 
 /** The reports this role may open, for the hub and the menu. */
+/** Profit by month, item and customer. Not a ReportId: no paging and no CSV. */
+export function profitReport(ctx: Ctx, input: unknown): Promise<ReportResult<ProfitReport>> {
+  return run(ctx, "report.full", async (ctx, client) => {
+    // shortcut: the range is read whole and grouped here; group in SQL when a year passes ~100k invoice lines.
+    const f = withRange(rangeInput)(input);
+    const rows = (await profitRows(client, ctx.companyId, f.from, f.to)).sort((a, b) => a.date.getTime() - b.date.getTime());
+    const figures = (list: ProfitRow[]) => {
+      const p = profitOf(list);
+      return { sales: m2(p.sales), cost: m2(p.cost), profit: m2(p.amount), marginPercent: p.marginPercent };
+    };
+    const known = rows.filter((r) => !r.missing);
+    const groups = (key: (r: ProfitRow) => string) => {
+      const by = new Map<string, ProfitRow[]>();
+      for (const r of known) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+      return by;
+    };
+    const best = <T extends { profit: string }>(list: T[]) => list.sort((a, b) => Number(b.profit) - Number(a.profit));
+    const months = groups((r) => day(r.date).slice(0, 7));
+    const all = profitOf(rows);
+    return {
+      from: f.from, to: f.to,
+      totals: { ...figures(rows), invoices: all.invoices, leftOut: all.invoices - all.covered },
+      byMonth: monthsOf(f).map((month) => ({ month, ...figures(months.get(month) ?? []) })),
+      byItem: best([...groups((r) => r.itemId)].map(([itemId, list]) => ({
+        itemId, itemName: list[list.length - 1].itemName, quantity: q3(sumOf(list.map((r) => new Decimal(r.quantity)))), ...figures(list),
+      }))),
+      byCustomer: best([...groups((r) => r.contactId)].map(([contactId, list]) => ({ contactId, customer: list[0].customer, ...figures(list) }))),
+      basis: BASIS.profit(f),
+    };
+  });
+}
+
 export function listAvailableReports(ctx: Ctx): Promise<ReportResult<ReportId[]>> {
   return run(ctx, "report.basic", async (_ctx, _client, role) => (isManager(role) ? [...REPORT_IDS] : [...BASIC_REPORTS]));
 }
