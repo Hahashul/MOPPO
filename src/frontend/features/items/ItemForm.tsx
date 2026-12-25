@@ -41,6 +41,8 @@ type Props = {
   units: (Option & { wholeNumbers: boolean })[];
   /** Owner or admin: may open Settings. */
   canSetup: boolean;
+  /** The item has a recipe, so production sets its cost. */
+  made?: boolean;
 };
 
 function OptionSelect({
@@ -73,7 +75,7 @@ function OptionSelect({
   );
 }
 
-export function ItemForm({ mode, itemId, initial, initialCustom, customFields, kinds, units, canSetup }: Props) {
+export function ItemForm({ mode, itemId, initial, initialCustom, customFields, kinds, units, canSetup, made }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<ItemFormValues>(initial);
   const [custom, setCustom] = useState<CustomValues>(initialCustom);
@@ -176,7 +178,7 @@ export function ItemForm({ mode, itemId, initial, initialCustom, customFields, k
             <Input id="salePrice" value={values.salePrice} onChange={(e) => set("salePrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
           </FormField>
           {values.costPrice !== null && (
-            <FormField label="Cost price" id="costPrice" hint="Amount in ₹, up to 2 decimals.">
+            <FormField label="Cost price" id="costPrice" hint={made ? "Replaced by the cost of parts each time you finish production." : "Amount in ₹, up to 2 decimals."}>
               <Input id="costPrice" value={values.costPrice ?? ""} onChange={(e) => set("costPrice", e.target.value)} inputMode="decimal" className="h-9 tabular-nums" />
             </FormField>
           )}

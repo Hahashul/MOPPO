@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { searchProducibleItemsAction } from "@/backend/modules/production/actions";
 import { getSession } from "@/backend/auth/session";
 import { canSeeCosts } from "@/backend/lib/authorize";
 import { getItem } from "@/backend/modules/items/service";
@@ -29,6 +30,8 @@ export default async function EditItemPage({
   if (!item) notFound();
 
   const defs = toFieldDefs(fields);
+  const producible = await searchProducibleItemsAction({ q: item.name.slice(0, 100), limit: 50 });
+  const made = producible.ok && producible.data.some((i) => i.id === item.id && i.hasActiveRecipe);
 
   // Keep the current type/unit selectable even if it was archived later.
   const kindOptions = allKinds
@@ -47,6 +50,7 @@ export default async function EditItemPage({
       <ItemForm
         canSetup={session.role !== "STAFF"}
         mode="edit"
+        made={made}
         itemId={item.id}
         initial={{
           name: item.name,

@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { createOrderAction } from "@/backend/modules/production/actions";
-import { getOnHandAction } from "@/backend/modules/stock/actions";
 import type { DraftLine } from "@/backend/modules/production/schema";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card";
@@ -18,7 +17,7 @@ import { SearchCombobox } from "@/frontend/components/moppo/search-combobox";
 import { failMessage, NOT_SAVED, OptionRow, QtyInput, searchOrderable, type Option } from "./common";
 import { LINK, qty } from "./format";
 
-type Preview = { key: string; lines: DraftLine[]; onHand: Record<string, string>; error: string | null };
+type Preview = { key: string; lines: DraftLine[]; error: string | null };
 
 export function AddOrderForm() {
   const router = useRouter();
@@ -41,12 +40,9 @@ export function AddOrderForm() {
       let next: Preview;
       try {
         const res = await createOrderAction({ requestId, outputItemId: item.id, quantity, dryRun: true });
-        if (res.ok) {
-          const stock = await getOnHandAction(res.data.lines.filter((l) => l.role === "CONSUME").map((l) => l.itemId));
-          next = { key, lines: res.data.lines, onHand: stock.ok ? stock.data : {}, error: null };
-        } else next = { key, lines: [], onHand: {}, error: failMessage(res.error) };
+        next = res.ok ? { key, lines: res.data.lines, error: null } : { key, lines: [], error: failMessage(res.error) };
       } catch {
-        next = { key, lines: [], onHand: {}, error: "Couldn't work out the parts. Check your connection and try again." };
+        next = { key, lines: [], error: "Couldn't work out the parts. Check your connection and try again." };
       }
       if (!stale) setPreview(next);
     }, 400);
@@ -59,6 +55,8 @@ export function AddOrderForm() {
   const calculating = key !== null && preview?.key !== key;
   const shown = key && preview ? preview : null;
   const parts = (shown?.lines ?? []).filter((l) => l.role === "CONSUME");
+
+  const short = parts.filter((l) => Number(l.shortBy) > 0).length;
 
   function create() {
     if (sending.current) return;
@@ -171,11 +169,19 @@ export function AddOrderForm() {
                         <TableCell className="text-right">
                           {qty(l.quantity)} {l.unitName}
                         </TableCell>
-                        <TableCell className="text-right">{shown?.onHand[l.itemId] === undefined ? "—" : `${qty(shown.onHand[l.itemId])} ${l.unitName}`}</TableCell>
+                        <TableCell className="text-right">
+                          {l.onHand === undefined ? "—" : `${qty(l.onHand)} ${l.unitName}`}
+                          {Number(l.shortBy) > 0 && <span className="block text-xs text-destructive">Short by {qty(l.shortBy!)}</span>}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
+                {short > 0 && (
+                  <p className="mt-3 text-sm text-destructive">
+                    {short === 1 ? "1 part is short." : `${short} parts are short.`} You can still create the order.
+                  </p>
+                )}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">Choose the item and a quantity to see the parts.</p>

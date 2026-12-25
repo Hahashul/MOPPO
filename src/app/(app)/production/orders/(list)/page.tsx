@@ -13,7 +13,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const status = sp.status === "DRAFT" || sp.status === "COMPLETED" || sp.status === "CANCELLED" || sp.status === "DISCARDED" ? sp.status : "all";
+  const status = sp.status === "DRAFT" || sp.status === "PART_DONE" || sp.status === "COMPLETED" || sp.status === "CANCELLED" || sp.status === "DISCARDED" ? sp.status : "all";
   const q = sp.q ?? "";
   const result = await listOrdersAction({ q, status, page: Number(sp.page) || 1 });
   if (!result.ok) throw new Error(result.error.message);

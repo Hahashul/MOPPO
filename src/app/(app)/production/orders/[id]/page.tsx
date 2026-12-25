@@ -12,7 +12,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     if (order.error.code === "NOT_FOUND") notFound();
     throw new Error(order.error.message);
   }
-  // Only a draft has a stock check to show.
-  const check = order.data.status === "DRAFT" ? await previewCompletionAction(id) : null;
+  // Only an order with pieces left has a stock check to show.
+  const check = order.data.status === "DRAFT" || order.data.status === "PART_DONE" ? await previewCompletionAction(id) : null;
   return <OrderViewPage order={order.data} check={check?.ok ? check.data : null} showCosts={session!.role !== "STAFF"} />;
 }

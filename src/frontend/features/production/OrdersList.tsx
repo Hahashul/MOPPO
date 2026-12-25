@@ -18,15 +18,20 @@ type Row = OrderList["items"][number];
 const STATUS_TABS = [
   { value: "all", label: "All" },
   { value: "DRAFT", label: "Draft" },
+  { value: "PART_DONE", label: "Part done" },
   { value: "COMPLETED", label: "Completed" },
   { value: "CANCELLED", label: "Cancelled" },
   { value: "DISCARDED", label: "Discarded" },
 ];
 
+// Part done and closed orders say how far they got.
+const made = (r: Row) =>
+  r.status === "PART_DONE" || (r.status === "COMPLETED" && qty(r.madeQuantity) !== qty(r.quantity)) ? `${qty(r.madeQuantity)} of ${qty(r.quantity)} ${r.unit}` : `${qty(r.quantity)} ${r.unit}`;
+
 const columns: RecordColumn<Row>[] = [
-  { key: "item", header: "Item made", primary: true, cell: (r) => <><span className="block max-w-36 truncate sm:max-w-xs">{r.outputItemName}</span><span className="block text-xs font-normal text-muted-foreground sm:hidden">{[r.number, `${qty(r.quantity)} ${r.unit}`].filter(Boolean).join(" · ")}</span></> },
+  { key: "item", header: "Item made", primary: true, cell: (r) => <><span className="block max-w-36 truncate sm:max-w-xs">{r.outputItemName}</span><span className="block text-xs font-normal text-muted-foreground sm:hidden">{[r.number, made(r)].filter(Boolean).join(" · ")}</span></> },
   { key: "number", header: "Number", hideOnMobile: true, cell: (r) => r.number ?? "—" },
-  { key: "quantity", header: "Quantity", align: "right", hideOnMobile: true, cell: (r) => `${qty(r.quantity)} ${r.unit}` },
+  { key: "quantity", header: "Quantity", align: "right", hideOnMobile: true, cell: made },
   { key: "status", header: "Status", cell: (r) => <StatusChip status={r.status} discarded={r.status === "CANCELLED" && !r.number} /> },
   { key: "date", header: "Date", hideOnMobile: true, cell: (r) => <span className="text-muted-foreground">{formatDay(r.completedAt ?? r.createdAt)}</span> },
 ];

@@ -567,7 +567,8 @@ const production: Def = {
     columns: () => [
       { key: "item", header: "Item made", primary: true, cell: (r) => clip(r.outputItemName) },
       { key: "orders", header: "Orders", align: "right", cell: (r) => r.orders },
-      { key: "qty", header: "Quantity made", align: "right", cell: (r) => qty(r.quantity, r.unit) },
+      { key: "qty", header: "Good", align: "right", cell: (r) => qty(r.quantity, r.unit) },
+      { key: "rejected", header: "Rejected", align: "right", cell: (r) => qty(r.rejected, r.unit) },
       { key: "cost", header: "Parts cost (₹)", align: "right", cell: (r) => money(r.componentCost) },
     ],
     strip: (t) => [{ label: "Orders", value: t.orders }, { label: "Parts cost (₹)", value: money(t.componentCost) }],

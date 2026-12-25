@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
 import { cn } from "cn"
 import { Button } from "@/frontend/components/ui/button"
 import {
@@ -33,6 +33,8 @@ interface ConfirmDialogProps {
   confirmDisabled?: boolean
   /** Width override for dialogs with more in them. */
   className?: string
+  /** A field to start in, instead of the safe button. */
+  initialFocus?: RefObject<HTMLInputElement | null>
 }
 
 function ConfirmDialog({
@@ -51,6 +53,7 @@ function ConfirmDialog({
   children,
   confirmDisabled = false,
   className,
+  initialFocus,
 }: ConfirmDialogProps) {
   // The safe button takes the initial focus, also when there are fields above it.
   const cancelButton = useRef<HTMLButtonElement>(null)
@@ -62,7 +65,7 @@ function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent initialFocus={cancelButton} className={cn("p-6", secondary ? "sm:max-w-[480px]" : "sm:max-w-[420px]", className)}>
+      <DialogContent initialFocus={initialFocus ?? cancelButton} className={cn("p-6", secondary ? "sm:max-w-[480px]" : "sm:max-w-[420px]", className)}>
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>
           {shown.description ? <DialogDescription>{shown.description}</DialogDescription> : null}
